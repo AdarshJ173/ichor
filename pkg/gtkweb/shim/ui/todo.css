@@ -1,0 +1,91 @@
+/* The To-do page. Its cards look the same in every view; only what surrounds them changes. */
+window.ichor { --plan: #3d6e9e; --doing: #8a6a1f; --calm: #5d7f4c; --wait: #7b7f76; }
+window.ichor.dark { --plan: #93bde6; --doing: #e2bd6c; --calm: #a3c88f; --wait: #a2a69c; }
+window.ichor .todo { background: var(--paper); color: var(--ink); }
+window.ichor .todo-head { padding: 34px 34px 20px; }
+window.ichor .todo-title { font-size: 27px; font-weight: 680; letter-spacing: -.8px; }
+window.ichor .todo-sum { color: var(--dim); margin-top: 2px; }
+window.ichor .todo-switch { padding: 3px; border-radius: 12px; background: var(--hover); }
+window.ichor .todo-switch button { min-height: 30px; min-width: 0; padding: 0 12px; margin: 0; border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--dim); font-weight: 520; }
+window.ichor .todo-switch button image { -gtk-icon-size: 15px; }
+window.ichor .todo-switch button:hover { color: var(--ink); }
+window.ichor .todo-switch button.on { background: var(--surface); color: var(--ink); box-shadow: var(--lift); }
+
+window.ichor .todo-add { margin: 0 34px 20px; padding: 0 14px 0 15px; border-radius: 13px; background: var(--surface); box-shadow: var(--lift); color: var(--dim); }
+window.ichor .todo-add entry, window.ichor .todo-add entry:focus-within { min-height: 46px; padding: 0; border: none; outline: none; box-shadow: none; background: none; color: var(--ink); font-size: 14px; }
+window.ichor .todo-add entry > text > placeholder { color: var(--dim); opacity: .9; }
+window.ichor .todo-add:focus-within { box-shadow: 0 0 0 1.5px alpha(var(--accent-color), .55), var(--lift); }
+window.ichor .todo-add:focus-within > image:first-child { color: var(--accent-color); }
+
+window.ichor .chip { padding: 1px 8px; border-radius: 99px; background: var(--hover); color: var(--dim); font-size: 11.5px; font-weight: 550; }
+window.ichor .chip.now { background: alpha(var(--accent-color), .12); color: var(--accent-color); }
+window.ichor .chip.late { background: alpha(var(--wrong), .12); color: var(--wrong); }
+window.ichor .chip.doing { background: alpha(var(--doing), .14); color: var(--doing); }
+window.ichor .flag { color: var(--wrong); -gtk-icon-size: 14px; }
+window.ichor .rush { color: #c67f30; -gtk-icon-size: 14px; }
+
+/* List. */
+window.ichor .todo-list { padding: 0 24px 40px; }
+window.ichor .part { margin-bottom: 18px; }
+window.ichor .part-head { padding: 0 10px; min-height: 30px; }
+window.ichor .part-head .heading, window.ichor .column-head .heading { font-size: 13px; font-weight: 650; }
+window.ichor .count { color: var(--dim); font-size: 12px; font-weight: 500; }
+window.ichor .part-head button.clear { min-height: 24px; padding: 0 8px; font-size: 12px; }
+window.ichor .part .tasks { min-height: 14px; }
+window.ichor .todo-empty { padding: 60px 20px; color: var(--dim); }
+window.ichor .todo-empty image { color: var(--accent-color); opacity: .75; margin-bottom: 8px; }
+window.ichor .todo-empty .heading { font-size: 16px; font-weight: 650; color: var(--ink); }
+
+/* Board and matrix. */
+window.ichor .todo-board, window.ichor .todo-matrix { padding: 0 34px 34px; }
+window.ichor .column { border-radius: 16px; background: alpha(var(--tone), .07); padding: 12px 8px 8px; }
+window.ichor .column { --tone: var(--wait); }
+window.ichor .column.v1-1, window.ichor .column.v2-2 { --tone: var(--doing); }
+window.ichor .column.v1-2, window.ichor .column.v2-3 { --tone: var(--calm); }
+window.ichor .column.v2-1 { --tone: var(--plan); }
+window.ichor .column.v2-0 { --tone: var(--accent-color); }
+window.ichor .column-head { padding: 0 2px 0 8px; min-height: 26px; }
+window.ichor .bead { min-width: 8px; min-height: 8px; border-radius: 99px; background: var(--tone); }
+window.ichor .column-head button.shut { min-width: 26px; min-height: 26px; opacity: .7; }
+window.ichor .place-note { padding: 0 8px 0 23px; color: var(--dim); font-size: 11.5px; }
+window.ichor .cards { padding: 8px 4px 24px; }
+
+/* A task. */
+window.ichor .task { border-radius: 10px; padding: 0 6px 0 9px; }
+window.ichor .task button.face { min-height: 36px; padding: 0 6px; border-radius: 8px; font-weight: 440; }
+window.ichor .task button.face label { padding: 8px 0; }
+window.ichor .tasks > .task:hover { background: var(--hover); }
+window.ichor .cards > .task, window.ichor .cards > .task:hover { background: var(--surface); box-shadow: var(--lift); border-radius: 11px; padding: 2px 4px 2px 9px; }
+window.ichor .cards > .task .chips { padding: 0 6px 9px; }
+window.ichor .task .chips { padding: 0 4px; }
+window.ichor .task button.shut { min-width: 24px; min-height: 24px; margin: 6px 0; }
+window.ichor .task:hover button.shut, window.ichor .task:focus-within button.shut { opacity: .8; }
+window.ichor .task button.shut:hover { opacity: 1; }
+window.ichor .task .tick { min-height: 36px; padding: 0; margin: 0; }
+window.ichor .cards .task .tick, window.ichor .cards .task button.face { min-height: 34px; }
+window.ichor .task .tick check { min-width: 15px; min-height: 15px; margin: 0; padding: 1px; border-radius: 99px; border: none; box-shadow: inset 0 0 0 1.5px alpha(var(--dim), .7); background: none; transition: background 120ms, box-shadow 120ms; }
+window.ichor .task .tick:hover check { box-shadow: inset 0 0 0 1.5px var(--accent-color); background: alpha(var(--accent-color), .1); }
+window.ichor .task .tick check:checked { background: var(--accent-bg-color); color: var(--accent-fg-color); box-shadow: none; }
+window.ichor .task.done button.face label { color: var(--dim); text-decoration: line-through; opacity: .8; }
+window.ichor .task.done .tick check:checked { opacity: .6; }
+window.ichor .task entry.rewrite { min-height: 28px; margin: 3px 0; padding: 0 6px; border-radius: 7px; background: var(--hover); box-shadow: none; outline: none; font-weight: 440; }
+
+/* Picking up and putting down. */
+window.ichor .task.held { opacity: .35; }
+window.ichor .task.drop-before { box-shadow: inset 0 2px 0 var(--accent-color); }
+window.ichor .task.drop-after { box-shadow: inset 0 -2px 0 var(--accent-color); }
+window.ichor .cards > .task.drop-before { box-shadow: 0 -5px 0 -3px var(--accent-color), var(--lift); }
+window.ichor .cards > .task.drop-after { box-shadow: 0 5px 0 -3px var(--accent-color), var(--lift); }
+window.ichor .tasks:drop(active) { box-shadow: none; outline: none; border-radius: 12px; background: alpha(var(--accent-color), .05); }
+window.ichor .tasks.drop-here { border-radius: 10px; background: alpha(var(--accent-color), .1); }
+
+/* What the address field suggests. */
+window.ichor .hits { padding: 5px 8px 8px; border-top: 1px solid var(--edge); }
+window.ichor .ask.home.held { margin-bottom: 14px; }
+window.ichor button.hit { min-height: 36px; padding: 0 11px; margin: 0; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--ink); font-weight: 480; }
+window.ichor button.hit image { color: var(--dim); }
+window.ichor button.hit .more { color: var(--dim); font-weight: 430; }
+window.ichor button.hit .note { color: var(--dim); font-size: 12px; font-weight: 430; }
+window.ichor button.hit:hover { background: var(--hover); }
+window.ichor button.hit.on { background: alpha(var(--accent-color), .11); }
+window.ichor button.hit.on image { color: var(--accent-color); }

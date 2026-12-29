@@ -16,6 +16,10 @@ static void on_unrolled(GtkMenuButton *b, GParamSpec *spec, gpointer id) {
     push(EV_TOGGLE, ID(id), gtk_menu_button_get_active(b), 0, NULL);
 }
 
+static void on_blur(GtkEventControllerFocus *f, gpointer id) {
+    push(EV_BLUR, ID(id), 0, 0, gtk_editable_get_text(GTK_EDITABLE(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(f)))));
+}
+
 static void wire(uint32_t id, GtkWidget *w) {
     if (GTK_IS_MENU_BUTTON(w)) g_signal_connect(w, "notify::active", G_CALLBACK(on_unrolled), DATA(id));
     if (GTK_IS_CHECK_BUTTON(w)) g_signal_connect(w, "toggled", G_CALLBACK(on_check), DATA(id));
@@ -23,6 +27,9 @@ static void wire(uint32_t id, GtkWidget *w) {
     if (GTK_IS_ENTRY(w)) {
         g_signal_connect(w, "changed", G_CALLBACK(on_text), DATA(id));
         g_signal_connect(w, "activate", G_CALLBACK(on_enter), DATA(id));
+        GtkEventController *focus = gtk_event_controller_focus_new();
+        g_signal_connect(focus, "leave", G_CALLBACK(on_blur), DATA(id));
+        gtk_widget_add_controller(w, focus);
     }
 }
 
@@ -119,8 +126,14 @@ static void on_pick(GSimpleAction *a, GVariant *choice, gpointer anchor) {
     push(EV_MENU, ID(anchor), g_variant_get_uint32(choice), 0, NULL);
 }
 
+static void on_flip(GSimpleAction *a, GVariant *none, gpointer anchor) {
+    (void)none;
+    push(EV_MENU, ID(anchor), ID(g_object_get_data(G_OBJECT(a), "ic-number")), 0, NULL);
+}
+
 // A native menu from a <menu id="menu"> whose items carry the action "m.pick" and a number.
 // Items with "m.g0", "m.g1" and so on are choices: in each such group the one with the number in `marks` is the current one.
+// An item with "m.c2" is a switch: the third of `marks` is its number, with the top bit set while it is on.
 void ic_popup(uint32_t anchor, int32_t x, int32_t y, const uint8_t *xml, size_t n, const uint32_t *marks, size_t groups) {
     g_autoptr(GtkBuilder) b = gtk_builder_new();
     g_autoptr(GError) error = NULL;
@@ -139,6 +152,12 @@ void ic_popup(uint32_t anchor, int32_t x, int32_t y, const uint8_t *xml, size_t 
             g_simple_action_new(name, G_VARIANT_TYPE_UINT32);
         g_signal_connect(action, "activate", G_CALLBACK(on_pick), DATA(anchor));
         g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(action));
+        if (i == groups) break;
+        name[0] = 'c';
+        g_autoptr(GSimpleAction) flip = g_simple_action_new_stateful(name, NULL, g_variant_new_boolean(marks[i] >> 31));
+        g_object_set_data(G_OBJECT(flip), "ic-number", DATA(marks[i] & 0x7fffffff));
+        g_signal_connect(flip, "activate", G_CALLBACK(on_flip), DATA(anchor));
+        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(flip));
     }
     GtkWidget *p = gtk_popover_menu_new_from_model_full(G_MENU_MODEL(model), GTK_POPOVER_MENU_NESTED);
     gtk_widget_insert_action_group(p, "m", G_ACTION_GROUP(group));

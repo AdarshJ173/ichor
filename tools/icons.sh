@@ -11,6 +11,8 @@ names=(
     chevron-left chevron-right chevron-up chevron-down folder folder-open external-link columns-2 rows-2 grid-2x2
     layers corner-down-left clock eye type sliders-horizontal power monitor camera mic map-pin bell key-round
     file circle-exclamation-point refresh-ccw star-off face-slightly-smiling zoom-in zoom-out book-open-text square-pen circle
+    # Tasks.
+    list-todo square-kanban flag calendar-days grip-vertical circle-check slash
     # Kinds of files.
     image film package file-text file-archive file-spreadsheet file-code presentation
     # Offered for spaces.

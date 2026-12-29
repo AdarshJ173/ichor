@@ -56,6 +56,9 @@ enum {
     EV_OUTSIDE = 26,
     EV_FILE = 27,
     EV_PULL = 28,
+    EV_DRAG = 29,
+    EV_DROP = 30,
+    EV_BLUR = 31,
 };
 
 static GArray *g_events;
@@ -222,6 +225,7 @@ static void hear(GtkWidget *w, uint32_t id) {
 #include "ring.h"
 #include "frame.h"
 #include "settings.h"
+#include "drag.h"
 #include "downloads.h"
 #include "pull.h"
 
@@ -396,6 +400,12 @@ void ic_focus(uint32_t id) {
     if (!w || (d && !gtk_widget_is_ancestor(w, GTK_WIDGET(d)))) return;
     gtk_widget_grab_focus(w);
     if (GTK_IS_EDITABLE(w)) gtk_editable_select_region(GTK_EDITABLE(w), 0, -1);
+}
+
+// Goes on typing at the end of an entry.
+void ic_caret(uint32_t id) {
+    GtkWidget *w = WIDGET(id);
+    if (w && GTK_IS_EDITABLE(w)) gtk_editable_set_position(GTK_EDITABLE(w), -1);
 }
 
 void ic_css(const uint8_t *s, size_t n) {

@@ -12,12 +12,14 @@ static void fallback_icon(GtkWidget *box, const char *url) {
     gtk_label_set_text(GTK_LABEL(initial), text);
 }
 
-static void show_icon(GtkWidget *box, GdkTexture *icon) {
+static void show_paintable(GtkWidget *box, GdkPaintable *icon) {
     GtkWidget *image = gtk_widget_get_last_child(box);
-    gtk_image_set_from_paintable(GTK_IMAGE(image), icon ? GDK_PAINTABLE(icon) : NULL);
+    gtk_image_set_from_paintable(GTK_IMAGE(image), icon);
     gtk_widget_set_visible(image, icon != NULL);
     gtk_widget_set_visible(gtk_widget_get_first_child(box), icon == NULL);
 }
+
+static void show_icon(GtkWidget *box, GdkTexture *icon) { show_paintable(box, icon ? GDK_PAINTABLE(icon) : NULL); }
 
 // Pins and favorites keep a copy of their icon, so they look right while they sleep and after a restart.
 static char *icon_file(const char *url) {
@@ -94,6 +96,14 @@ void ic_site_icon(uint32_t id, uint32_t view, const uint8_t *url, size_t n, cons
     WebKitWebsiteDataManager *data = webkit_network_session_get_website_data_manager(regular);
     webkit_favicon_database_get_favicon(webkit_website_data_manager_get_favicon_database(data), address, NULL,
                                         found_icon, g_object_ref(box));
+}
+
+// A tab that shows one of Ichor's own pages gets one of its icons.
+void ic_own_icon(uint32_t id, const uint8_t *name, size_t n) {
+    GtkWidget *box = WIDGET(id);
+    g_autofree char *s = DUP(name, n);
+    GdkPaintable *icon = icon_named(s);
+    if (box && icon) show_paintable(box, icon);
 }
 
 // Defer until the row has an allocation, including after restoration of a long list.

@@ -68,6 +68,9 @@ static GtkWidget *build_frame(void) {
     static const uint8_t style[] = {
 #embed "ui/frame.css"
     };
+    static const uint8_t tasks[] = {
+#embed "ui/todo.css"
+    };
     static const uint8_t logo[] = {
 #embed "ui/io.github.AdarshJ173.Ichor.svg"
     };
@@ -78,6 +81,7 @@ static GtkWidget *build_frame(void) {
     use_icons(frame);
     ic_css(base, sizeof base);
     ic_css(style, sizeof style);
+    ic_css(tasks, sizeof tasks);
     set_svg(UI("symbol"), logo, sizeof logo);
     AdwStyleManager *m = adw_style_manager_get_default();
     g_signal_connect(m, "notify::dark", G_CALLBACK(sync_theme), NULL);
@@ -144,6 +148,23 @@ void ic_offer(uint32_t id, const uint8_t *s, size_t n, const uint8_t *button, si
     adw_toast_overlay_add_toast(ADW_TOAST_OVERLAY(UI("toasts")), t);
 }
 
+// On the start page the field sits in the middle. While a list hangs from it, it keeps its place and the list grows down.
+// Returns how high that list can be.
+int32_t ic_hold_field(int32_t on) {
+    static int32_t room;
+    GtkWidget *clamp = UI("field_box"), *area = gtk_widget_get_parent(clamp);
+    graphene_rect_t r;
+    if (on == gtk_widget_has_css_class(clamp, "held")) return room;
+    if (on && gtk_widget_compute_bounds(clamp, area, &r)) room = gtk_widget_get_height(area) - (int)(r.origin.y + r.size.height) - 14;
+    if (on) gtk_widget_add_css_class(clamp, "held");
+    else gtk_widget_remove_css_class(clamp, "held");
+    if (gtk_widget_has_css_class(clamp, "home")) {
+        gtk_widget_set_margin_top(clamp, on ? (int)r.origin.y : 0);
+        gtk_widget_set_valign(clamp, on ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
+    }
+    return room;
+}
+
 void ic_palette(int32_t shown, int32_t home, int32_t ephemeral) {
     GtkWidget *clamp = UI("field_box");
     if (home) {
@@ -180,13 +201,15 @@ void ic_shield(uint32_t id) {
     gtk_button_set_label(GTK_BUTTON(UI("pause")), paused ? "Resume and reload" : "Pause on this site");
 }
 
-static struct { uint32_t id; int32_t loading, ephemeral; } whereabouts;
+static struct { uint32_t id; int32_t loading, ephemeral; char *name, *icon; } whereabouts;
 
 void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     whereabouts.id = id;
     whereabouts.loading = loading;
     whereabouts.ephemeral = ephemeral;
     WebKitWebView *v = VIEW(id);
+    if (id) { g_clear_pointer(&whereabouts.name, g_free); g_clear_pointer(&whereabouts.icon, g_free); }
+    const char *own = whereabouts.name;
     const char *url = v ? webkit_web_view_get_uri(v) : NULL;
     g_autoptr(GUri) uri = url ? g_uri_parse(url, G_URI_FLAGS_PARSE_RELAXED | G_URI_FLAGS_ENCODED, NULL) : NULL;
     const char *host = uri ? g_uri_get_host(uri) : NULL;
@@ -196,15 +219,15 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     if (v && uri && g_strcmp0(g_uri_get_scheme(uri), "https") == 0)
         secure = webkit_web_view_get_tls_info(v, &cert, &errors) && cert && !errors;
     g_autofree char *origin = host && *host ? (g_uri_get_port(uri) < 0 ? g_strdup(host) :
-        g_strdup_printf("%s:%d", host, g_uri_get_port(uri))) : g_strdup(v ? "Local page" : "Search or type an address");
+        g_strdup_printf("%s:%d", host, g_uri_get_port(uri))) : g_strdup(v ? "Local page" : own ? own : "Search or type an address");
     g_autofree char *caption = ephemeral ? g_strdup_printf("Private   ·   %s", origin) : g_strdup(origin);
     gtk_label_set_text(GTK_LABEL(UI("origin")), caption);
     // Until the page is really there its address is only a wish.
     if (v && !webkit_web_view_is_loading(v)) show_sign(origin, secure);
     gtk_widget_set_tooltip_text(UI("address"), v ? (secure ? "Secure connection  ·  Edit address  ·  Ctrl+L" :
                                 "No verified HTTPS connection  ·  Edit address  ·  Ctrl+L") : "Search or enter an address");
-    set_icon(UI("connection"), !v ? "search" : secure ? "lock" : "triangle-exclamation-point");
-    gtk_widget_set_visible(UI("address"), v != NULL || all_in_side());
+    set_icon(UI("connection"), own ? whereabouts.icon : !v ? "search" : secure ? "lock" : "triangle-exclamation-point");
+    gtk_widget_set_visible(UI("address"), v != NULL || own || all_in_side());
     gtk_widget_set_visible(UI("page_commands"), v != NULL);
     gtk_widget_set_visible(UI("progress"), v && loading);
     if (v) {
@@ -220,6 +243,15 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     gtk_widget_set_sensitive(UI("reload"), v != NULL);
     set_icon(UI("reload"), loading ? "x" : "rotate-cw");
     gtk_widget_set_tooltip_text(UI("reload"), loading ? "Stop loading" : "Reload  ·  Ctrl+R");
+}
+
+// The address of one of Ichor's own pages is just its name.
+void ic_own_location(const uint8_t *name, size_t n, const uint8_t *icon, size_t icon_n) {
+    g_free(whereabouts.name);
+    g_free(whereabouts.icon);
+    whereabouts.name = n ? DUP(name, n) : NULL;
+    whereabouts.icon = n ? DUP(icon, icon_n) : NULL;
+    ic_location(0, 0, 0);
 }
 
 // Shows it all again after the bars have moved.

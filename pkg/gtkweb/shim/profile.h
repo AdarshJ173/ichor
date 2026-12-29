@@ -4,7 +4,7 @@
 #include <unistd.h>
 
 static char *profile_file(uint32_t which) {
-    static const char *const names[] = {"session.json", "library.json", "preferences.json", "hidden.json", "downloads.json"};
+    static const char *const names[] = {"session.json", "library.json", "preferences.json", "hidden.json", "downloads.json", "todo.json"};
     return which < G_N_ELEMENTS(names) ? g_build_filename(data_dir, names[which], NULL) : NULL;
 }
 
@@ -55,4 +55,10 @@ int32_t ic_write_profile(uint32_t which, const uint8_t *json, size_t n) {
     if (g_file_set_contents_full(path, (const char *)json, (gssize)n, G_FILE_SET_CONTENTS_CONSISTENT, 0600, &error)) return 1;
     g_printerr("ichor: couldn't save profile: %s\n", error->message);
     return 0;
+}
+
+// Puts a file nobody could read aside, so that nothing writes over it. Returns whether there was one.
+int32_t ic_keep_profile(uint32_t which) {
+    g_autofree char *path = profile_file(which), *aside = path ? g_strdup_printf("%s.kept-%ld", path, (long)(g_get_real_time() / G_USEC_PER_SEC)) : NULL;
+    return path && !g_file_test(aside, G_FILE_TEST_EXISTS) && rename(path, aside) == 0;
 }
