@@ -7,3 +7,8 @@ Ichor provides the small byte-span and panic adapters in `src/lib.rs` so it can 
 outside Ladybird. No Ladybird browser engine or C++ utility library is needed.
 
 Run `cargo test --manifest-path blocker/Cargo.toml --locked` to check the Rust side.
+
+YouTube sends its ads from the same servers as its videos, so no address rule can stop them. `extension.c` takes the
+entries for them out of the data its player and its Shorts get, on YouTube only and only while ads are blocked there.
+This is our own code; no filter project's scriptlets are included. YouTube's video server may still hold a video back
+for about as long as the ad would have run.

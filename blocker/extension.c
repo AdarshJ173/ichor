@@ -106,14 +106,18 @@ static const char *here(WebKitWebPage *page) {
     return main ? webkit_frame_get_uri(main) : NULL;
 }
 
+static void take(char ***list, const char *lines) {
+    g_strfreev(*list);
+    *list = *lines ? g_strsplit(lines, "\n", -1) : NULL;
+}
+
 static gboolean on_message(WebKitWebPage *page, WebKitUserMessage *msg, gpointer data) {
     (void)page; (void)data;
     const char *name = webkit_user_message_get_name(msg);
     char ***list = !strcmp(name, "ichor-open") ? &open_hosts : !strcmp(name, "ichor-calls") ? &call_sites : NULL;
     GVariant *param = webkit_user_message_get_parameters(msg);
     if (!list || !param || !g_variant_is_of_type(param, G_VARIANT_TYPE_STRING)) return FALSE;
-    g_strfreev(*list);
-    *list = *g_variant_get_string(param, NULL) ? g_strsplit(g_variant_get_string(param, NULL), "\n", -1) : NULL;
+    take(list, g_variant_get_string(param, NULL));
     return TRUE;
 }
 
@@ -137,6 +141,27 @@ static const char shy[] =
     " put(own, 'constructor', P); put(own, 'setConfiguration', function setConfiguration(c) { return apply(set, this, [safe(c)]); });"
     " put(window, 'RTCPeerConnection', P); if ('webkitRTCPeerConnection' in window) put(window, 'webkitRTCPeerConnection', P); })";
 
+// YouTube's own servers send its ads, so no list of addresses can stop them. But its player is told which ads to show
+// in the same answer as the video. This takes them out of the first page and of every later answer, so none is shown.
+// YouTube's video server may still hold a video back for about as long as its ad would have run; nothing here can change that.
+static const char tube[] =
+    "(() => { const ads = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams', 'shortsAdsRenderer'], { apply } = Reflect;"
+    " const one = o => { if (o && typeof o === 'object') for (const k of ads) if (k in o) delete o[k]; };"
+    " const tidy = o => { if (o && typeof o === 'object') for (const p of Array.isArray(o) ? o : [o])"
+    " if (p && typeof p === 'object') { one(p); one(p.playerResponse); one(p.overlay); } return o; };"
+    " const wrap = (o, k, f) => { o[k] = new Proxy(o[k], { apply: f }); };"
+    " wrap(JSON, 'parse', (f, self, a) => tidy(apply(f, self, a)));"
+    " wrap(Response.prototype, 'json', (f, self, a) => apply(f, self, a).then(tidy));"
+    " let first; Object.defineProperty(window, 'ytInitialPlayerResponse',"
+    " { get: () => first, set: v => { first = tidy(v); }, configurable: true, enumerable: true }); })()";
+
+static gboolean is_tube(const char *url) {
+    if (!is_http(url)) return FALSE;
+    const char *host = strstr(url, "://") + 3;
+    g_autofree char *name = g_strndup(host, strcspn(host, ":/?#"));
+    return g_str_has_suffix(name, ".youtube.com") || !strcmp(name, "youtube.com") || g_str_has_suffix(name, ".youtube-nocookie.com");
+}
+
 static void new_window(WebKitScriptWorld *scope, WebKitWebPage *page, WebKitFrame *frame, gpointer unused) {
     (void)unused;
     if (webkit_frame_is_main_frame(frame)) g_object_set_data_full(G_OBJECT(page), "ichor-main", g_object_ref(frame), g_object_unref);
@@ -144,6 +169,9 @@ static void new_window(WebKitScriptWorld *scope, WebKitWebPage *page, WebKitFram
     g_autoptr(JSCValue) guard = jsc_context_evaluate(ctx, shy, sizeof shy - 1);
     g_autoptr(JSCValue) may = jsc_value_new_function(ctx, "may", G_CALLBACK(may_call), g_object_ref(page), g_object_unref, G_TYPE_BOOLEAN, 0);
     g_autoptr(JSCValue) done = jsc_value_function_call(guard, JSC_TYPE_VALUE, may, G_TYPE_NONE);
+    const char *top = here(page);
+    if (!engine || !is_tube(webkit_frame_get_uri(frame)) || (is_http(top) && let_through(top))) return;
+    g_autoptr(JSCValue) quiet = jsc_context_evaluate(ctx, tube, sizeof tube - 1);
 }
 
 static char *css_lookup(const char *classes, const char *ids, gpointer uri) {
@@ -173,7 +201,13 @@ static void created(WebKitWebProcessExtension *ext, WebKitWebPage *page, gpointe
     report(page, "ichor-engine", engine != NULL);
 }
 
-G_MODULE_EXPORT void webkit_web_process_extension_initialize(WebKitWebProcessExtension *extension) {
+G_MODULE_EXPORT void webkit_web_process_extension_initialize_with_user_data(WebKitWebProcessExtension *extension, GVariant *lists) {
+    if (lists && g_variant_is_of_type(lists, G_VARIANT_TYPE("(ss)"))) {
+        const char *open, *calls;
+        g_variant_get(lists, "(&s&s)", &open, &calls);
+        take(&open_hosts, open);
+        take(&call_sites, calls);
+    }
     engine = rust_content_blocker_create(ichor_rules, (uintptr_t)ichor_rules_end - (uintptr_t)ichor_rules, NULL, leave_mapped);
     world = webkit_script_world_new_with_name("io.ichor.cosmetic");
     g_signal_connect(world, "window-object-cleared", G_CALLBACK(new_document), NULL);

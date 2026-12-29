@@ -1,3 +1,7 @@
+import json
+import os
+from pathlib import Path
+
 from blocker import pages
 from fixture import site
 from ichor import Ichor, Seat
@@ -23,3 +27,11 @@ if __name__ == "__main__":
         b.until("next site loaded", lambda s: s["tabs"][0]["url"].startswith(other) and not s["tabs"][0]["loading"] and "/" in log2)
         assert "/ads.bundle.js" not in log2 and b.eval("ran") == ["friend"], log2
         print("Pause, resume and automatic reactivation on a different host passed")
+    # Off for everything stays off, also when a tab moves on to another site.
+    saved = Path(os.environ["XDG_DATA_HOME"]) / "ichor" / "preferences.json"
+    saved.write_text(json.dumps({"shield": False}))
+    with site(pages(), host="127.0.0.2") as (url, _), site(pages(), host="127.0.0.3") as (other, _), Ichor(url) as b:
+        for address in (url, other, url):
+            b.eval(f"location='{address}/',1")
+            b.until("nothing blocked on " + address, lambda s: s["tabs"][s["active"]]["url"] == address + "/" and not s["tabs"][s["active"]]["loading"] and b.eval("window.ran || []") == ["ad", "tracker", "friend", "redirected"])
+        print("The switch for all sites passed")

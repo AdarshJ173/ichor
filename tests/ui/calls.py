@@ -42,7 +42,7 @@ if __name__ == "__main__":
             said(b, lambda ways: all(int(n) > 0 for n in ways.split(",")))
             quiet(b)
 
-        # The next day it still may.
+        # The next day it still may, also when a tab comes there from another site.
         with Ichor(other + "/call") as b:
             b.loaded()
             b.ask("pretend")
@@ -53,5 +53,9 @@ if __name__ == "__main__":
             b.until("settings", lambda s: s["options"])
             seat.click(*b.section("Privacy"))
             picture(b, "permits-settings")
+            go(b, url + "/plain")
+            b.eval(f"location='{other}/ways',1")
+            b.until("there", lambda s: s["tabs"][s["active"]]["url"] == other + "/ways" and not s["tabs"][s["active"]]["loading"])
+            said(b, lambda ways: all(int(n) > 0 for n in ways.split(",")))
             quiet(b)
     print("No addresses before, a call after, the mark, pause, ending under the shield and a restart passed")

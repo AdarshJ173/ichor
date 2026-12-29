@@ -6,6 +6,16 @@ static gboolean trusted_path(const char *path, uid_t owner, gboolean dir) {
            (dir ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode));
 }
 
+// Hosts where ads may load, one per line, or "*" for everywhere; and sites that may call, see permits.h.
+static char *let_through, *call_sites;
+
+// A new page process knows both from its first request on. Changes reach it as messages.
+static void tell_process(WebKitWebContext *context, gpointer data) {
+    (void)data;
+    webkit_web_context_set_web_process_extensions_initialization_user_data(context,
+        g_variant_new("(ss)", let_through ? let_through : "", call_sites ? call_sites : ""));
+}
+
 static gboolean configure_extension(void) {
     g_autofree char *binary = g_file_read_link("/proc/self/exe", NULL);
     struct stat exe;
@@ -24,11 +34,9 @@ static gboolean configure_extension(void) {
     WebKitWebContext *context = webkit_web_context_get_default();
     webkit_web_context_add_path_to_sandbox(context, dir, TRUE);
     webkit_web_context_set_web_process_extensions_directory(context, dir);
+    g_signal_connect(context, "initialize-web-process-extensions", G_CALLBACK(tell_process), NULL);
     return TRUE;
 }
-
-// Hosts where ads may load, one per line, or "*" for everywhere.
-static char *let_through;
 
 static gboolean is_open(const char *url) {
     if (!let_through || !*let_through) return FALSE;
@@ -48,8 +56,6 @@ static void guard(WebKitWebView *web, const char *url) {
     else webkit_user_content_manager_add_filter(content, base_filter);
     g_object_set_data(G_OBJECT(web), "ic-open", open ? web : NULL);
 }
-
-static char *call_sites;  // see permits.h
 
 // The lists live in the page's own process.
 static void tell_page(WebKitWebView *web) {
