@@ -154,16 +154,17 @@ static void on_answer(AdwAlertDialog *d, const char *answer, gpointer id) {
     if (!strcmp(answer, "yes")) push(EV_CLICK, ID(id), 0, 0, NULL);
 }
 
-// Asks before something that can't be taken back. Saying yes is a click on object `id`.
+// Asks before something important. Saying yes is a click on object `id`.
 void ic_confirm(uint32_t id, const uint8_t *title, size_t title_n, const uint8_t *body, size_t body_n,
-                const uint8_t *button, size_t button_n) {
+                const uint8_t *button, size_t button_n, int32_t destroys) {
     g_autofree char *t = DUP(title, title_n), *text = DUP(body, body_n), *yes = DUP(button, button_n);
     AdwAlertDialog *d = ADW_ALERT_DIALOG(adw_alert_dialog_new(NULL, NULL));
     adw_alert_dialog_set_heading(d, t);
     adw_alert_dialog_set_body(d, text);
     adw_alert_dialog_add_response(d, "no", "Cancel");
     adw_alert_dialog_add_response(d, "yes", yes);
-    adw_alert_dialog_set_response_appearance(d, "yes", ADW_RESPONSE_DESTRUCTIVE);
+    adw_alert_dialog_set_response_appearance(d, "yes", destroys ? ADW_RESPONSE_DESTRUCTIVE : ADW_RESPONSE_SUGGESTED);
+    if (!destroys) adw_alert_dialog_set_default_response(d, "yes");
     adw_alert_dialog_set_close_response(d, "no");
     g_signal_connect(d, "response", G_CALLBACK(on_answer), DATA(id));
     adw_dialog_present(ADW_DIALOG(d), UI("window"));

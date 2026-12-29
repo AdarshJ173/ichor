@@ -30,6 +30,14 @@ pub const EV_PAGE: u32 = 21
 pub const EV_TOGGLE: u32 = 22
 /// A popover is gone.
 pub const EV_CLOSED: u32 = 23
+/// A page wants another one: `a` is a view that already waits for it, or 0; `b` is `BEHIND` to stay here.
+pub const EV_OPEN: u32 = 24
+/// A page closed itself.
+pub const EV_SHUT: u32 = 25
+/// A link leads to another program.
+pub const EV_OUTSIDE: u32 = 26
+
+pub const BEHIND: i64 = 1
 
 pub const LOAD_STARTED: i64 = 0
 pub const LOAD_REDIRECTED: i64 = 1
@@ -45,6 +53,12 @@ pub const DO_FORWARD: i32 = 4
 pub const SHIFT: u32 = 1
 pub const CTRL: u32 = 4
 pub const ALT: u32 = 8
+
+/// What the right click landed on, for `page_item`.
+pub const ON_LINK: u32 = 1
+pub const ON_IMAGE: u32 = 2
+pub const ON_MEDIA: u32 = 4
+pub const ON_SELECTION: u32 = 8
 
 pub const FILL: i32 = 0
 pub const START: i32 = 1
@@ -82,7 +96,7 @@ pub extern service Sys {
     fn popover(id: u32, anchor: u32, x: i32, y: i32) = "ic_popover"
     fn popdown(id: u32) = "ic_popdown"
     fn offer(id: u32, message: [u8], button: [u8]) = "ic_offer"
-    fn confirm(id: u32, title: [u8], body: [u8], button: [u8]) = "ic_confirm"
+    fn confirm(id: u32, title: [u8], body: [u8], button: [u8], destroys: i32) = "ic_confirm"
     fn check(id: u32, on: i32) = "ic_check"
     fn carousel(id: u32) = "ic_carousel"
     fn page_insert(carousel: u32, page: u32, at: i32) = "ic_page_insert"
@@ -139,7 +153,12 @@ pub extern service Sys {
     fn shield(id: u32) = "ic_shield"
     fn pause(id: u32) = "ic_pause"
     fn blocked(id: u32) -> i64 = "ic_blocked"
-    fn view(id: u32, jar: i32) = "ic_view"
+    fn view(id: u32, jar: i32, like: u32) = "ic_view"
+    fn adopt(id: u32, token: u32) -> i32 = "ic_adopt"
+    fn refuse(token: u32) = "ic_refuse"
+    fn program(url: [u8], mut out: [u8]) -> u64 = "ic_program"
+    fn launch(url: [u8]) = "ic_launch"
+    fn page_item(on: u32, number: u32, label: [u8]) = "ic_page_item"
     fn forget_jar(jar: u32) = "ic_forget_jar"
     fn view_load(id: u32, url: [u8]) = "ic_view_load"
     fn view_do(id: u32, what: i32) = "ic_view_do"

@@ -51,6 +51,11 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.command(shell.ids.FULLSCREEN, 2, "Fullscreen", "maximize", "F11")
     gtkweb.Sys.command(shell.ids.SETTINGS, 2, "Settings", "settings", "Ctrl ,")
     gtkweb.Sys.command(shell.ids.QUIT, 2, "Quit Ichor", "power", "Ctrl Q")
+    gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_OPEN, "Open link in new tab")
+    gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_PRIVATE, "Open link in private tab")
+    gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_COPY, "Copy link")
+    gtkweb.Sys.page_item(gtkweb.ON_IMAGE, shell.menus.IMAGE_OPEN, "Open image in new tab")
+    gtkweb.Sys.page_item(gtkweb.ON_SELECTION, shell.menus.SEARCH, "Search the web for this")
     gtkweb.Sys.location(0, 0, 0)
     gtkweb.Sys.class(shell.ids.SUBMIT, "ready", 0)
 

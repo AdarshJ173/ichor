@@ -171,6 +171,16 @@
                           </object>
                         </child>
                         <child type="overlay">
+                          <object class="GtkRevealer" id="target">
+                            <property name="halign">start</property>
+                            <property name="valign">end</property>
+                            <property name="can-target">false</property>
+                            <property name="transition-type">crossfade</property>
+                            <property name="transition-duration">120</property>
+                            <property name="child"><object class="GtkLabel" id="target_name"><property name="ellipsize">middle</property><property name="max-width-chars">72</property><style><class name="target"/></style></object></property>
+                          </object>
+                        </child>
+                        <child type="overlay">
                           <object class="GtkButton" id="scrim">
                             <property name="focusable">false</property>
                             <property name="visible">false</property>

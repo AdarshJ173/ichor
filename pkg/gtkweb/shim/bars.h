@@ -216,9 +216,13 @@ static void on_pointer_left(GtkEventControllerMotion *motion, gpointer data) {
     left_past(&top_bar, last_y + 2 * step_y <= 0 && step_y != 0);
 }
 
+// Windows that scripts opened since the last click or key press.
+static guint windows_opened;
+
 // A click on the page sends away a sidebar that a key or button called. The page still gets the click.
 static void on_page_press(GtkGestureClick *g, int count, double x, double y, gpointer data) {
     (void)g; (void)count; (void)x; (void)y; (void)data;
+    windows_opened = 0;
     if (floats(&side_bar) && is_out(&side_bar) && !side_bar.visiting) put_out(&side_bar, FALSE);
 }
 

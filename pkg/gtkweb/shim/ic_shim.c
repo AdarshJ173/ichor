@@ -50,6 +50,9 @@ enum {
     EV_PAGE = 21,
     EV_TOGGLE = 22,
     EV_CLOSED = 23,
+    EV_OPEN = 24,
+    EV_SHUT = 25,
+    EV_OUTSIDE = 26,
 };
 
 static GArray *g_events;
@@ -179,9 +182,12 @@ static gboolean on_close(GtkWindow *w, gpointer id) {
 
 #define CHORD(key, mods) GSIZE_TO_POINTER(((gsize)(key) << 32) | (gsize)(mods))
 
+static guint windows_opened;
+
 static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
     (void)code;
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(c));
+    windows_opened = 0;
     if (ADW_IS_WINDOW(w) && adw_window_get_visible_dialog(ADW_WINDOW(w))) return FALSE;
     mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
     guint lower = gdk_keyval_to_lower(key);
@@ -444,15 +450,15 @@ static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, 
     push(EV_CRASHED, ID(id), (int64_t)why, 0, NULL);
 }
 
-// `jar` says whose cookies it uses: 0 the shared ones, more than 0 those of one space, -1 none that last.
-void ic_view(uint32_t id, int32_t jar) {
-    static gboolean first = TRUE;
-    if (first) {
-        first = FALSE;
-        if (!configure_extension()) g_printerr("ichor: using built-in WebKit rules only. Run tools/filters.sh for extended blocking.\n");
-    }
-    GtkWidget *v = protected_view(jar);
+#include "links.h"
+
+static void wire_view(uint32_t id, GtkWidget *v) {
     connect_tab_icon(WEBKIT_WEB_VIEW(v), id);
+    g_signal_connect(v, "create", G_CALLBACK(on_create), DATA(id));
+    g_signal_connect(v, "close", G_CALLBACK(on_page_done), DATA(id));
+    g_signal_connect(v, "decide-policy", G_CALLBACK(on_policy), DATA(id));
+    g_signal_connect(v, "context-menu", G_CALLBACK(on_page_menu), DATA(id));
+    g_signal_connect(v, "mouse-target-changed", G_CALLBACK(on_target), NULL);
     g_signal_connect(v, "user-message-received", G_CALLBACK(on_filter_message), DATA(id));
     g_signal_connect(v, "load-changed", G_CALLBACK(on_load), DATA(id));
     g_signal_connect(v, "load-failed", G_CALLBACK(on_failed), DATA(id));
@@ -463,6 +469,28 @@ void ic_view(uint32_t id, int32_t jar) {
     g_signal_connect(v, "enter-fullscreen", G_CALLBACK(on_cinema), GINT_TO_POINTER(1));
     g_signal_connect(v, "leave-fullscreen", G_CALLBACK(on_cinema), NULL);
     put(id, v);
+}
+
+// `jar` says whose cookies it uses: 0 the shared ones, more than 0 those of one space, -1 none that last.
+// With `like`, it uses those of that view instead.
+void ic_view(uint32_t id, int32_t jar, uint32_t like) {
+    static gboolean first = TRUE;
+    if (first) {
+        first = FALSE;
+        if (!configure_extension()) g_printerr("ichor: using built-in WebKit rules only. Run tools/filters.sh for extended blocking.\n");
+    }
+    WebKitWebView *other = VIEW(like);
+    g_autoptr(WebKitNetworkSession) session = other ? g_object_ref(webkit_web_view_get_network_session(other)) : open_jar(jar);
+    wire_view(id, protected_view(session));
+}
+
+// Gives a view that a page opened its place among the others. 0 when it is gone already.
+int32_t ic_adopt(uint32_t id, uint32_t token) {
+    GtkWidget *v = waiting ? g_hash_table_lookup(waiting, DATA(token)) : NULL;
+    if (!v) return 0;
+    wire_view(id, v);
+    ic_refuse(token);
+    return 1;
 }
 
 void ic_view_load(uint32_t id, const uint8_t *url, size_t n) {

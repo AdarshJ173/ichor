@@ -75,3 +75,10 @@ test "sensitive input is never converted to a search query" {
     assert opens("site:example.org test") == "search:site:example.org test"
     assert opens("example.org/path?q=@name") == "https://example.org/path?q=@name"
 }
+
+test "the site of a web address, and none for anything else" {
+    assert core.address.site_of("https://Example.org/a?b#c") == "example.org"
+    assert core.address.site_of("http://user@127.0.0.1:8080") == "127.0.0.1:8080"
+    assert core.address.site_of("mailto:a@b.org") == ""
+    assert core.address.site_of("about:blank") == ""
+}

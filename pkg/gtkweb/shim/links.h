@@ -1,0 +1,196 @@
+// What a page may ask of its browser: another tab, an end to its own, or another program.
+
+enum { BEHIND = 1 };  // open it without going there
+
+// Views that pages opened and that no tab holds yet. Blood gives each its number a moment later.
+static GHashTable *waiting;
+
+static GtkWidget *on_create(WebKitWebView *opener, WebKitNavigationAction *a, gpointer id) {
+    static guint last;
+    if (!waiting) waiting = g_hash_table_new_full(NULL, NULL, NULL, g_object_unref);
+    // One window for one click. Whatever else a page tries with the same click is a pop-up.
+    if (windows_opened++) {
+        if (windows_opened == 2) toast("Blocked a pop-up");
+        return NULL;
+    }
+    GtkWidget *v = opened_view(opener);
+    g_hash_table_insert(waiting, DATA(++last), g_object_ref_sink(v));
+    push(EV_OPEN, ID(id), last, 0, webkit_uri_request_get_uri(webkit_navigation_action_get_request(a)));
+    return v;
+}
+
+// A page a script opened may close itself.
+static void on_page_done(WebKitWebView *v, gpointer id) {
+    (void)v;
+    push(EV_SHUT, ID(id), 0, 0, NULL);
+}
+
+// Everything the engine itself can show. Other schemes belong to other programs.
+static gboolean ours(const char *uri) {
+    static const char *const schemes[] = {"http", "https", "about", "data", "blob", "file", "javascript", "resource", "webkit", "webkit-pdfjs-viewer"};
+    g_autofree char *scheme = uri ? g_uri_parse_scheme(uri) : NULL;
+    if (!scheme) return TRUE;
+    for (guint i = 0; i < G_N_ELEMENTS(schemes); i++) if (!g_ascii_strcasecmp(scheme, schemes[i])) return TRUE;
+    return FALSE;
+}
+
+static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolicyDecisionType type, gpointer id) {
+    (void)v;
+    if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) return FALSE;
+    WebKitNavigationAction *a = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(d));
+    const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(a));
+    if (!ours(uri)) {
+        // Only something a person did may lead out of the browser.
+        if (webkit_navigation_action_is_user_gesture(a)) push(EV_OUTSIDE, ID(id), 0, 0, uri);
+        webkit_policy_decision_ignore(d);
+        return TRUE;
+    }
+    if (webkit_navigation_action_get_navigation_type(a) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED) return FALSE;
+    guint button = webkit_navigation_action_get_mouse_button(a), mods = webkit_navigation_action_get_modifiers(a);
+    gboolean behind = button == GDK_BUTTON_MIDDLE || (mods & GDK_CONTROL_MASK);
+    if (!behind && !(button && mods & GDK_SHIFT_MASK)) return FALSE;
+    push(EV_OPEN, ID(id), 0, behind && !(mods & GDK_SHIFT_MASK) ? BEHIND : 0, uri);
+    webkit_policy_decision_ignore(d);
+    return TRUE;
+}
+
+// Forgets a view that no tab wants.
+void ic_refuse(uint32_t token) { if (waiting) g_hash_table_remove(waiting, DATA(token)); }
+
+// The program this computer uses for an address, by name. 0 when there is none.
+uint64_t ic_program(const uint8_t *url, size_t n, uint8_t *out, size_t cap) {
+    g_autofree char *uri = DUP(url, n), *scheme = g_uri_parse_scheme(uri);
+    g_autoptr(GAppInfo) app = scheme ? g_app_info_get_default_for_uri_scheme(scheme) : NULL;
+    const char *name = app ? g_app_info_get_display_name(app) : NULL;
+    size_t len = name ? MIN(strlen(name), cap) : 0;
+    if (len) memcpy(out, name, len);
+    return len;
+}
+
+static void launched(GObject *o, GAsyncResult *r, gpointer data) {
+    (void)data;
+    if (!gtk_uri_launcher_launch_finish(GTK_URI_LAUNCHER(o), r, NULL)) toast("That app didn’t start");
+}
+
+void ic_launch(const uint8_t *url, size_t n) {
+    g_autofree char *uri = DUP(url, n);
+    if (ours(uri)) return;
+    g_autoptr(GtkUriLauncher) launcher = gtk_uri_launcher_new(uri);
+    gtk_uri_launcher_launch(launcher, GTK_WINDOW(UI("window")), NULL, launched, NULL);
+}
+
+// ---------------------------------------------------------------- where a link leads
+
+static void on_target(WebKitWebView *v, WebKitHitTestResult *hit, guint mods, gpointer data) {
+    (void)mods; (void)data;
+    const char *uri = webkit_hit_test_result_context_is_link(hit) ? webkit_hit_test_result_get_link_uri(hit) : NULL;
+    GtkWidget *sign = UI("target");
+    if (uri && g_str_has_prefix(uri, "javascript:")) uri = NULL;
+    if (uri) {
+        g_autofree char *text = webkit_uri_for_display(uri);
+        gtk_label_set_text(GTK_LABEL(UI("target_name")), text ? text : uri);
+        // It keeps out of the pointer's way.
+        graphene_point_t at;
+        gboolean under = gtk_widget_compute_point(UI("window"), GTK_WIDGET(v), &GRAPHENE_POINT_INIT((float)last_x, (float)last_y), &at) &&
+                         at.y > gtk_widget_get_height(GTK_WIDGET(v)) - 60 && at.x < gtk_widget_get_width(GTK_WIDGET(v)) / 2;
+        gtk_widget_set_halign(sign, under ? GTK_ALIGN_END : GTK_ALIGN_START);
+    }
+    gtk_revealer_set_reveal_child(GTK_REVEALER(sign), uri != NULL);
+}
+
+// ---------------------------------------------------------------- a right click on the page
+
+enum { ON_LINK = 1, ON_IMAGE = 2, ON_MEDIA = 4, ON_SELECTION = 8 };
+
+typedef struct { guint when, number; char *label; } PageItem;
+static GArray *page_items;
+
+// Adds something of Ichor's to the menu of a page: what it is offered on, its number, its words.
+void ic_page_item(uint32_t when, uint32_t number, const uint8_t *s, size_t n) {
+    if (!page_items) page_items = g_array_new(FALSE, FALSE, sizeof(PageItem));
+    PageItem item = { when, number, DUP(s, n) };
+    g_array_append_val(page_items, item);
+}
+
+static void on_page_item(GSimpleAction *a, GVariant *text, gpointer id) {
+    push(EV_MENU, ID(id), ID(g_object_get_data(G_OBJECT(a), "number")), 0, g_variant_get_string(text, NULL));
+}
+
+// WebKit's own entries stay, in the same voice as ours, except those that ours replace.
+static const struct { WebKitContextMenuAction action; const char *label; } voice[] = {
+    { WEBKIT_CONTEXT_MENU_ACTION_OPEN_LINK, NULL },
+    { WEBKIT_CONTEXT_MENU_ACTION_OPEN_LINK_IN_NEW_WINDOW, NULL },
+    { WEBKIT_CONTEXT_MENU_ACTION_COPY_LINK_TO_CLIPBOARD, NULL },
+    { WEBKIT_CONTEXT_MENU_ACTION_OPEN_IMAGE_IN_NEW_WINDOW, NULL },
+    { WEBKIT_CONTEXT_MENU_ACTION_OPEN_FRAME_IN_NEW_WINDOW, NULL },
+    { WEBKIT_CONTEXT_MENU_ACTION_OPEN_VIDEO_IN_NEW_WINDOW, NULL },
+    { WEBKIT_CONTEXT_MENU_ACTION_OPEN_AUDIO_IN_NEW_WINDOW, NULL },
+    { WEBKIT_CONTEXT_MENU_ACTION_DOWNLOAD_LINK_TO_DISK, "Download linked file" },
+    { WEBKIT_CONTEXT_MENU_ACTION_DOWNLOAD_IMAGE_TO_DISK, "Download image" },
+    { WEBKIT_CONTEXT_MENU_ACTION_DOWNLOAD_VIDEO_TO_DISK, "Download video" },
+    { WEBKIT_CONTEXT_MENU_ACTION_DOWNLOAD_AUDIO_TO_DISK, "Download audio" },
+    { WEBKIT_CONTEXT_MENU_ACTION_COPY_IMAGE_TO_CLIPBOARD, "Copy image" },
+    { WEBKIT_CONTEXT_MENU_ACTION_COPY_IMAGE_URL_TO_CLIPBOARD, "Copy image address" },
+    { WEBKIT_CONTEXT_MENU_ACTION_COPY_VIDEO_LINK_TO_CLIPBOARD, "Copy video address" },
+    { WEBKIT_CONTEXT_MENU_ACTION_COPY_AUDIO_LINK_TO_CLIPBOARD, "Copy audio address" },
+    { WEBKIT_CONTEXT_MENU_ACTION_GO_BACK, "Back" },
+    { WEBKIT_CONTEXT_MENU_ACTION_GO_FORWARD, "Forward" },
+    { WEBKIT_CONTEXT_MENU_ACTION_RELOAD, "Reload" },
+    { WEBKIT_CONTEXT_MENU_ACTION_STOP, "Stop" },
+    { WEBKIT_CONTEXT_MENU_ACTION_SELECT_ALL, "Select all" },
+    { WEBKIT_CONTEXT_MENU_ACTION_PASTE_AS_PLAIN_TEXT, "Paste as plain text" },
+    { WEBKIT_CONTEXT_MENU_ACTION_INSERT_EMOJI, "Insert emoji" },
+    { WEBKIT_CONTEXT_MENU_ACTION_INSPECT_ELEMENT, "Inspect" },
+};
+
+static gboolean useless(WebKitWebView *v, WebKitContextMenuAction action) {
+    return (action == WEBKIT_CONTEXT_MENU_ACTION_GO_BACK && !webkit_web_view_can_go_back(v)) ||
+           (action == WEBKIT_CONTEXT_MENU_ACTION_GO_FORWARD && !webkit_web_view_can_go_forward(v)) ||
+           (action == WEBKIT_CONTEXT_MENU_ACTION_STOP && !webkit_web_view_is_loading(v));
+}
+
+static void respeak(WebKitWebView *v, WebKitContextMenu *menu) {
+    for (int at = (int)webkit_context_menu_get_n_items(menu) - 1; at >= 0; at--) {
+        WebKitContextMenuItem *item = webkit_context_menu_get_item_at_position(menu, at);
+        WebKitContextMenuAction action = webkit_context_menu_item_get_stock_action(item);
+        for (guint i = 0; i < G_N_ELEMENTS(voice); i++) {
+            if (voice[i].action != action) continue;
+            webkit_context_menu_remove(menu, item);
+            if (voice[i].label && !useless(v, action)) webkit_context_menu_insert(menu, webkit_context_menu_item_new_from_stock_action_with_label(action, voice[i].label), at);
+            break;
+        }
+    }
+    // What was taken out may leave two lines in a row, or one at an end.
+    gboolean line = TRUE;
+    for (guint at = 0; at < webkit_context_menu_get_n_items(menu);) {
+        WebKitContextMenuItem *item = webkit_context_menu_get_item_at_position(menu, at);
+        gboolean is_line = webkit_context_menu_item_is_separator(item);
+        if (is_line && line) { webkit_context_menu_remove(menu, item); continue; }
+        line = is_line;
+        at++;
+    }
+}
+
+static gboolean on_page_menu(WebKitWebView *v, WebKitContextMenu *menu, WebKitHitTestResult *hit, gpointer id) {
+    respeak(v, menu);
+    guint on = (webkit_hit_test_result_context_is_link(hit) ? ON_LINK : 0) | (webkit_hit_test_result_context_is_image(hit) ? ON_IMAGE : 0) |
+               (webkit_hit_test_result_context_is_media(hit) ? ON_MEDIA : 0) | (webkit_hit_test_result_context_is_selection(hit) ? ON_SELECTION : 0);
+    int at = 0;
+    guint group = 0;
+    for (guint i = 0; page_items && i < page_items->len; i++) {
+        PageItem *item = &g_array_index(page_items, PageItem, i);
+        if (!(item->when & on)) continue;
+        const char *text = item->when == ON_LINK ? webkit_hit_test_result_get_link_uri(hit) :
+                           item->when == ON_IMAGE ? webkit_hit_test_result_get_image_uri(hit) :
+                           item->when == ON_MEDIA ? webkit_hit_test_result_get_media_uri(hit) : "";
+        g_autofree char *name = g_strdup_printf("ichor-%u", item->number);
+        g_autoptr(GSimpleAction) action = g_simple_action_new(name, G_VARIANT_TYPE_STRING);
+        g_object_set_data(G_OBJECT(action), "number", DATA(item->number));
+        g_signal_connect(action, "activate", G_CALLBACK(on_page_item), id);
+        if (group && group != item->when) webkit_context_menu_insert(menu, webkit_context_menu_item_new_separator(), at++);
+        group = item->when;
+        webkit_context_menu_insert(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(action), item->label, g_variant_new_string(text ? text : "")), at++);
+    }
+    if (at && webkit_context_menu_get_n_items(menu) > (guint)at) webkit_context_menu_insert(menu, webkit_context_menu_item_new_separator(), at);
+    return FALSE;
+}

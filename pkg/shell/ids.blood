@@ -42,6 +42,8 @@ pub const SWITCHER: u32 = 37
 pub const MAKE: u32 = 38
 pub const UNDO: u32 = 39
 pub const ZEN: u32 = 46
+/// Yes, open that link in another program.
+pub const LAUNCH: u32 = 47
 
 /// The little window that edits a space. Colors and icons are numbered from these up.
 pub const EDITOR: u32 = 40

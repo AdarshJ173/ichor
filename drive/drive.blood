@@ -63,7 +63,7 @@ priv fn run(args: Vec<str>) needs { gtkweb.Sys, std.sys.Unix, std.sys.Net } fail
                 while next_line(mut inbox) is .Some(line) {
                     if obey(mut b, marks, line) is .Some(reply) { std.sys.Net.send(wire, "$reply\n")? }
                 }
-            } else if ev.kind == gtkweb.EV_RESULT {
+            } else if ev.kind == gtkweb.EV_RESULT && ev.a == 0 {
                 let value = gtkweb.event_text(ev, text)
                 std.sys.Net.send(wire, "${result(ev.b != 0, value)}\n")?
             } else {

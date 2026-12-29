@@ -40,8 +40,10 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u XDG_CONFIG_HOME
   mutter --headless --wayland --no-x11 --virtual-monitor "$ICHOR_SIZE" --wayland-display wayland-0 \
     >"$ICHOR_ROOT/mutter.log" 2>&1 &
   compositor=$!
-  for _ in $(seq 500); do [[ -S "$XDG_RUNTIME_DIR/wayland-0" ]] && break; sleep 0.01; done
+  # Usually there within 0.2 s. A graphics card that has to wake up first can take several seconds.
+  for _ in $(seq 2000); do [[ -S "$XDG_RUNTIME_DIR/wayland-0" ]] && break; sleep 0.01; done
   [[ -S "$XDG_RUNTIME_DIR/wayland-0" ]] || {
+    kill -9 "$compositor" 2>/dev/null || true
     echo "the hidden display did not start:" >&2; cat "$ICHOR_ROOT/mutter.log" >&2; exit 70; }
   status=0
   WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland GDK_DEBUG=no-portals "$@" || status=$?

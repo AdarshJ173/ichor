@@ -1,0 +1,73 @@
+/// Pages that ask for more: links meant for a new tab, windows a script opens, and addresses of other programs.
+namespace shell
+
+/// Opens what a page asked for, right under the tab it came from. `token` names a view that already waits for it.
+pub fn Browser.follow(mut b: Browser, at: u64, token: u32, behind: bool, url: str) needs { gtkweb.Sys } {
+    if b.is_full() { gtkweb.Sys.refuse(token); return }
+    let from = b.tabs[at].key
+    let opener = b.tabs[at].view()
+    let hidden = b.tabs[at].ephemeral
+    let space = if b.tabs[at].kind == core.session.STAR { b.here() } else { b.tabs[at].space }
+    // Links opened one after the other stay in that order.
+    let near = b.section(core.session.TAB, space)
+    let place: u64 = if b.tabs[at].kind == core.session.TAB { b.place_of(at) + 1 } else { 0 }
+    while place < near.len() && b.tabs[near[place]].from == from { place += 1 }
+    let key = b.next_key
+    b.next_key += 1
+    let address = if url.is_empty() { "about:blank" } else { url.clone() }
+    let new = b.put(Tab { key, space, url: address.clone(), title: address, ephemeral: hidden, from, scripted: token != 0 }, place)
+    b.tabs[new].live = true
+    b.tabs[new].loading = true
+    shell.chrome.busy(key, true)
+    let view = b.tabs[new].view()
+    if token == 0 || gtkweb.Sys.adopt(view, token) == 0 { gtkweb.Sys.view(view, b.jar_of(new), opener) }
+    gtkweb.Sys.add(shell.ids.PAGES, view)
+    if token == 0 { gtkweb.Sys.view_load(view, url) }
+    if !behind { b.show(new) }
+}
+
+/// `window.close()`. Only what a script opened may go this way, and there is nothing to bring back.
+pub fn Browser.done(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if !b.tabs[at].scripted || b.tabs[at].kind != core.session.TAB { return }
+    let before = b.closed.len()
+    b.close(at)
+    if b.closed.len() > before { let _gone = b.closed.pop() catch { NotFound { .. } => { return } } }
+}
+
+/// A link that leads out of the browser. The person decides, and sees which program it is.
+pub fn Browser.outside(mut b: Browser, at: u64, url: str) needs { gtkweb.Sys } {
+    let bytes = Vec.filled<u8>(256, 0)
+    let n = gtkweb.Sys.program(url, mut bytes)
+    let scheme = url[0..url.find(":") ?? 0]
+    if n == 0 { gtkweb.Sys.toast("Nothing on this computer opens “$scheme” links"); return }
+    let name = std.text.from_utf8_lossy(bytes.view_of()[0..n])
+    let host = core.address.site_of(b.tabs[at].url)
+    b.outside = url.clone()
+    gtkweb.Sys.confirm(shell.ids.LAUNCH, "Open $name?", "${if host.is_empty() { "This page" } else { host }} wants to open a link in another app.\n\n${core.session.short(url, 160)}", "Open", 0)
+}
+
+/// Something of Ichor's was chosen from the menu of a page.
+pub fn Browser.page_choice(mut b: Browser, at: u64, action: u32, text: str) needs { gtkweb.Sys } {
+    match action {
+        shell.menus.LINK_OPEN => b.follow(at, 0, true, text)
+        shell.menus.IMAGE_OPEN => b.follow(at, 0, true, text)
+        shell.menus.LINK_COPY => copy_link(text)
+        shell.menus.LINK_PRIVATE => {
+            if b.is_full() { return }
+            let new = b.add(text, text, 0, true)
+            b.show(new)
+        }
+        shell.menus.SEARCH => gtkweb.Sys.view_eval(b.tabs[at].view(), "io.ichor.shell", "getSelection().toString().slice(0, 2000)", LOOK_UP)
+        _ => ()
+    }
+}
+
+/// Marks the answer that holds the words to search for.
+pub const LOOK_UP: i64 = -1
+
+/// Searches the web for the words marked on a page, in a new tab.
+pub fn Browser.look_up(mut b: Browser, at: u64, json: str) needs { gtkweb.Sys } {
+    let words = (std.json.decode<str>(json) ?? "").trim()
+    if words.is_empty() { return }
+    b.follow(at, 0, false, core.address.search_url(b.prefs.template(), words))
+}

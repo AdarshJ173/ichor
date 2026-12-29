@@ -83,6 +83,13 @@ class Seat:
         self._session("NotifyPointerButton", "(ib)", button, False)
         time.sleep(0.05)
 
+    def double(self, x, y):
+        """A double click, about as fast as a person does it."""
+        self.move(x, y)
+        for down in (True, False, True, False):
+            self._session("NotifyPointerButton", "(ib)", LEFT, down)
+            time.sleep(0.03)
+
 
 class Ichor:
     def __init__(self, *addresses, binary=None, log=None):

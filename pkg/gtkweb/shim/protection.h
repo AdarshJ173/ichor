@@ -144,9 +144,8 @@ static void sweep_jars(void) {
     }
 }
 
-static GtkWidget *protected_view(int32_t jar) {
-    g_autoptr(WebKitNetworkSession) session = open_jar(jar);
-    g_autoptr(WebKitUserContentManager) content = webkit_user_content_manager_new();
+static WebKitUserContentManager *protected_content(void) {
+    WebKitUserContentManager *content = webkit_user_content_manager_new();
     webkit_user_content_manager_add_filter(content, base_filter);
     static const char cosmetic[] = {
 #embed "ui/cosmetic.js" suffix(,)
@@ -156,7 +155,20 @@ static GtkWidget *protected_view(int32_t jar) {
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, "io.ichor.cosmetic", NULL, NULL);
     webkit_user_content_manager_add_script(content, script);
     webkit_user_script_unref(script);
+    return content;
+}
+
+static GtkWidget *protected_view(WebKitNetworkSession *session) {
+    g_autoptr(WebKitUserContentManager) content = protected_content();
     GtkWidget *widget = search_web_view_new(session, content);
+    configure_view(WEBKIT_WEB_VIEW(widget));
+    return widget;
+}
+
+// A view for a page that another page opens. The two may talk to each other, so WebKit wants them related.
+static GtkWidget *opened_view(WebKitWebView *opener) {
+    g_autoptr(WebKitUserContentManager) content = protected_content();
+    GtkWidget *widget = g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager", content, NULL);
     configure_view(WEBKIT_WEB_VIEW(widget));
     return widget;
 }

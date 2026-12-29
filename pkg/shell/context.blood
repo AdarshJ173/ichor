@@ -55,7 +55,7 @@ pub fn Browser.make_menu(b: Browser) needs { gtkweb.Sys } {
 }
 
 /// Something was chosen from the menu of `anchor`.
-pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32) needs { gtkweb.Sys } {
+pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs { gtkweb.Sys } {
     if action == shell.menus.NEW_TAB { b.ask(true); return }
     if action == shell.menus.NEW_PRIVATE { b.ask_private(); return }
     if action == shell.menus.NEW_SPACE { b.new_space(); return }
@@ -70,6 +70,7 @@ pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32) needs { gtkweb.S
     if !shell.ids.is_tab(anchor) { return }
     let .Some(at) = b.index_of(shell.ids.tab(anchor)) else { return }
     if action >= shell.menus.TO_SPACE { b.send(at, action - shell.menus.TO_SPACE); return }
+    if action >= shell.menus.LINK_OPEN { b.page_choice(at, action, text); return }
     match action {
         shell.menus.PIN => b.toggle_pin(at)
         shell.menus.STAR => b.toggle_star(at)
@@ -156,7 +157,7 @@ priv fn Browser.ask_delete(b: Browser) needs { gtkweb.Sys } {
     let id = b.here()
     let n = b.section(core.session.TAB, id).len() + b.section(core.session.PIN, id).len()
     let body = if n == 0 { "It is empty." } else { "Its ${if n == 1 { "tab closes" } else { "$n tabs close" }}. Ctrl+Shift+T brings them back into another space." }
-    gtkweb.Sys.confirm(shell.ids.EDIT_DELETE, "Delete “${b.spaces[b.space].name}”?", if b.spaces[b.space].apart { "$body Its separate sign-ins and site data are erased." } else { body }, "Delete")
+    gtkweb.Sys.confirm(shell.ids.EDIT_DELETE, "Delete “${b.spaces[b.space].name}”?", if b.spaces[b.space].apart { "$body Its separate sign-ins and site data are erased." } else { body }, "Delete", 1)
 }
 
 // ---------------------------------------------------------------- little windows

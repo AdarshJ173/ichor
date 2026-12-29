@@ -22,6 +22,10 @@ pub struct Tab {
     pub zoom: i32 = 100
     /// When it was last in front, counted in switches.
     pub seen: u64 = 0
+    /// The tab whose link or script opened it.
+    pub from: u32 = 0
+    /// A script opened it, so a script may close it.
+    pub scripted: bool = false
 }
 
 /// What it takes to bring a closed tab back where it was. Tabs closed in one go share a `batch`.
@@ -143,11 +147,14 @@ pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     gtkweb.Sys.focus(b.tabs[at].view())
 }
 
+/// Whose cookies the engine should use for a tab. Private ones last no longer than the tab.
+pub fn Browser.jar_of(b: Browser, at: u64) -> i32 { if b.tabs[at].ephemeral { -1 } else { b.cookies_of(at).to_i32() } }
+
 /// Gives a tab its engine view and loads its page.
 pub fn Browser.wake(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let view = b.tabs[at].view()
     b.tabs[at].live = true
-    gtkweb.Sys.view(view, if b.tabs[at].ephemeral { -1 } else { b.cookies_of(at).to_i32() })
+    gtkweb.Sys.view(view, b.jar_of(at), 0)
     gtkweb.Sys.add(shell.ids.PAGES, view)
     if b.tabs[at].zoom != 100 { gtkweb.Sys.zoom(view, b.tabs[at].zoom) }
     if !b.tabs[at].url.is_empty() {
@@ -168,8 +175,10 @@ pub fn Browser.nothing(mut b: Browser) needs { gtkweb.Sys } {
     b.ask(true)
 }
 
-/// Who comes to the front when this tab leaves it: the next open tab, or the last pin that is still awake.
+/// Who comes to the front when this tab leaves it: the tab it came from if that was on screen just before,
+/// else the next open tab, or the last pin that is still awake.
 priv fn Browser.after(b: Browser, at: u64) -> u32 {
+    if b.index_of(b.tabs[at].from) is .Some(i) { if b.offers(i) && b.previous(at) == b.tabs[i].key { return b.tabs[i].key } }
     if b.tabs[at].kind == core.session.TAB {
         let near = b.section(core.session.TAB, b.tabs[at].space)
         let place = b.place_of(at)
@@ -182,6 +191,14 @@ priv fn Browser.after(b: Browser, at: u64) -> u32 {
         let t = b.tabs[i]
         if i != at && t.live && t.seen > when { best = t.key; when = t.seen }
     }
+    best
+}
+
+/// The tab that was on screen before this one.
+priv fn Browser.previous(b: Browser, at: u64) -> u32 {
+    let best: u32 = 0
+    let when: u64 = 0
+    for i in 0..b.tabs.len() { if i != at && b.tabs[i].live && b.tabs[i].seen > when { best = b.tabs[i].key; when = b.tabs[i].seen } }
     best
 }
 

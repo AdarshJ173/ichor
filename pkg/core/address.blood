@@ -116,6 +116,11 @@ pub fn host_of(text: str) -> str {
     lower(text[start..end])
 }
 
+/// The host and port a web address leads to, or nothing for any other kind of address.
+pub fn site_of(url: str) -> str {
+    if url.starts_with("https://") { host_of(url[8..]) } else if url.starts_with("http://") { host_of(url[7..]) } else { "" }
+}
+
 /// The name alone, without a port.
 pub fn name_of(host: str) -> str {
     let b: [u8] = host
