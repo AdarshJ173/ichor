@@ -44,6 +44,16 @@ static char *jar_path(const char *root, int32_t jar, const char *name) {
 
 static void on_download(WebKitNetworkSession *session, WebKitDownload *d, gpointer data);
 
+// Cookies from other sites follow people around, so they stay out unless somebody asks for them.
+static gboolean all_cookies;
+
+static void cookie_rules(gpointer number, gpointer session, gpointer data) {
+    (void)number; (void)data;
+    webkit_network_session_set_itp_enabled(session, !all_cookies);
+    webkit_cookie_manager_set_accept_policy(webkit_network_session_get_cookie_manager(session),
+        all_cookies ? WEBKIT_COOKIE_POLICY_ACCEPT_ALWAYS : WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);
+}
+
 static WebKitNetworkSession *new_session(int32_t jar) {
     gboolean ephemeral = jar < 0;
     g_autofree char *sites = jar_path(data_dir, jar, "websites");
@@ -53,13 +63,11 @@ static WebKitNetworkSession *new_session(int32_t jar) {
     g_signal_connect(session, "download-started", G_CALLBACK(on_download), NULL);
     webkit_website_data_manager_set_favicons_enabled(webkit_network_session_get_website_data_manager(session), TRUE);
     webkit_network_session_set_tls_errors_policy(session, WEBKIT_TLS_ERRORS_POLICY_FAIL);
-    webkit_network_session_set_itp_enabled(session, TRUE);
     webkit_network_session_set_persistent_credential_storage_enabled(session, FALSE);
-    WebKitCookieManager *cookies = webkit_network_session_get_cookie_manager(session);
-    webkit_cookie_manager_set_accept_policy(cookies, WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);
+    cookie_rules(NULL, session, NULL);
     if (!ephemeral) {
         g_autofree char *db = jar_path(data_dir, jar, "cookies.sqlite");
-        webkit_cookie_manager_set_persistent_storage(cookies, db, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
+        webkit_cookie_manager_set_persistent_storage(webkit_network_session_get_cookie_manager(session), db, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
     }
     return session;
 }
@@ -104,6 +112,15 @@ void ic_calm(int32_t on) {
     gtk_settings_reset_property(s, "gtk-interface-reduced-motion");
 }
 
+// Switches the engine has but doesn't show.
+static void turn_on(WebKitSettings *s, const char *name) {
+    g_autoptr(WebKitFeatureList) all = webkit_settings_get_all_features();
+    for (gsize i = 0; i < webkit_feature_list_get_length(all); i++) {
+        WebKitFeature *f = webkit_feature_list_get(all, i);
+        if (!strcmp(webkit_feature_get_identifier(f), name)) { webkit_settings_set_feature_enabled(s, f, TRUE); return; }
+    }
+}
+
 // One set of settings for every view, so a change reaches all open pages at once.
 static WebKitSettings *engine_settings(void) {
     if (engine) return engine;
@@ -118,6 +135,7 @@ static WebKitSettings *engine_settings(void) {
     webkit_settings_set_enable_media_stream(s, FALSE);
     webkit_settings_set_media_playback_requires_user_gesture(s, TRUE);
     webkit_settings_set_enable_page_cache(s, TRUE);
+    turn_on(s, "GlobalPrivacyControl");  // tells sites not to sell or share what they learn
     webkit_settings_set_enable_back_forward_navigation_gestures(s, TRUE);
     for (guint i = 0; i < ENGINE_LAST; i++) if (engine_said[i]) engine_apply(i);
     return s;

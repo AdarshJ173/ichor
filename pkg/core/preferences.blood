@@ -40,6 +40,14 @@ pub struct Settings {
     pub recent: bool = false
     /// As few animations as possible.
     pub calm: bool = false
+    /// Ads and trackers stay out, except on these hosts.
+    pub shield: bool = true
+    pub open: Vec<str> = []
+    /// Cookies from other sites are welcome.
+    pub cookies: bool = false
+    /// Where files go, or nothing for the folder the desktop has for them.
+    pub folder: str = ""
+    pub ask: bool = false
 }
 
 pub fn decode(json: str) -> Settings {
@@ -48,6 +56,8 @@ pub fn decode(json: str) -> Settings {
     if s.previous_bar > 1 { s.previous_bar = 0 }
     if s.width != 0 { s.width = std.num.clamp(s.width, 190, 480) }
     if s.night != 3 { s.night = 2 }
+    s.open = [host.clone() for host in s.open if core.address.host_of(host) == host && host != "*" && !host.contains("\n")]
+    if !s.folder.starts_with("/") { s.folder = "" }
     if !valid_custom(s.custom) { s.custom = "" }
     if s.engine == 5 && s.custom.is_empty() { s.engine = 0 }
     s
@@ -78,6 +88,9 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Speech => s.speech
         .VoiceConsent => bit(s.voice_consent)
         .Engine => s.engine
+        .Shield => bit(s.shield)
+        .Cookies => bit(s.cookies)
+        .Ask => bit(s.ask)
         _ => 0
     }
 }
@@ -105,6 +118,9 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Speech => { s.speech = value }
         .VoiceConsent => { s.voice_consent = on }
         .Engine => { s.engine = value }
+        .Shield => { s.shield = on }
+        .Cookies => { s.cookies = on }
+        .Ask => { s.ask = on }
         _ => ()
     }
 }

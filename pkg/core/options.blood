@@ -26,6 +26,15 @@ pub enum Key {
     Speech
     VoiceConsent
     Notices
+    Shield
+    LetThrough
+    Cookies
+    Cached
+    Signed
+    Folder
+    Ask
+    Main
+    Version
     Reset
 }
 
@@ -55,9 +64,11 @@ pub const LOOK: u64 = 0
 pub const LAYOUT: u64 = 1
 pub const TABS: u64 = 2
 pub const SEARCH: u64 = 3
-pub const SHORTCUTS: u64 = 4
-pub const ABOUT: u64 = 5
+pub const PRIVACY: u64 = 4
+pub const DOWNLOADS: u64 = 5
 pub const SYSTEM: u64 = 6
+pub const SHORTCUTS: u64 = 7
+pub const ABOUT: u64 = 8
 
 pub struct Section { pub title: str, pub icon: str, pub says: str }
 
@@ -84,9 +95,11 @@ pub fn sections() -> Vec<Section> {
         Section { title: "Layout", icon: "panel-left", says: "Where the sidebar and the buttons are" },
         Section { title: "Tabs", icon: "layers", says: "How tabs open, wait and come back" },
         Section { title: "Search", icon: "search", says: "Where your words go when you press Enter" },
+        Section { title: "Privacy", icon: "shield-check", says: "What sites may load and remember" },
+        Section { title: "Downloads", icon: "download", says: "Where your files go" },
+        Section { title: "System", icon: "bell", says: "Ichor and the rest of your computer" },
         Section { title: "Shortcuts", icon: "keyboard", says: "Everything the keyboard can do" },
         Section { title: "About", icon: "info", says: "What you are using" },
-        Section { title: "System", icon: "bell", says: "Reminders and downloads" },
     ]
 }
 
@@ -147,6 +160,15 @@ pub fn all() -> Vec<Item> {
         Item { section: SEARCH, group: "Dictation", key: .Speech, kind: .List, title: "Speech to text", note: "Uses your OpenRouter key. Paid choices cost about $0.012 per hour of audio at current rates.", also: "speech microphone dictation audio transcription language voice", names: ["Whisper v3 Turbo", "Nemotron 3.5", "Qwen ASR", "Fish Audio · Free"], lasting: true },
         Item { section: SEARCH, group: "Dictation", key: .VoiceConsent, kind: .Switch, title: "Skip the microphone prompt", note: "Only finished clips go to OpenRouter. Esc discards a recording. Ichor saves no audio.", also: "speech microphone permission privacy consent voice dictation", lasting: true },
 
+        Item { section: PRIVACY, group: "Ads and trackers", key: .Shield, kind: .Switch, title: "Block ads and trackers", note: "To let one site through, use the shield next to its address.", also: "adblock ad blocker adblocker protection shields easylist" },
+        Item { section: PRIVACY, group: "Ads and trackers", key: .LetThrough, kind: .Act, title: "Sites you let through", names: ["Block there too"], lasting: true },
+        Item { section: PRIVACY, group: "What sites leave behind", key: .Cookies, kind: .Pick, title: "Cookies from other sites", note: "They follow you around the web. A few sign-ins need them.", also: "third party tracking", names: ["Blocked", "Allowed"] },
+        Item { section: PRIVACY, group: "What sites leave behind", key: .Cached, kind: .Act, title: "Cached files", note: "Frees space. You stay signed in.", also: "clear delete cache browsing data", names: ["Clear"], lasting: true },
+        Item { section: PRIVACY, group: "What sites leave behind", key: .Signed, kind: .Act, title: "Cookies and site data", note: "Signs you out everywhere, in all spaces.", also: "clear delete browsing data sign out log out history", names: ["Clear…"], lasting: true },
+
+        Item { section: DOWNLOADS, key: .Folder, kind: .Act, title: "Save files to", also: "folder directory location path download", names: ["Change…"] },
+        Item { section: DOWNLOADS, key: .Ask, kind: .Switch, title: "Ask where each file goes", also: "prompt location save as download" },
+
         keys("Tabs", "New tab", "Ctrl T"),
         keys("Page", "Dictate in an Ichor field", "Ctrl Shift M"),
         keys("Tabs", "New private tab", "Ctrl Shift N"),
@@ -179,8 +201,10 @@ pub fn all() -> Vec<Item> {
         keys("Window", "Fullscreen", "F11"),
         keys("Window", "Quit", "Ctrl Q"),
 
+        Item { section: SYSTEM, group: "Browser", key: .Main, kind: .Act, title: "Default browser", also: "standard main links other apps", names: ["Make default"], lasting: true },
         Item { section: SYSTEM, group: "Tasks", key: .Notices, kind: .List, title: "Desktop reminders", note: "Alerts can appear even when Ichor is closed. Paused reminders wait until you resume them. Do Not Disturb is respected.", also: "notifications to-do todo alarm dynamic island snooze background desktop", names: ["Top center", "System notifications", "Pause alerts"], lasting: true },
 
+        Item { section: ABOUT, key: .Version, kind: .Fact, title: "Ichor", also: "version webkit gtk engine update" },
         Item { section: ABOUT, key: .Reset, kind: .Act, title: "Put every setting back", note: "Your tabs, spaces, tasks and downloads stay as they are.", also: "reset default factory", names: ["Reset…"] },
     ]
 }

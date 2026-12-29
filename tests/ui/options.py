@@ -9,7 +9,6 @@ from ichor import Ichor, Seat
 
 PAGE = """<!doctype html><title>Page</title><style>small { font-size: 5px } </style>
 <p id=plain>Text</p><small id=small>Small</small><div style='width:100%' id=wide>.</div>"""
-SECTION = {"Look": 0, "Layout": 1, "Tabs": 2, "Search": 3}
 
 
 class Settings:
@@ -19,16 +18,17 @@ class Settings:
         self.b, self.seat = b, seat
 
     def __enter__(self):
+        self.before = self.b.tab["key"]
         self.seat.press("ctrl+,")
         self.b.until("settings", lambda s: s["options"] and s["tabs"][s["active"]]["url"] == "ichor:settings")
         return self
 
     def __exit__(self, *_):
         self.seat.press("ctrl+w")
-        self.b.until("the page again", lambda s: s["tabs"][s["active"]]["url"] != "ichor:settings")
+        self.b.until("the page again", lambda s: s["tabs"][s["active"]]["key"] == self.before)
 
     def section(self, name):
-        self.seat.click(*self.b.where("settings_section", SECTION[name]))
+        self.seat.click(*self.b.section(name))
 
     def click(self, key, part="main", choice=0):
         self.seat.click(*self.b.option(key, part, choice))

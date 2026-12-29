@@ -65,6 +65,7 @@ enum {
     EV_SPEECH = 35,
     EV_REMIND = 36,
     EV_RECEIPTS = 37,
+    EV_CHOSEN = 38,
 };
 
 static GArray *g_events;
@@ -255,6 +256,7 @@ static void hear(GtkWidget *w, uint32_t id) {
 #include "frame.h"
 #include "drag.h"
 #include "downloads.h"
+#include "choices.h"
 #include "pull.h"
 #include "router.h"
 #include "voice.h"
@@ -488,8 +490,20 @@ static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
     push(EV_LOAD, ID(id), (int64_t)e, g_get_monotonic_time(), webkit_web_view_get_uri(v));
 }
 
+// Some old sites have no https at all. A site that has it and shows a wrong certificate is not one of them.
+static gboolean no_https(WebKitWebView *v, const char *uri, GError *err) {
+    const char *guess = g_object_get_data(G_OBJECT(v), "ic-guess");
+    return guess && uri && err && g_str_has_prefix(guess, "https://") && !strcmp(guess, uri) && err->domain != WEBKIT_POLICY_ERROR &&
+           err->domain != G_RESOLVER_ERROR && !g_error_matches(err, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED);
+}
+
 static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent e, const char *uri, GError *err, gpointer id) {
-    (void)v; (void)uri;
+    if (no_https(v, uri, err)) {
+        g_autofree char *plain = g_strconcat("http", uri + strlen("https"), NULL);
+        g_object_set_data(G_OBJECT(v), "ic-guess", NULL);
+        webkit_web_view_load_uri(v, plain);
+        return TRUE;
+    }
     push(EV_FAILED, ID(id), (int64_t)e, err ? err->code : 0, err ? err->message : NULL);
     return FALSE;
 }
@@ -501,7 +515,7 @@ static void on_title(WebKitWebView *v, GParamSpec *p, gpointer id) {
 
 static void on_uri(WebKitWebView *v, GParamSpec *p, gpointer id) {
     (void)p;
-    protect_new_host(v, webkit_web_view_get_uri(v));
+    guard(v, webkit_web_view_get_uri(v));
     push(EV_URI, ID(id), 0, 0, webkit_web_view_get_uri(v));
 }
 
@@ -563,7 +577,16 @@ int32_t ic_adopt(uint32_t id, uint32_t token) {
 void ic_view_load(uint32_t id, const uint8_t *url, size_t n) {
     WebKitWebView *v = VIEW(id);
     g_autofree char *s = DUP(url, n);
-    if (v) { protect_new_host(v, s); webkit_web_view_load_uri(v, s); }
+    if (!v) return;
+    guard(v, s);
+    g_object_set_data(G_OBJECT(v), "ic-guess", NULL);
+    webkit_web_view_load_uri(v, s);
+}
+
+// The person typed a name without a scheme, so https was only our guess.
+void ic_view_guessed(uint32_t id) {
+    WebKitWebView *v = VIEW(id);
+    if (v) g_object_set_data_full(G_OBJECT(v), "ic-guess", g_strdup(webkit_web_view_get_uri(v)), g_free);
 }
 
 // 0 stop, 1 reload, 2 reload bypassing the cache, 3 back, 4 forward

@@ -137,7 +137,7 @@ pub fn fill(section: u64, items: Vec<core.options.Item>) needs { gtkweb.Sys } {
 priv fn row(number: u32, it: core.options.Item) -> str {
     let n = shell.ids.option(number, 0)
     let below = it.kind == .Look || it.kind == .Line
-    let note = if it.note.is_empty() && it.kind != .Line { "" } else {
+    let note = if it.note.is_empty() && it.kind != .Line && it.kind != .Act { "" } else {
         "<child><object class='GtkLabel' id='n${n + shell.ids.OPTION_NOTE}'><property name='label'>${text(it.note)}</property><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><style><class name='note'/></style></object></child>"
     }
     let back = if !it.holds() { "" } else {

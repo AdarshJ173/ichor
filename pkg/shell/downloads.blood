@@ -56,6 +56,7 @@ pub fn Download.thousandths(d: Download) -> i32 {
 pub fn Download.note(d: Download) -> str {
     let from = if d.file.site.is_empty() { "" } else { "  ·  ${d.file.site}" }
     match d.file.state {
+        core.downloads.WAITING if !d.doubt.is_empty() => d.doubt.clone()
         core.downloads.WAITING => if d.file.site.is_empty() { "Starting…" } else { "Asking ${d.file.site}…" }
         core.downloads.RUNNING => "${core.downloads.progress_text(d.got, d.file.size, d.speed)}${if d.then_open { "  ·  then opens" } else { "" }}"
         core.downloads.DONE => if d.there { "${core.downloads.size_text(d.file.size)}$from" } else { "Moved or deleted" }
@@ -217,17 +218,40 @@ pub fn Browser.allow(mut b: Browser, number: u32) needs { gtkweb.Sys } {
     }
 }
 
-/// Finds a free name in the folder and lets the file come.
+/// Finds a free name in the folder and lets the file come, or asks where it should go.
 priv fn Browser.accept(mut b: Browser, at: u64) needs { gtkweb.Sys } {
-    let folder = downloads_folder()
+    let folder = b.folder()
     let name = b.files[at].file.name.clone()
+    if b.prefs.ask {
+        b.files[at].file.state = core.downloads.WAITING
+        b.files[at].doubt = "Waiting for a place"
+        shell.shelf.draw(b.files[at])
+        gtkweb.Sys.ask_place(shell.ids.file(b.files[at].number, shell.ids.FILE_ROW), "$folder/$name")
+        return
+    }
     for n in 0..1000 {
         let path = "$folder/${core.downloads.numbered(name, n)}"
-        if gtkweb.Sys.file_there(path) != 0 || b.is_taken(path) { continue }
+        if gtkweb.Sys.file_there(path) == 0 && !b.is_taken(path) { b.fetch_into(at, path); return }
+    }
+    b.fetch_into(at, "")
+}
+
+/// The person chose a place for a file, or changed their mind.
+pub fn Browser.file_placed(mut b: Browser, number: u32, path: str) needs { gtkweb.Sys } {
+    let .Some(at) = b.file_index(number) else { return }
+    if b.files[at].job == 0 || b.files[at].file.state != core.downloads.WAITING { return }
+    b.files[at].doubt = ""
+    if path.is_empty() { b.stop_file(at); return }
+    // They agreed to replace what is there. In the trash it is still theirs.
+    if gtkweb.Sys.file_there(path) != 0 { let _gone = gtkweb.Sys.file_do(path, gtkweb.TRASH_FILE) }
+    b.fetch_into(at, path)
+}
+
+priv fn Browser.fetch_into(mut b: Browser, at: u64, path: str) needs { gtkweb.Sys } {
+    if !path.is_empty() && gtkweb.Sys.fetch_to(b.files[at].job, path) != 0 {
         b.files[at].file.path = path.clone()
         b.files[at].file.name = core.downloads.leaf(path)
         b.files[at].file.state = core.downloads.RUNNING
-        if gtkweb.Sys.fetch_to(b.files[at].job, path) == 0 { break }
         shell.shelf.draw(b.files[at])
         b.show_ring()
         b.save_files()
@@ -247,6 +271,10 @@ pub fn Browser.is_taken(b: Browser, path: str) -> bool {
     false
 }
 
+/// Where files go.
+pub fn Browser.folder(b: Browser) -> str needs { gtkweb.Sys } { if b.prefs.folder.is_empty() { downloads_folder() } else { b.prefs.folder.clone() } }
+
+/// Where they go when nobody said anything.
 pub fn downloads_folder() -> str needs { gtkweb.Sys } {
     let bytes = Vec.filled<u8>(4096, 0)
     let n = gtkweb.Sys.downloads_folder(mut bytes)
@@ -254,7 +282,7 @@ pub fn downloads_folder() -> str needs { gtkweb.Sys } {
 }
 
 pub fn Browser.open_folder(b: Browser) needs { gtkweb.Sys } {
-    if gtkweb.Sys.file_do(downloads_folder(), gtkweb.OPEN_FILE) == 0 { gtkweb.Sys.toast("Nothing has been downloaded yet") }
+    if gtkweb.Sys.file_do(b.folder(), gtkweb.OPEN_FILE) == 0 { gtkweb.Sys.toast("Nothing has been downloaded yet") }
 }
 
 pub fn Browser.file_done(mut b: Browser, at: u64, size: i64) needs { gtkweb.Sys } {

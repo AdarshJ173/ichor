@@ -30,7 +30,8 @@ def site(pages=None, host="127.0.0.1"):
             for name, value in headers.items():
                 self.send_header(name, value)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            if "Cache-Control" not in headers:
+                self.send_header("Cache-Control", "no-store")
             self.end_headers()
             try:
                 self.wfile.write(body)

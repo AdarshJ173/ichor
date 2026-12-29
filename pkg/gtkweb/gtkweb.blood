@@ -54,6 +54,8 @@ pub const EV_MIC: u32 = 34
 pub const EV_SPEECH: u32 = 35
 pub const EV_REMIND: u32 = 36
 pub const EV_RECEIPTS: u32 = 37
+/// A folder or a place for a file, or `a` is 0 when the person changed their mind.
+pub const EV_CHOSEN: u32 = 38
 
 /// What an `EV_PREF` changed: how the sidebar looks, or how wide it was pulled.
 pub const PREF_SIDEBAR: i64 = 5
@@ -220,7 +222,14 @@ pub extern service Sys {
     fn caret(id: u32) = "ic_caret"
 
     fn shield(id: u32) = "ic_shield"
-    fn pause(id: u32) = "ic_pause"
+    fn let_through(hosts: [u8]) = "ic_let_through"
+    fn protect(id: u32) = "ic_protect"
+    fn cookies(all: i32) = "ic_cookies"
+    fn clear(jar: i32, sites: i32) = "ic_clear"
+    fn ask_folder(id: u32, now: [u8]) = "ic_ask_folder"
+    fn ask_place(id: u32, path: [u8]) = "ic_ask_place"
+    fn default_browser(make: i32) -> i32 = "ic_default_browser"
+    fn versions(mut out: [u8]) -> u64 = "ic_versions"
     fn blocked(id: u32) -> i64 = "ic_blocked"
     fn view(id: u32, jar: i32, like: u32) = "ic_view"
     fn adopt(id: u32, token: u32) -> i32 = "ic_adopt"
@@ -230,6 +239,7 @@ pub extern service Sys {
     fn page_item(on: u32, number: u32, label: [u8]) = "ic_page_item"
     fn forget_jar(jar: u32) = "ic_forget_jar"
     fn view_load(id: u32, url: [u8]) = "ic_view_load"
+    fn view_guessed(id: u32) = "ic_view_guessed"
     fn view_keep(id: u32) = "ic_view_keep"
     fn view_end(id: u32) = "ic_view_end"
     fn view_forget(id: u32) = "ic_view_forget"

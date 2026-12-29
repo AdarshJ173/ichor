@@ -27,6 +27,47 @@ static gboolean configure_extension(void) {
     return TRUE;
 }
 
+// Hosts where ads may load, one per line, or "*" for everywhere.
+static char *let_through;
+
+static gboolean is_open(const char *url) {
+    if (!let_through || !*let_through) return FALSE;
+    if (!strcmp(let_through, "*")) return TRUE;
+    g_autoptr(GUri) uri = url ? g_uri_parse(url, G_URI_FLAGS_ENCODED | G_URI_FLAGS_PARSE_RELAXED, NULL) : NULL;
+    const char *host = uri ? g_uri_get_host(uri) : NULL;
+    g_auto(GStrv) hosts = g_strsplit(let_through, "\n", -1);
+    return host && g_strv_contains((const char *const *)hosts, host);
+}
+
+// WebKit's own rules belong to a view, so they come and go with the site in it.
+static void guard(WebKitWebView *web, const char *url) {
+    gboolean open = is_open(url);
+    if (open == (g_object_get_data(G_OBJECT(web), "ic-open") != NULL)) return;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    if (open) webkit_user_content_manager_remove_filter(content, base_filter);
+    else webkit_user_content_manager_add_filter(content, base_filter);
+    g_object_set_data(G_OBJECT(web), "ic-open", open ? web : NULL);
+}
+
+// The lists live in the page's own process.
+static void tell_page(WebKitWebView *web) {
+    WebKitUserMessage *msg = webkit_user_message_new("ichor-open", g_variant_new_string(let_through ? let_through : ""));
+    webkit_web_view_send_message_to_page(web, msg, NULL, NULL, NULL);
+}
+
+void ic_let_through(const uint8_t *hosts, size_t n) {
+    g_free(let_through);
+    let_through = DUP(hosts, n);
+}
+
+// Brings one view up to date with that.
+void ic_protect(uint32_t id) {
+    WebKitWebView *web = VIEW(id);
+    if (!web) return;
+    guard(web, webkit_web_view_get_uri(web));
+    tell_page(web);
+}
+
 static gboolean on_filter_message(WebKitWebView *view, WebKitUserMessage *msg, gpointer data) {
     GVariant *v = webkit_user_message_get_parameters(msg);
     if (!v || !g_variant_is_of_type(v, G_VARIANT_TYPE_UINT32)) return FALSE;
@@ -34,6 +75,8 @@ static gboolean on_filter_message(WebKitWebView *view, WebKitUserMessage *msg, g
     guint value = g_variant_get_uint32(v);
     if (!strcmp(name, "ichor-engine")) {
         g_object_set_data(G_OBJECT(view), "ic-engine", GUINT_TO_POINTER(value != 0));
+        // A new process, which knows nothing yet.
+        if (let_through && *let_through) tell_page(view);
     } else if (!strcmp(name, "ichor-count")) {
         g_object_set_data(G_OBJECT(view), "ic-blocked", GUINT_TO_POINTER(value));
     } else return FALSE;
@@ -52,49 +95,4 @@ static char *top_host(WebKitWebView *web) {
     if (!url || (!g_str_has_prefix(url, "https://") && !g_str_has_prefix(url, "http://"))) return NULL;
     g_autoptr(GUri) parsed = g_uri_parse(url, G_URI_FLAGS_ENCODED | G_URI_FLAGS_PARSE_RELAXED, NULL);
     return parsed ? g_strdup(g_uri_get_host(parsed)) : NULL;
-}
-
-static void apply_pause(WebKitWebView *web, const char *host) {
-    WebKitUserContentManager *manager = webkit_web_view_get_user_content_manager(web);
-    webkit_user_content_manager_remove_filter(manager, base_filter);
-    if (!host || !*host) webkit_user_content_manager_add_filter(manager, base_filter);
-    g_object_set_data_full(G_OBJECT(web), "ic-paused", host && *host ? g_strdup(host) : NULL, g_free);
-}
-
-static void pause_done(GObject *source, GAsyncResult *result, gpointer data) {
-    g_autofree char *request = data;
-    WebKitWebView *web = WEBKIT_WEB_VIEW(source);
-    g_autoptr(WebKitUserMessage) reply = webkit_web_view_send_message_to_page_finish(web, result, NULL);
-    g_object_set_data(source, "ic-pausing", NULL);
-    if (!reply || strcmp(webkit_user_message_get_name(reply), "applied") || !gtk_widget_get_parent(GTK_WIDGET(web))) return;
-    g_autofree char *now = top_host(web);
-    if (*request && g_strcmp0(now, request)) return;
-    apply_pause(web, request);
-    webkit_web_view_reload_bypass_cache(web);
-}
-
-static void protect_new_host(WebKitWebView *web, const char *url) {
-    const char *paused = g_object_get_data(G_OBJECT(web), "ic-paused");
-    if (!paused) return;
-    g_autoptr(GUri) uri = url ? g_uri_parse(url, G_URI_FLAGS_ENCODED | G_URI_FLAGS_PARSE_RELAXED, NULL) : NULL;
-    if (uri && g_strcmp0(g_uri_get_host(uri), paused) == 0) return;
-    apply_pause(web, NULL);
-    WebKitUserMessage *msg = webkit_user_message_new("ichor-pause", g_variant_new_string(""));
-    webkit_web_view_send_message_to_page(web, msg, NULL, NULL, NULL);
-}
-
-void ic_pause(uint32_t id) {
-    WebKitWebView *web = VIEW(id);
-    if (!web || g_object_get_data(G_OBJECT(web), "ic-pausing")) return;
-    g_autofree char *host = top_host(web);
-    if (!host) return;
-    const char *request = g_object_get_data(G_OBJECT(web), "ic-paused") ? "" : host;
-    if (!g_object_get_data(G_OBJECT(web), "ic-engine")) {
-        apply_pause(web, request);
-        webkit_web_view_reload_bypass_cache(web);
-        return;
-    }
-    g_object_set_data(G_OBJECT(web), "ic-pausing", GUINT_TO_POINTER(1));
-    WebKitUserMessage *msg = webkit_user_message_new("ichor-pause", g_variant_new_string(request));
-    webkit_web_view_send_message_to_page(web, msg, NULL, pause_done, g_strdup(request));
 }

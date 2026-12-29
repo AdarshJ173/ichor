@@ -45,11 +45,15 @@ static gboolean is_http(const char *url) {
     return url && (g_str_has_prefix(url, "https://") || g_str_has_prefix(url, "http://"));
 }
 
-static gboolean paused(WebKitWebPage *page, const char *uri) {
-    const char *host = g_object_get_data(G_OBJECT(page), "ichor-pause");
-    if (!host || !uri) return FALSE;
+// Hosts the person lets through; "*" means all of them.
+static char **open_hosts;
+
+static gboolean let_through(const char *uri) {
+    if (!open_hosts) return FALSE;
+    if (g_strv_contains((const char *const *)open_hosts, "*")) return TRUE;
     g_autoptr(GUri) top = g_uri_parse(uri, G_URI_FLAGS_PARSE_RELAXED | G_URI_FLAGS_ENCODED, NULL);
-    return top && g_strcmp0(host, g_uri_get_host(top)) == 0;
+    const char *host = top ? g_uri_get_host(top) : NULL;
+    return host && g_strv_contains((const char *const *)open_hosts, host);
 }
 
 static void report(WebKitWebPage *page, const char *name, guint value) {
@@ -68,7 +72,7 @@ static gboolean before_send(WebKitWebPage *page, WebKitURIRequest *req, WebKitUR
     (void)redirected; (void)unused;
     const char *url = webkit_uri_request_get_uri(req);
     const char *top = webkit_web_page_get_uri(page);
-    if (!engine || !is_http(url) || !is_http(top) || paused(page, top)) return FALSE;
+    if (!engine || !is_http(url) || !is_http(top) || let_through(top)) return FALSE;
     const char *kind = resource_kind(req, url, top);
     if (!strcmp(kind, "document")) return FALSE;
     const char *method = webkit_uri_request_get_http_method(req);
@@ -93,14 +97,12 @@ static gboolean before_send(WebKitWebPage *page, WebKitURIRequest *req, WebKitUR
     return TRUE;
 }
 
-static gboolean pause_site(WebKitWebPage *page, WebKitUserMessage *msg, gpointer data) {
-    (void)data;
-    if (strcmp(webkit_user_message_get_name(msg), "ichor-pause")) return FALSE;
+static gboolean on_message(WebKitWebPage *page, WebKitUserMessage *msg, gpointer data) {
+    (void)page; (void)data;
     GVariant *param = webkit_user_message_get_parameters(msg);
-    if (!param || !g_variant_is_of_type(param, G_VARIANT_TYPE_STRING)) return FALSE;
-    const char *site = g_variant_get_string(param, NULL);
-    g_object_set_data_full(G_OBJECT(page), "ichor-pause", *site ? g_strdup(site) : NULL, g_free);
-    webkit_user_message_send_reply(msg, webkit_user_message_new("applied", NULL));
+    if (strcmp(webkit_user_message_get_name(msg), "ichor-open") || !param || !g_variant_is_of_type(param, G_VARIANT_TYPE_STRING)) return FALSE;
+    g_strfreev(open_hosts);
+    open_hosts = *g_variant_get_string(param, NULL) ? g_strsplit(g_variant_get_string(param, NULL), "\n", -1) : NULL;
     return TRUE;
 }
 
@@ -117,7 +119,7 @@ static void new_document(WebKitScriptWorld *scope, WebKitWebPage *page, WebKitFr
     if (!engine || !webkit_frame_is_main_frame(frame)) return;
     const char *url = webkit_frame_get_uri(frame);
     if (!is_http(url)) url = webkit_web_page_get_uri(page);
-    if (!is_http(url) || paused(page, url)) return;
+    if (!is_http(url) || let_through(url)) return;
     g_autoptr(JSCContext) ctx = webkit_frame_get_js_context_for_script_world(frame, scope);
     g_autoptr(JSCValue) fn = jsc_value_new_function(ctx, "ichorStyles", G_CALLBACK(css_lookup),
         g_strdup(url), g_free, G_TYPE_STRING, 2, G_TYPE_STRING, G_TYPE_STRING);
@@ -127,7 +129,7 @@ static void new_document(WebKitScriptWorld *scope, WebKitWebPage *page, WebKitFr
 static void created(WebKitWebProcessExtension *ext, WebKitWebPage *page, gpointer unused) {
     (void)ext; (void)unused;
     g_signal_connect(page, "send-request", G_CALLBACK(before_send), NULL);
-    g_signal_connect(page, "user-message-received", G_CALLBACK(pause_site), NULL);
+    g_signal_connect(page, "user-message-received", G_CALLBACK(on_message), NULL);
     report(page, "ichor-engine", engine != NULL);
 }
 

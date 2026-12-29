@@ -35,7 +35,7 @@ if __name__ == "__main__":
             b.until("the same tab", lambda s: s["tabs"][s["active"]]["url"] == "ichor:settings" and len(s["tabs"]) == 2)
 
             # A section, a choice in it, and back to how it was.
-            seat.click(*b.where("settings_section", 1))
+            seat.click(*b.section("Layout"))
             seat.click(*b.option("Side", "choice", 1))
             b.until("on the right", lambda s: s["right"] and saved().get("right"))
             seat.click(*b.option("Side", "back"))
@@ -59,7 +59,7 @@ if __name__ == "__main__":
             assert gone(b, "Theme") and b.option("Side")
 
             # Another search engine. Until its address is known the old one stays.
-            seat.click(*b.where("settings_section", 3))
+            seat.click(*b.section("Search"))
             assert gone(b, "Custom")
             seat.click(*b.option("Engine"))
             time.sleep(.35)
@@ -92,7 +92,7 @@ if __name__ == "__main__":
             # Everything back.
             seat.press("ctrl+,")
             b.until("settings", lambda s: s["tabs"][s["active"]]["url"] == "ichor:settings")
-            seat.click(*b.where("settings_section", 5))
+            seat.click(*b.section("About"))
             seat.click(*b.option("Reset"))
             time.sleep(.5)
             seat.press("tab")

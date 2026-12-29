@@ -9,12 +9,19 @@ pub fn own_page(url: str) -> Own {
     else { Own { title: "To-do", icon: "list-todo", view: shell.ids.TODO_PAGE, focus: shell.ids.TODO_ADD } }
 }
 
-/// Goes to one of them: in the tab of this space that has it already, or in a new one.
+/// Goes to one of them: in the tab of this space that has it already, or in a new one. Closing it leads back.
 pub fn Browser.open_own(mut b: Browser, url: str) needs { gtkweb.Sys } {
     if b.private_window && url == core.address.TODO { gtkweb.Sys.toast("Your tasks are in the normal window"); return }
-    for i in b.strip() { if b.tabs[i].url == url { b.show(i); return } }
+    let from = if b.front() is .Some(i) { b.tabs[i].key } else { 0 }
+    for i in b.strip() {
+        if b.tabs[i].url != url { continue }
+        if b.tabs[i].key != from { b.tabs[i].from = from }
+        b.show(i)
+        return
+    }
     if b.is_full() { return }
     let at = b.add(url, "", b.fresh_place(), false)
+    b.tabs[at].from = from
     b.show(at)
 }
 

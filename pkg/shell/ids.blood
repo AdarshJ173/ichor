@@ -210,6 +210,8 @@ pub const SET_BODY: u32 = 0x5000_0002
 pub const SET_NONE: u32 = 0x5000_0003
 /// Yes, put every setting back.
 pub const SET_RESET: u32 = 0x5000_0004
+/// Yes, sign out everywhere.
+pub const SET_CLEAR: u32 = 0x5000_0005
 /// Add the number of a section to these.
 pub const SET_TURN: u32 = 0x5000_0100
 pub const SET_NAME: u32 = 0x5000_0200

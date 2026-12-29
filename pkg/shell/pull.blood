@@ -91,9 +91,9 @@ pub fn Browser.drop_pull(mut b: Browser, at: u64, why: str) needs { gtkweb.Sys }
 }
 
 priv fn Browser.pull_done(mut b: Browser, at: u64) needs { gtkweb.Sys } {
-    let folder = downloads_folder()
     let name = b.files[at].file.name.clone()
     let path = b.files[at].file.path.clone()
+    let folder = path[0..path.len() - name.len() - 1].clone()
     let n: u64 = 0
     while gtkweb.Sys.pull_finish(b.files[at].pull, path) == 0 {
         // Something else took the name while this was coming in.

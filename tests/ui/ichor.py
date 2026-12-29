@@ -195,6 +195,10 @@ class Ichor:
         x, y, width, height = self.bounds(SETTINGS + 0x1000 + number * 16 + OPTION_PART[part] + choice)
         return x + width / 2, y + height / 2
 
+    def section(self, name):
+        """The middle of a section's button on the settings page."""
+        return self.where("settings_section", self.state["sections"].index(name))
+
     @property
     def state(self):
         return self.ask("state")

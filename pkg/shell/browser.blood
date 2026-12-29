@@ -45,6 +45,8 @@ pub struct Browser {
     pub offered: u32 = 0
     /// Sites that may save more than one file per click, until Ichor closes.
     pub generous: Vec<str> = []
+    /// Sites a private tab lets ads through on, until Ichor closes.
+    pub passing: Vec<str> = []
     pub ticking: bool = false
     /// The tasks. They are read when somebody first asks for them.
     pub todo: core.todo.Shape = core.todo.Shape {}
@@ -130,11 +132,13 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
         .Search(words) => core.address.search_url(b.prefs.template(), words)
     }
     if core.address.is_own(url) { b.put_away(); b.open_own(url); return }
+    let guessed = url == "https://${core.address.clean(typed)}"
     if !b.field_new {
         if b.front() is .Some(i) {
             b.dismiss()
             b.tabs[i].url = url.clone()
             gtkweb.Sys.view_load(b.tabs[i].view(), url)
+            if guessed { gtkweb.Sys.view_guessed(b.tabs[i].view()) }
             return
         }
     }
@@ -142,6 +146,7 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
     b.dismiss()
     let at = b.add(url, url, b.fresh_place(), b.private_field)
     b.show(at)
+    if guessed { gtkweb.Sys.view_guessed(b.tabs[at].view()) }
 }
 
 pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
@@ -177,7 +182,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     }
     else if alt && key >= '1' && key <= '9' { b.enter((key - '1').to_u64()) }
     else if ctrl && (key == shell.chrome.TAB || key == shell.chrome.BACKTAB) { if b.prefs.recent { b.step_recent(shift) } else { b.step(shift) } }
-    else if ctrl && shift && key == 'e' { if b.front() is .Some(i) { gtkweb.Sys.pause(b.tabs[i].view()) } }
+    else if ctrl && shift && key == 'e' { b.toggle_site() }
     else if ctrl && shift && key == 'n' { b.ask_private() }
     else if ctrl && shift && key == 't' { b.reopen() }
     else if ctrl && key == 't' { b.ask(true) }
@@ -223,6 +228,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         }
         gtkweb.EV_REMIND => b.remind_at(ev.id, ev.a)
         gtkweb.EV_RECEIPTS => b.receipts()
+        gtkweb.EV_CHOSEN => { if shell.ids.is_file(ev.id) { b.file_placed(shell.ids.file_of(ev.id), text) } else if ev.a != 0 { b.folder_chosen(text) } }
         gtkweb.EV_MIC => b.dictate(ev.id)
         gtkweb.EV_SPEECH => b.transcribed(ev.a.to_u32(), text)
         gtkweb.EV_LET_GO => { b.walk = [] }

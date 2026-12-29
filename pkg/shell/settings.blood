@@ -27,6 +27,7 @@ pub fn Browser.wake_settings(mut b: Browser) needs { gtkweb.Sys } {
         return
     }
     for i in 0..b.pane.items.len() { b.show_option(i) }
+    b.arrange_settings()
 }
 
 /// Goes to a section.
@@ -50,6 +51,7 @@ priv fn Browser.draw_section(mut b: Browser, section: u64) needs { gtkweb.Sys } 
 priv fn Browser.applies(b: Browser, it: core.options.Item) -> bool {
     if it.lasting && b.private_window { return false }
     if it.key == .Custom { return b.pane.asking || b.prefs.engine == 5 }
+    if it.key == .LetThrough { return !b.prefs.open.is_empty() }
     true
 }
 
@@ -88,6 +90,18 @@ priv fn Browser.show_option(b: Browser, at: u64) needs { gtkweb.Sys } {
     if !b.pane.drawn[it.section] { return }
     let main = shell.ids.option(at.to_u32(), shell.ids.OPTION_MAIN)
     if it.key == .Custom { if !b.pane.asking { gtkweb.Sys.text(main, b.prefs.custom) } }
+    else if it.key == .LetThrough { b.option_note(.LetThrough, std.text.join(b.prefs.open, ", "), false) }
+    else if it.key == .Folder { b.option_note(.Folder, b.folder(), false) }
+    else if it.key == .Main {
+        let ours = gtkweb.Sys.default_browser(0)
+        b.option_note(.Main, if ours == 1 { "Links in other apps open in Ichor." } else if ours == 0 { "Links in other apps open somewhere else." } else { "Install Ichor first." }, false)
+        gtkweb.Sys.set(main, "sensitive", if ours == 0 { 1 } else { 0 })
+    }
+    else if it.key == .Version {
+        let bytes = Vec.filled<u8>(200, 0)
+        let n = gtkweb.Sys.versions(mut bytes)
+        gtkweb.Sys.text(main, std.text.from_utf8_lossy(bytes.view_of()[0..n]))
+    }
     else if it.holds() { shell.pane.show(at.to_u32(), it, if it.key == .Engine && b.pane.asking { 5 } else { b.prefs.get(it.key) }, core.preferences.Settings {}.get(it.key)) }
 }
 
@@ -99,6 +113,7 @@ pub fn Browser.show_setting(mut b: Browser, key: core.options.Key) needs { gtkwe
 pub fn Browser.settings_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     if id >= shell.ids.SET_TURN && id < shell.ids.SET_NAME { b.settings_at((id - shell.ids.SET_TURN).to_u64()); return }
     if id == shell.ids.SET_RESET { b.reset_settings(); return }
+    if id == shell.ids.SET_CLEAR { b.clear_data(1); return }
     let .Some(at) = b.option_at(id) else { return }
     let it = b.pane.items[at]
     let part = shell.ids.part(id)
@@ -174,7 +189,27 @@ pub fn Browser.leave_search(mut b: Browser) -> bool needs { gtkweb.Sys } {
 }
 
 priv fn Browser.settings_act(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys } {
-    if key == .Reset { gtkweb.Sys.confirm(shell.ids.SET_RESET, "Put every setting back?", "Everything on this page will be as it was when Ichor was new. Your tabs, spaces, tasks and downloads stay.", "Reset", 1) }
+    match key {
+        .Reset => gtkweb.Sys.confirm(shell.ids.SET_RESET, "Put every setting back?", "Everything on this page will be as it was when Ichor was new. Your tabs, spaces, tasks and downloads stay.", "Reset", 1)
+        .LetThrough => { b.prefs.open = []; b.preference(key, 0); b.arrange_settings() }
+        .Cached => b.clear_data(0)
+        .Signed => gtkweb.Sys.confirm(shell.ids.SET_CLEAR, "Clear cookies and site data?", "You will be signed out of every site, in all spaces.", "Clear", 1)
+        .Folder => gtkweb.Sys.ask_folder(shell.ids.SET_PAGE, b.folder())
+        .Main => { let _done = gtkweb.Sys.default_browser(1); b.show_setting(.Main) }
+        _ => ()
+    }
+}
+
+/// Empties the cache, or with `sites` everything else that sites keep here.
+priv fn Browser.clear_data(b: Browser, sites: i32) needs { gtkweb.Sys } {
+    gtkweb.Sys.clear(0, sites)
+    for s in b.spaces { if s.apart { gtkweb.Sys.clear(s.id.to_i32(), sites) } }
+}
+
+pub fn Browser.folder_chosen(mut b: Browser, path: str) needs { gtkweb.Sys } {
+    b.prefs.folder = if path == downloads_folder() { "" } else { path.clone() }
+    b.show_setting(.Folder)
+    b.save_settings()
 }
 
 priv fn Browser.reset_settings(mut b: Browser) needs { gtkweb.Sys } {

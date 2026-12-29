@@ -23,15 +23,42 @@ priv fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys 
         .Zoom => { for t in b.tabs { if t.live && !t.own() && t.zoom == 0 { gtkweb.Sys.zoom(t.view(), b.prefs.zoom.to_i32()) } } }
         .Text => gtkweb.Sys.engine(gtkweb.ENGINE_TEXT, b.prefs.text.to_i32())
         .Smallest => gtkweb.Sys.engine(gtkweb.ENGINE_SMALLEST, b.prefs.smallest.to_i32())
+        .Shield | .LetThrough => b.apply_shield()
+        .Cookies => gtkweb.Sys.cookies(if b.prefs.cookies { 1 } else { 0 })
         _ => ()
     }
 }
 
 /// Everything at once: at the start, and when all settings go back.
 pub fn Browser.apply_settings(mut b: Browser) needs { gtkweb.Sys } {
-    let keys: Vec<core.options.Key> = [.Theme, .Dense, .Calm, .Zoom, .Text, .Smallest]
+    let keys: Vec<core.options.Key> = [.Theme, .Dense, .Calm, .Zoom, .Text, .Smallest, .Shield, .Cookies]
     for key in keys { b.apply(key) }
     b.apply_sidebar()
+}
+
+priv fn Browser.apply_shield(b: Browser) needs { gtkweb.Sys } {
+    gtkweb.Sys.let_through(if b.prefs.shield { std.text.join([std.text.join(b.prefs.open, "\n"), std.text.join(b.passing, "\n")], "\n").trim() } else { "*" })
+    for t in b.tabs { if t.live && !t.own() { gtkweb.Sys.protect(t.view()) } }
+    if b.front() is .Some(i) && !b.tabs[i].own() { gtkweb.Sys.shield(b.tabs[i].view()) }
+}
+
+/// Lets ads through on the site in front, or blocks them there again. What a private tab does is forgotten with Ichor.
+pub fn Browser.toggle_site(mut b: Browser) needs { gtkweb.Sys } {
+    let .Some(i) = b.front() else { return }
+    let url = b.tabs[i].url.clone()
+    if !url.starts_with("http://") && !url.starts_with("https://") { return }
+    let host = core.address.name_of(core.address.host_of(url[(url.find("://") ?? 0) + 3..]))
+    if !b.prefs.shield { b.prefs.shield = true; b.show_setting(.Shield) }
+    else if b.prefs.open.contains(host) || b.passing.contains(host) {
+        b.prefs.open = [h.clone() for h in b.prefs.open if h != host]
+        b.passing = [h.clone() for h in b.passing if h != host]
+    }
+    else if b.tabs[i].ephemeral { b.passing.push(host) }
+    else { b.prefs.open.push(host) }
+    b.apply(.LetThrough)
+    b.show_setting(.LetThrough)
+    b.save_settings()
+    gtkweb.Sys.view_do(b.tabs[i].view(), gtkweb.DO_RELOAD_FRESH)
 }
 
 pub fn Browser.switch_theme(mut b: Browser) needs { gtkweb.Sys } {

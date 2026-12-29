@@ -192,17 +192,17 @@ void ic_shield(uint32_t id) {
     g_autofree char *host = web ? top_host(web) : NULL;
     gtk_widget_set_visible(UI("shield"), host != NULL);
     if (!host) return;
-    gboolean paused = g_object_get_data(G_OBJECT(web), "ic-paused") != NULL;
+    gboolean open = g_object_get_data(G_OBJECT(web), "ic-open") != NULL, off = open && !strcmp(let_through, "*");
     int64_t count = ic_blocked(id);
-    set_icon(UI("shield"), paused ? "shield-off" : count < 0 ? "shield" : "shield-check");
-    gtk_label_set_text(GTK_LABEL(UI("shield_title")), paused ? "Protection paused" :
+    set_icon(UI("shield"), open ? "shield-off" : count < 0 ? "shield" : "shield-check");
+    gtk_label_set_text(GTK_LABEL(UI("shield_title")), off ? "Protection is off" : open ? "Protection paused" :
                        count < 0 ? "Basic protection" : "Protection on");
-    g_autofree char *note = paused ? g_strdup_printf("Blocking is paused on %s in this tab until you leave the site.", host)
+    g_autofree char *note = off ? g_strdup("Ads and trackers may load on every site.") : open ? g_strdup_printf("Ads and trackers may load on %s.", host)
         : count < 0 ? g_strdup("Built-in WebKit rules are active. The additional filter lists are unavailable.")
         : g_strdup_printf("EasyList and EasyPrivacy blocked %ld request%s. Built-in WebKit rules are also active.",
                           (long)count, count == 1 ? "" : "s");
     gtk_label_set_text(GTK_LABEL(UI("shield_note")), note);
-    gtk_button_set_label(GTK_BUTTON(UI("pause")), paused ? "Resume and reload" : "Pause on this site");
+    gtk_button_set_label(GTK_BUTTON(UI("pause")), off ? "Turn on and reload" : open ? "Resume and reload" : "Pause on this site");
 }
 
 static struct { uint32_t id; int32_t loading, ephemeral; char *name, *icon; } whereabouts;
