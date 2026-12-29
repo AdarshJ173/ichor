@@ -1,0 +1,8 @@
+Package {
+    name: "ichor"
+    version: "0.0.1"
+    entry: "ichor.main"
+    deps: [
+        Dep { name: "gtkweb", allow_ffi: true },
+    ]
+}
