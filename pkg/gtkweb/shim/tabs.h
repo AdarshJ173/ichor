@@ -98,20 +98,29 @@ void ic_site_icon(uint32_t id, uint32_t view, const uint8_t *url, size_t n, cons
                                         found_icon, g_object_ref(box));
 }
 
+// Lines of a list are used again for other pages, so an icon only counts while its page is still the wanted one.
+typedef struct { GtkImage *image; char *url; } IconWish;
+
 static void found_page_icon(GObject *db, GAsyncResult *result, gpointer data) {
-    g_autoptr(GtkImage) image = data;
+    IconWish *wish = data;
     g_autoptr(GdkTexture) icon = webkit_favicon_database_get_favicon_finish(WEBKIT_FAVICON_DATABASE(db), result, NULL);
-    if (icon && g_object_get_data(G_OBJECT(image), "ic-wants") == result) gtk_image_set_from_paintable(image, GDK_PAINTABLE(icon));
+    if (icon && !g_strcmp0(g_object_get_data(G_OBJECT(wish->image), "ic-wants"), wish->url))
+        gtk_image_set_from_paintable(wish->image, GDK_PAINTABLE(icon));
+    g_object_unref(wish->image);
+    g_free(wish->url);
+    g_free(wish);
 }
 
 // The icon this computer has of a page, for an image that shows something else until it is found.
 void ic_page_icon(uint32_t id, const uint8_t *url, size_t n) {
     GtkWidget *image = WIDGET(id);
     if (!image || !GTK_IS_IMAGE(image) || !regular || !n) return;
-    g_autofree char *address = DUP(url, n);
+    IconWish *wish = g_new(IconWish, 1);
+    *wish = (IconWish){ g_object_ref(GTK_IMAGE(image)), DUP(url, n) };
+    g_object_set_data_full(G_OBJECT(image), "ic-wants", g_strdup(wish->url), g_free);
     WebKitWebsiteDataManager *data = webkit_network_session_get_website_data_manager(regular);
-    webkit_favicon_database_get_favicon(webkit_website_data_manager_get_favicon_database(data), address, NULL,
-                                        found_page_icon, g_object_ref(image));
+    webkit_favicon_database_get_favicon(webkit_website_data_manager_get_favicon_database(data), wish->url, NULL,
+                                        found_page_icon, wish);
 }
 
 // A tab that shows one of Ichor's own pages gets one of its icons.

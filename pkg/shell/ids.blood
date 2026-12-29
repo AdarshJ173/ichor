@@ -202,7 +202,7 @@ pub fn task_of(id: u32) -> u32 { (id - TODO_BASE) / TAB_BLOCK }
 pub const HITS: u32 = 0x4000_0000
 pub const HITS_PORT: u32 = 0x4000_0001
 pub const HIT: u32 = 0x4000_0008
-pub const HIT_ROWS: u32 = 10
+pub const HIT_ROWS: u32 = 12
 pub const HIT_BLOCK: u32 = 8
 pub const HIT_ICON: u32 = 1
 pub const HIT_TITLE: u32 = 2

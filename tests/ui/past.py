@@ -1,7 +1,10 @@
 """The history page: days, searching, opening, forgetting one page, a day and all of it."""
+import io
 import os
 import time
 from pathlib import Path
+
+from PIL import Image
 
 from fixture import site
 from ichor import Ichor, Seat
@@ -16,7 +19,10 @@ if __name__ == "__main__":
     midnight = int(time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1)))
     path = Path(os.environ["XDG_DATA_HOME"]) / "ichor/history.tsv"
     path.parent.mkdir(parents=True, exist_ok=True)
-    with site({"/today": "<title>Fresh bread</title>", "/x": "<title>x</title>"}) as (url, log):
+    red = io.BytesIO()
+    Image.new("RGB", (32, 32), "red").save(red, "PNG")
+    pages = {"/today": "<title>Fresh bread</title><link rel=icon href=/red.png>", "/red.png": (200, {"Content-Type": "image/png"}, red.getvalue())}
+    with site(pages) as (url, log):
         # A hundred and twenty old pages, two of yesterday, and one of a moment ago with a name that isn't harmless.
         lines = [f"{midnight - 86400 * 9 + i}\t1\t0\thttps://old{i}.example/\tOld page {i}\n" for i in range(120)]
         lines += [f"{midnight - 7200}\t3\t1\thttps://music.example/\tMusic for baking\n", f"{midnight - 3600}\t1\t0\thttps://notes.example/a?b=1&c=2\tNotes\n"]
@@ -43,9 +49,16 @@ if __name__ == "__main__":
             seat.click(*b.where(row(0)))
             b.until("opened", lambda s: s["tabs"][s["active"]]["title"] == "Fresh bread")
 
-            # Forgetting one page.
+            # The page has its own icon now.
+            time.sleep(.5)
             seat.press("ctrl+h")
-            time.sleep(.3)
+            time.sleep(.4)
+            x, y = b.where(row(0, ICON))
+            shot = str(path.with_name("icon.png"))
+            b.shot(shot)
+            assert Image.open(shot).convert("RGB").getpixel((int(x), int(y))) == (255, 0, 0)
+
+            # Forgetting one page.
             seat.press("ctrl+a")
             seat.type("music")
             time.sleep(.3)
