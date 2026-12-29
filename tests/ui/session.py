@@ -19,12 +19,14 @@ if __name__ == "__main__":
             b.eval("document.cookie='normal=yes'; document.cookie")
             seat.press("ctrl+2")
             b.until("second title", lambda s: s["tabs"][1]["title"] == "two")
+            assert b.eval("innerWidth > 0 && innerHeight > 0 && Number.isFinite(devicePixelRatio)")
             seat.press("ctrl+shift+n")
             b.until("private field", lambda s: s["field_open"])
             seat.type(url + "/secret")
             seat.press("enter")
             b.until("private tab", lambda s: len(s["tabs"]) == 4 and s["tabs"][2]["title"] == "secret")
             assert b.tab["ephemeral"]
+            assert b.eval("innerWidth > 0 && document.documentElement.clientWidth > 0")
             assert b.eval("document.cookie") == ""
             b.eval("document.cookie='private=yes'; document.cookie")
             seat.press("ctrl+w")

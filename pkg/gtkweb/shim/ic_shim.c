@@ -117,6 +117,13 @@ int32_t ic_init(void) {
     g_set_prgname("io.github.AdarshJ173.Ichor");
     g_set_application_name("Ichor");
     if (!gtk_init_check()) { g_printerr("ichor: no graphical display\n"); return 0; }
+    // Some Wayland sessions leave gtk-xft-dpi unset (-1). WebKitGTK 2.54
+    // then gives subsequent views a NaN zoom and a zero-sized CSS viewport.
+    // Preserve any real desktop DPI. The GTK fallback is 96 dpi in 1024ths.
+    GtkSettings *gtk_settings = gtk_settings_get_default();
+    int dpi = -1;
+    g_object_get(gtk_settings, "gtk-xft-dpi", &dpi, NULL);
+    if (dpi <= 0) g_object_set(gtk_settings, "gtk-xft-dpi", 96 * 1024, NULL);
     data_dir = g_build_filename(g_get_user_data_dir(), "ichor", NULL);
     cache_dir = g_build_filename(g_get_user_cache_dir(), "ichor", NULL);
     if (g_mkdir_with_parents(data_dir, 0700) || g_mkdir_with_parents(cache_dir, 0700)) {
