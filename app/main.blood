@@ -13,12 +13,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
 
 priv fn run(args: Vec<str>) -> u8 needs { gtkweb.Sys } {
     let b = shell.Browser {}
-    shell.chrome.build()
-    for a in args {
-        if core.address.parse(a) is .Open(url) { b.open(url, b.tabs.is_empty()) }
-    }
-    gtkweb.Sys.window_present(shell.ids.WINDOW)
-    if b.tabs.is_empty() { b.ask(true) }
+    if !b.start(args, 0) { return 1 }
 
     let events = Vec.filled<gtkweb.RawEvent>(128, gtkweb.RawEvent {})
     let text = Vec.filled<u8>(262144, 0)
@@ -27,5 +22,6 @@ priv fn run(args: Vec<str>) -> u8 needs { gtkweb.Sys } {
         let n = gtkweb.Sys.poll(1, mut events, mut text, mut written)
         for i in 0..n { b.on(events[i], gtkweb.event_text(events[i], text)) }
     }
+    b.flush()
     0
 }

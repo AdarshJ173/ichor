@@ -52,6 +52,9 @@ pub struct RawEvent {
 
 pub extern service Sys {
     fn init() -> i32 = "ic_init"
+    fn lock_profile() -> i32 = "ic_lock_profile"
+    fn read_profile(which: u32, mut out: [u8]) -> u64 = "ic_read_profile"
+    fn write_profile(which: u32, json: [u8]) -> i32 = "ic_write_profile"
     fn poll(may_block: i32, mut out: [RawEvent], mut text: [u8], mut text_len: u64) -> u64 = "ic_poll"
     fn drop_object(id: u32) = "ic_drop"
     fn css(sheet: [u8]) = "ic_css"
@@ -84,7 +87,7 @@ pub extern service Sys {
     fn size(id: u32, width: i32, height: i32) = "ic_size"
     fn focus(id: u32) = "ic_focus"
 
-    fn view(id: u32) = "ic_view"
+    fn view(id: u32, ephemeral: i32) = "ic_view"
     fn view_load(id: u32, url: [u8]) = "ic_view_load"
     fn view_do(id: u32, what: i32) = "ic_view_do"
     fn view_eval(id: u32, world: [u8], js: [u8], token: i64) = "ic_view_eval"

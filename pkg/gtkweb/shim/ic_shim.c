@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include "search/shim.h"
 #include "protection.h"
+#include "profile.h"
 
 // ---------------------------------------------------------------- events
 
@@ -404,8 +405,8 @@ static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, 
     push(EV_CRASHED, ID(id), (int64_t)why, 0, NULL);
 }
 
-void ic_view(uint32_t id) {
-    GtkWidget *v = protected_view(FALSE);
+void ic_view(uint32_t id, int32_t ephemeral) {
+    GtkWidget *v = protected_view(ephemeral != 0);
     g_signal_connect(v, "load-changed", G_CALLBACK(on_load), DATA(id));
     g_signal_connect(v, "load-failed", G_CALLBACK(on_failed), DATA(id));
     g_signal_connect(v, "notify::title", G_CALLBACK(on_title), DATA(id));

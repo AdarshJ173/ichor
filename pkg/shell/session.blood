@@ -1,0 +1,51 @@
+namespace shell
+
+pub const SAVE: u32 = 13
+
+pub fn read_profile(which: u32) -> str needs { gtkweb.Sys } {
+    let bytes = Vec.filled<u8>(4096, 0)
+    let n = gtkweb.Sys.read_profile(which, mut bytes)
+    if n > bytes.len() {
+        bytes = Vec.filled<u8>(n, 0)
+        n = gtkweb.Sys.read_profile(which, mut bytes)
+    }
+    if n > bytes.len() { return "" }
+    std.text.from_utf8_slice(bytes.view_of()[0..n]) ?? ""
+}
+
+/// Command-line pages stay in order. Only the selected page acquires a view.
+pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { gtkweb.Sys } {
+    b.private_window = args.len() > skip && args[skip] == "--private"
+    if !b.private_window && gtkweb.Sys.lock_profile() == 0 { return false }
+    shell.chrome.build()
+    let saved = if b.private_window { core.session.Shape {} } else { core.session.decode(read_profile(0)) }
+    for t in saved.tabs { b.add(t.url, t.title, b.tabs.len(), false) }
+    let first = b.tabs.len()
+    for i in skip..args.len() {
+        if args[i].starts_with("--") { continue }
+        if core.address.parse(args[i]) is .Open(url) { b.add(url, url, b.tabs.len(), b.private_window) }
+    }
+    if !b.tabs.is_empty() { b.show(if b.tabs.len() > first { first } else { saved.active }) }
+    gtkweb.Sys.window_present(shell.ids.WINDOW)
+    if b.tabs.is_empty() { b.ask(true) }
+    true
+}
+
+/// Coalesce bursts of title and navigation notifications into one atomic save.
+pub fn Browser.changed(mut b: Browser) needs { gtkweb.Sys } {
+    if b.private_window || b.dirty { return }
+    b.dirty = true
+    gtkweb.Sys.timer(SAVE, 240)
+}
+
+pub fn Browser.flush(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.dirty || b.private_window { return }
+    let saved = core.session.Shape {}
+    for i in 0..b.tabs.len() {
+        let tab = b.tabs[i]
+        if tab.ephemeral || !core.session.restorable(tab.url) { continue }
+        if i <= b.active { saved.active = saved.tabs.len() }
+        saved.tabs.push(core.session.Entry { url: tab.url.clone(), title: core.session.caption(tab.title) })
+    }
+    b.dirty = gtkweb.Sys.write_profile(0, std.json.encode(saved)) == 0
+}

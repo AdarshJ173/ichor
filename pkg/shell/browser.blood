@@ -6,7 +6,8 @@ pub struct Tab {
     pub url: str = ""
     pub title: str = ""
     pub loading: bool = false
-    /// Whether a web view (and so a web process) exists. A restored tab costs nothing until it is shown.
+    pub ephemeral: bool = false
+    /// Only visible or previously visited tabs need an engine view.
     pub live: bool = false
     pub crashed: bool = false
 }
@@ -22,6 +23,9 @@ pub struct Browser {
     /// The field is up to open a page in a new tab, not in the current one.
     pub field_new: bool = false
     pub field_open: bool = false
+    pub private_window: bool = false
+    pub private_field: bool = false
+    pub dirty: bool = false
     pub running: bool = true
     pub search: str = "https://duckduckgo.com/?q=%s"
 }
@@ -33,25 +37,37 @@ pub fn Browser.index_of(b: Browser, key: u32) -> Option<u64> {
 
 /// Adds a tab after the current one. It gets a web view when it is first shown.
 pub fn Browser.open(mut b: Browser, url: str, show: bool) needs { gtkweb.Sys } {
+    if b.tabs.len() >= core.session.LIMIT { return }
+    let at = if b.tabs.is_empty() { 0 } else { b.active + 1 }
+    b.add(url, url, at, b.private_window)
+    if show || b.tabs.len() == 1 { b.show(at) }
+}
+
+pub fn Browser.add(mut b: Browser, url: str, title: str, at: u64, ephemeral: bool) needs { gtkweb.Sys } {
+    if b.tabs.len() >= core.session.LIMIT { return }
     let key = b.next_key
     b.next_key += 1
-    let at = if b.tabs.is_empty() { 0 } else { b.active + 1 }
-    b.tabs.insert(at, Tab { key, url: url.clone(), title: url.clone() }) catch { NotFound { .. } => { return } }
-    shell.chrome.add_row(key, at, url)
-    if show || b.tabs.len() == 1 { b.show(at) }
+    let label = if title.is_empty() { url.clone() } else { title.clone() }
+    b.tabs.insert(at, Tab { key, url: url.clone(), title: label.clone(), ephemeral }) catch { NotFound { .. } => { return } }
+    shell.chrome.add_row(key, at, label)
+    if ephemeral { gtkweb.Sys.class(shell.ids.of(key, shell.ids.PART_ROW), "private", 1) }
+    if !ephemeral { b.changed() }
 }
 
 pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.tabs.len() { return }
+    b.dismiss()
     if b.active < b.tabs.len() { shell.chrome.mark(b.tabs[b.active].key, false) }
     b.active = at
+    b.changed()
     let key = b.tabs[at].key
     shell.chrome.mark(key, true)
     if !b.tabs[at].live {
         b.tabs[at].live = true
-        gtkweb.Sys.view(shell.ids.of(key, shell.ids.PART_VIEW))
+        gtkweb.Sys.view(shell.ids.of(key, shell.ids.PART_VIEW), if b.tabs[at].ephemeral { 1 } else { 0 })
         gtkweb.Sys.add(shell.ids.PAGES, shell.ids.of(key, shell.ids.PART_VIEW))
         if !b.tabs[at].url.is_empty() {
+            b.tabs[at].loading = true
             gtkweb.Sys.view_load(shell.ids.of(key, shell.ids.PART_VIEW), b.tabs[at].url)
         }
     }
@@ -63,12 +79,14 @@ pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.tabs.len() { return }
     let gone = b.tabs.remove(at) catch { NotFound { .. } => { return } }
-    b.closed.push(Closed { url: gone.url.clone(), title: gone.title.clone(), at })
+    if !gone.ephemeral { b.closed.push(Closed { url: gone.url.clone(), title: gone.title.clone(), at }) }
+    b.changed()
     if b.closed.len() > 50 { b.closed = b.closed.slice(1, b.closed.len()) }
     if gone.live { gtkweb.Sys.drop_object(shell.ids.of(gone.key, shell.ids.PART_VIEW)) }
     shell.chrome.remove_row(gone.key)
     if b.tabs.is_empty() {
-        b.running = false
+        b.active = 0
+        b.ask(true)
         return
     }
     if at < b.active { b.active -= 1 }
@@ -79,16 +97,25 @@ pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 }
 
 pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
+    if b.tabs.len() >= core.session.LIMIT { return }
     let last = b.closed.pop() catch { NotFound { .. } => { return } }
-    if !b.tabs.is_empty() { b.active = std.num.min(b.active, b.tabs.len() - 1) }
-    b.open(last.url, true)
+    let at = std.num.min(last.at, b.tabs.len())
+    if at <= b.active && !b.tabs.is_empty() { b.active += 1 }
+    b.add(last.url, last.title, at, false)
+    b.show(at)
 }
 
 pub fn Browser.ask(mut b: Browser, fresh: bool) needs { gtkweb.Sys } {
     b.field_new = fresh
+    b.private_field = b.private_window || (!fresh && b.active < b.tabs.len() && b.tabs[b.active].ephemeral)
     b.field_open = true
     let now = if fresh || b.tabs.is_empty() { "" } else { b.tabs[b.active].url.clone() }
     shell.chrome.field(true, now)
+    b.field_hint()
+}
+
+pub fn Browser.field_hint(b: Browser) needs { gtkweb.Sys } {
+    gtkweb.Sys.hint(shell.ids.FIELD, if b.private_field { "Private tab · Search or type an address" } else { "Search or type an address" })
 }
 
 pub fn Browser.dismiss(mut b: Browser) needs { gtkweb.Sys } {
@@ -106,8 +133,13 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
         .Search(words) => core.address.search_url(b.search, words)
     }
     let fresh = b.field_new || b.tabs.is_empty()
+    if fresh && b.tabs.len() >= core.session.LIMIT { return }
     b.dismiss()
-    if fresh { b.open(url, true) }
+    if fresh {
+        let at = if b.tabs.is_empty() { 0 } else { b.active + 1 }
+        b.add(url, url, at, b.private_field)
+        b.show(at)
+    }
     else {
         b.tabs[b.active].url = url.clone()
         gtkweb.Sys.view_load(shell.ids.of(b.tabs[b.active].key, shell.ids.PART_VIEW), url)
@@ -119,12 +151,13 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     let shift = mods & 1 != 0
     let alt = mods & 8 != 0
     let n = b.tabs.len()
-    if key == shell.chrome.ESCAPE { b.dismiss() }
+    if key == shell.chrome.ESCAPE { if !b.tabs.is_empty() { b.dismiss() } }
     else if ctrl && key >= '1' && key <= '8' { b.show((key - '1').to_u64()) }
     else if ctrl && key == '9' { if n > 0 { b.show(n - 1) } }
     else if ctrl && (key == shell.chrome.TAB || key == shell.chrome.BACKTAB) {
         if n > 1 { b.show(if shift { (b.active + n - 1) % n } else { (b.active + 1) % n }) }
     }
+    else if ctrl && shift && key == 'n' { b.ask(true); b.private_field = true; b.field_hint() }
     else if ctrl && shift && key == 't' { b.reopen() }
     else if ctrl && key == 't' { b.ask(true) }
     else if ctrl && key == 'l' { b.ask(false) }
@@ -142,6 +175,7 @@ pub fn Browser.act(b: Browser, what: i32) needs { gtkweb.Sys } {
 
 /// One event from GTK or WebKit.
 pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
+    if ev.kind == gtkweb.EV_TIMER && ev.id == SAVE { b.flush(); return }
     if ev.kind == gtkweb.EV_CLOSE { b.running = false; return }
     if ev.kind == gtkweb.EV_KEY { b.key(ev.a.to_u32(), ev.b.to_u32()); return }
     if ev.kind == gtkweb.EV_ENTER && ev.id == shell.ids.FIELD { b.go(text); return }
@@ -155,11 +189,13 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
     let key = b.tabs[at].key
     if ev.kind == gtkweb.EV_TITLE {
         if text.is_empty() { return }
-        b.tabs[at].title = text.clone()
-        shell.chrome.name(key, text)
-        if at == b.active { gtkweb.Sys.window_title(shell.ids.WINDOW, text) }
+        let title = core.session.caption(text)
+        b.tabs[at].title = title.clone()
+        shell.chrome.name(key, title)
+        if at == b.active { gtkweb.Sys.window_title(shell.ids.WINDOW, title) }
+        if !b.tabs[at].ephemeral { b.changed() }
     } else if ev.kind == gtkweb.EV_URI {
-        if !text.is_empty() { b.tabs[at].url = text.clone() }
+        if !text.is_empty() { b.tabs[at].url = text.clone(); if !b.tabs[at].ephemeral { b.changed() } }
     } else if ev.kind == gtkweb.EV_LOAD {
         b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
         if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false }

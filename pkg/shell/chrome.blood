@@ -13,6 +13,7 @@ window { background: @theme_bg_color; }
 .side { padding: 8px; min-width: 212px; }
 .row { padding: 0 6px 0 10px; min-height: 32px; border-radius: 8px; background: none; border: none; box-shadow: none; outline: none; font-weight: 400; }
 .row:hover { background: alpha(currentColor, 0.06); }
+.row.private { color: #8870cc; }
 .row.on { background: alpha(currentColor, 0.10); }
 .row label { font-size: 13px; }
 .row.busy label { opacity: 0.55; }
@@ -58,7 +59,7 @@ pub fn build() needs { gtkweb.Sys } {
     let ctrl = gtkweb.CTRL
     let both = gtkweb.CTRL | gtkweb.SHIFT
     for c in "tlwrq123456789".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
-    for c in "tr".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
+    for c in "trn".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
     gtkweb.Sys.window_chord(shell.ids.WINDOW, TAB, ctrl, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, BACKTAB, both, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, F5, 0, 1)
