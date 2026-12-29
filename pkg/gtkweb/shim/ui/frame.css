@@ -1,0 +1,85 @@
+/* GTK colours and contrast belong to the frame. Websites keep their own. */
+window.ichor {
+  --paper: #fcfaf6;
+  --rail: #f3f0e9;
+  --ink: #343833;
+  --dim: #686c63;
+  --edge: rgba(83, 68, 44, .10);
+  --hover: rgba(87, 77, 48, .065);
+  --surface: #fffefa;
+  --lift: 0 1px 3px rgba(51, 34, 17, .08), 0 0 0 1px rgba(51, 34, 17, .045);
+  --field-shadow: 0 6px 25px rgba(65, 48, 25, .08), 0 2px 5px rgba(65, 48, 25, .04);
+  --accent-color: #a7482d;
+  --accent-bg-color: #b84e2d;
+  --accent-fg-color: white;
+  --sidebar-bg-color: var(--rail);
+  --sidebar-fg-color: var(--ink);
+  --sidebar-border-color: var(--edge);
+  --window-bg-color: var(--paper);
+  --window-fg-color: var(--ink);
+  --private: #7354aa;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Inter", "Adwaita Sans", sans-serif;
+  font-size: 13px;
+}
+window.ichor.dark {
+  --paper: #222522;
+  --rail: #1d1f1d;
+  --ink: #f0ede6;
+  --dim: #b4b5ad;
+  --edge: rgba(255, 246, 219, .10);
+  --hover: rgba(255, 246, 219, .07);
+  --surface: #333632;
+  --lift: 0 1px 4px rgba(0,0,0,.22), 0 0 0 1px rgba(255,255,255,.05);
+  --field-shadow: 0 6px 24px rgba(0,0,0,.2);
+  --accent-color: #ffab84;
+  --accent-bg-color: #ed946d;
+  --accent-fg-color: #31170b;
+  --private: #c1a2fe;
+}
+window.ichor .rail { background: var(--rail); color: var(--ink); }
+window.ichor .brand { padding: 0 9px 0 17px; min-height: 47px; font-size: 15px; font-weight: 650; letter-spacing: -.3px; }
+window.ichor .bar { padding: 0 7px; min-height: 42px; background: var(--paper); }
+window.ichor .foot { padding: 8px 10px; }
+window.ichor button { transition-duration: 90ms; }
+window.ichor button.tool, window.ichor button.row, window.ichor button.new-tab, window.ichor button.shut {
+  background: transparent; color: var(--dim); border: 0; box-shadow: none;
+  outline-offset: -2px; border-radius: 8px; padding: 0; min-width: 30px; min-height: 30px;
+  margin: 0; font-weight: 450;
+}
+window.ichor button.tool { margin: 5px 1px; }
+window.ichor button.location { padding: 0 9px; font-size: 12px; font-weight: 500; }
+window.ichor button.location.caution image { color: #c67f30; }
+window.ichor button.tool:hover, window.ichor button.new-tab:hover, window.ichor button.row:hover, window.ichor button.shut:hover {
+  background: var(--hover); color: var(--ink);
+}
+window.ichor button.tool:disabled { opacity: .38; }
+window.ichor button.new-tab { min-height: 36px; padding: 0 10px; margin: 6px 10px; }
+window.ichor .hint { font-size: 11px; font-weight: 450; color: var(--dim); }
+window.ichor .rows { padding: 3px 10px 8px; }
+window.ichor button.row { padding: 0 6px 0 10px; min-height: 36px; }
+window.ichor button.row.on { background: var(--surface); color: var(--ink); box-shadow: var(--lift); font-weight: 520; }
+window.ichor button.row.busy label { opacity: .68; }
+window.ichor button.row.private, window.ichor .private { color: var(--private); }
+window.ichor button.shut { min-width: 21px; min-height: 21px; border-radius: 6px; opacity: 0; }
+window.ichor button.shut:focus-visible, window.ichor button.row:hover button.shut { opacity: 1; }
+window.ichor button.row.on button.shut { opacity: .72; }
+window.ichor .pages { background: var(--paper); }
+window.ichor .scrim, window.ichor .scrim:hover { background: rgba(23,25,22,.18); box-shadow: none; border: none; border-radius: 0; }
+window.ichor .ask { margin: 0 20px; }
+window.ichor .ask.home { margin-bottom: 60px; }
+window.ichor .ask picture { margin-bottom: 22px; }
+window.ichor .field {
+  background: var(--surface); color: var(--ink); padding: 0; margin: 0;
+  box-shadow: 0 20px 60px rgba(21,22,16,.22); border: 1px solid var(--edge); border-radius: 16px;
+}
+window.ichor .ask.home .field { box-shadow: var(--field-shadow); }
+window.ichor .query { min-height: 56px; padding: 0 12px 0 18px; color: var(--dim); }
+window.ichor .field entry, window.ichor .field entry:focus-within {
+  min-width: 0; min-height: 36px; color: var(--ink); background: none; padding: 0;
+  border: none; outline: none; box-shadow: none; font-size: 15px; font-weight: 430;
+}
+window.ichor .field entry placeholder { color: var(--dim); }
+window.ichor .query button.go { min-width: 32px; min-height: 32px; padding: 0; margin: 12px 0; border-radius: 10px; background: var(--hover); color: var(--dim); box-shadow: none; }
+window.ichor .query button.go:hover, window.ichor .query button.go.ready { background: var(--accent-bg-color); color: var(--accent-fg-color); }

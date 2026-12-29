@@ -8,57 +8,32 @@ pub const LEFT: u32 = 0xFF51
 pub const RIGHT: u32 = 0xFF53
 pub const F5: u32 = 0xFFC2
 
-priv const STYLE: str = "
-window { background: @theme_bg_color; }
-.side { padding: 8px; min-width: 212px; }
-.row { padding: 0 6px 0 10px; min-height: 32px; border-radius: 8px; background: none; border: none; box-shadow: none; outline: none; font-weight: 400; }
-.row:hover { background: alpha(currentColor, 0.06); }
-.row.private { color: #8870cc; }
-.row.on { background: alpha(currentColor, 0.10); }
-.row label { font-size: 13px; }
-.row.busy label { opacity: 0.55; }
-.shut { min-width: 20px; min-height: 20px; padding: 0; border-radius: 6px; background: none; border: none; box-shadow: none; opacity: 0; font-size: 12px; }
-.row:hover .shut { opacity: 0.6; }
-.shut:hover { background: alpha(currentColor, 0.12); opacity: 1; }
-.pages { border-radius: 10px; margin: 8px 8px 8px 0; }
-.ask { margin-top: 140px; }
-.field { min-width: 560px; min-height: 48px; padding: 0 18px; border-radius: 14px; font-size: 16px; background: @theme_base_color; box-shadow: 0 12px 40px alpha(black, 0.28); }
-"
-
 pub fn build() needs { gtkweb.Sys } {
-    gtkweb.Sys.css(STYLE)
     gtkweb.Sys.window(shell.ids.WINDOW, 1280, 820)
-    gtkweb.Sys.overlay(shell.ids.LAYERS)
-    gtkweb.Sys.box_new(shell.ids.ROOT, 0, 0)
-    gtkweb.Sys.box_new(shell.ids.SIDE, 1, 2)
-    gtkweb.Sys.class(shell.ids.SIDE, "side", 1)
-    gtkweb.Sys.box_new(shell.ids.TABS, 1, 2)
-    gtkweb.Sys.button(shell.ids.NEW_TAB)
-    gtkweb.Sys.text(shell.ids.NEW_TAB, "New tab")
-    gtkweb.Sys.class(shell.ids.NEW_TAB, "row", 1)
-    gtkweb.Sys.stack(shell.ids.PAGES)
-    gtkweb.Sys.class(shell.ids.PAGES, "pages", 1)
-    gtkweb.Sys.expand(shell.ids.PAGES, 1, 1)
-    gtkweb.Sys.box_new(shell.ids.FIELD_BOX, 1, 0)
-    gtkweb.Sys.align(shell.ids.FIELD_BOX, gtkweb.CENTER, gtkweb.START)
-    gtkweb.Sys.class(shell.ids.FIELD_BOX, "ask", 1)
-    gtkweb.Sys.entry(shell.ids.FIELD)
-    gtkweb.Sys.class(shell.ids.FIELD, "field", 1)
-    gtkweb.Sys.hint(shell.ids.FIELD, "Search or type an address")
-
-    gtkweb.Sys.add(shell.ids.WINDOW, shell.ids.LAYERS)
-    gtkweb.Sys.add(shell.ids.LAYERS, shell.ids.ROOT)
-    gtkweb.Sys.add(shell.ids.LAYERS, shell.ids.FIELD_BOX)
-    gtkweb.Sys.add(shell.ids.FIELD_BOX, shell.ids.FIELD)
-    gtkweb.Sys.add(shell.ids.ROOT, shell.ids.SIDE)
-    gtkweb.Sys.add(shell.ids.ROOT, shell.ids.PAGES)
-    gtkweb.Sys.add(shell.ids.SIDE, shell.ids.TABS)
-    gtkweb.Sys.add(shell.ids.SIDE, shell.ids.NEW_TAB)
-    gtkweb.Sys.visible(shell.ids.FIELD_BOX, 0)
+    gtkweb.Sys.bind(shell.ids.TABS, "tabs")
+    gtkweb.Sys.bind(shell.ids.PAGES, "pages")
+    gtkweb.Sys.bind(shell.ids.BLANK, "blank")
+    gtkweb.Sys.bind(shell.ids.FIELD, "field")
+    gtkweb.Sys.bind(shell.ids.FIELD_BOX, "field_box")
+    gtkweb.Sys.bind(shell.ids.NEW_TAB, "new_tab")
+    gtkweb.Sys.bind(shell.ids.FOLD, "fold")
+    gtkweb.Sys.bind(shell.ids.UNFOLD, "unfold")
+    gtkweb.Sys.bind(shell.ids.BACK, "back")
+    gtkweb.Sys.bind(shell.ids.FORWARD, "forward")
+    gtkweb.Sys.bind(shell.ids.RELOAD, "reload")
+    gtkweb.Sys.bind(shell.ids.ADDRESS, "address")
+    gtkweb.Sys.bind(shell.ids.PLUS, "plus")
+    gtkweb.Sys.bind(shell.ids.PRIVATE_TAB, "private_tab")
+    gtkweb.Sys.bind(shell.ids.UNDO_CLOSE, "undo_close")
+    gtkweb.Sys.bind(shell.ids.THEME, "theme")
+    gtkweb.Sys.bind(shell.ids.SCRIM, "scrim")
+    gtkweb.Sys.bind(shell.ids.SUBMIT, "submit")
+    gtkweb.Sys.location(0, 0, 0)
+    gtkweb.Sys.class(shell.ids.SUBMIT, "ready", 0)
 
     let ctrl = gtkweb.CTRL
     let both = gtkweb.CTRL | gtkweb.SHIFT
-    for c in "tlwrq123456789".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
+    for c in "tlwrqs123456789".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
     for c in "trn".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
     gtkweb.Sys.window_chord(shell.ids.WINDOW, TAB, ctrl, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, BACKTAB, both, 1)
@@ -72,8 +47,8 @@ pub fn field(open: bool, text: str) needs { gtkweb.Sys } {
     let on = if open { 1 } else { 0 }
     if open { gtkweb.Sys.text(shell.ids.FIELD, text) }
     gtkweb.Sys.window_chord(shell.ids.WINDOW, ESCAPE, 0, on)
-    gtkweb.Sys.visible(shell.ids.FIELD_BOX, on)
-    if open { gtkweb.Sys.focus(shell.ids.FIELD) }
+    if !open { gtkweb.Sys.palette(0, 0, 0) }
+
 }
 
 pub fn add_row(key: u32, at: u64, title: str) needs { gtkweb.Sys } {
@@ -89,7 +64,7 @@ pub fn add_row(key: u32, at: u64, title: str) needs { gtkweb.Sys } {
     gtkweb.Sys.text(label, title)
     gtkweb.Sys.button(shut)
     gtkweb.Sys.class(shut, "shut", 1)
-    gtkweb.Sys.text(shut, "×")
+    gtkweb.Sys.tab_controls(row, shut)
     gtkweb.Sys.align(shut, gtkweb.CENTER, gtkweb.CENTER)
     gtkweb.Sys.add(line, label)
     gtkweb.Sys.add(line, shut)

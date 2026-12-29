@@ -7,7 +7,7 @@
 //  * Text crosses as (pointer, length) and is copied on both sides.
 // Compiled against the real headers: a changed signature is a build error, not a crash.
 #include <glib-unix.h>
-#include <gtk/gtk.h>
+#include <adwaita.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -164,8 +164,10 @@ static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModif
     return TRUE;
 }
 
+#include "frame.h"
+
 void ic_window(uint32_t id, int32_t width, int32_t height) {
-    GtkWidget *w = gtk_window_new();
+    GtkWidget *w = build_frame();
     gtk_window_set_default_size(GTK_WINDOW(w), width, height);
     g_object_set_data_full(G_OBJECT(w), "ic-chords", g_hash_table_new(NULL, NULL), (GDestroyNotify)g_hash_table_unref);
     GtkEventController *keys = gtk_event_controller_key_new();

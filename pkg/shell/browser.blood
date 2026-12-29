@@ -73,6 +73,8 @@ pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     }
     gtkweb.Sys.stack_show(shell.ids.PAGES, shell.ids.of(key, shell.ids.PART_VIEW))
     gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].title)
+    gtkweb.Sys.sidebar(2)
+    b.location()
     if !b.field_open { gtkweb.Sys.focus(shell.ids.of(key, shell.ids.PART_VIEW)) }
 }
 
@@ -86,6 +88,7 @@ pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     shell.chrome.remove_row(gone.key)
     if b.tabs.is_empty() {
         b.active = 0
+        b.location()
         b.ask(true)
         return
     }
@@ -114,7 +117,16 @@ pub fn Browser.ask(mut b: Browser, fresh: bool) needs { gtkweb.Sys } {
     b.field_hint()
 }
 
+pub fn Browser.location(b: Browser) needs { gtkweb.Sys } {
+    if b.active >= b.tabs.len() { gtkweb.Sys.location(0, 0, 0); return }
+    let t = b.tabs[b.active]
+    gtkweb.Sys.location(shell.ids.of(t.key, shell.ids.PART_VIEW), if t.loading { 1 } else { 0 }, if t.ephemeral { 1 } else { 0 })
+}
+
 pub fn Browser.field_hint(b: Browser) needs { gtkweb.Sys } {
+    gtkweb.Sys.sidebar(2)
+    gtkweb.Sys.palette(1, if b.tabs.is_empty() { 1 } else { 0 }, if b.private_field { 1 } else { 0 })
+    gtkweb.Sys.focus(shell.ids.FIELD)
     gtkweb.Sys.hint(shell.ids.FIELD, if b.private_field { "Private tab · Search or type an address" } else { "Search or type an address" })
 }
 
@@ -166,6 +178,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if key == shell.chrome.F5 { b.act(gtkweb.DO_RELOAD) }
     else if alt && key == shell.chrome.LEFT { b.act(gtkweb.DO_BACK) }
     else if alt && key == shell.chrome.RIGHT { b.act(gtkweb.DO_FORWARD) }
+    else if ctrl && key == 's' { gtkweb.Sys.sidebar(-1) }
     else if ctrl && key == 'q' { b.running = false }
 }
 
@@ -179,11 +192,27 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
     if ev.kind == gtkweb.EV_CLOSE { b.running = false; return }
     if ev.kind == gtkweb.EV_KEY { b.key(ev.a.to_u32(), ev.b.to_u32()); return }
     if ev.kind == gtkweb.EV_ENTER && ev.id == shell.ids.FIELD { b.go(text); return }
-    if ev.kind == gtkweb.EV_CLICK && ev.id == shell.ids.NEW_TAB { b.ask(true); return }
+    if ev.kind == gtkweb.EV_TEXT && ev.id == shell.ids.FIELD {
+        gtkweb.Sys.class(shell.ids.SUBMIT, "ready", if text.is_empty() { 0 } else { 1 })
+        return
+    }
+    if ev.kind == gtkweb.EV_CLICK && !shell.ids.is_tab(ev.id) {
+        if ev.id == shell.ids.NEW_TAB || ev.id == shell.ids.PLUS { b.ask(true) }
+        else if ev.id == shell.ids.ADDRESS { b.ask(false) }
+        else if ev.id == shell.ids.SCRIM { b.dismiss() }
+        else if ev.id == shell.ids.FOLD || ev.id == shell.ids.UNFOLD { gtkweb.Sys.sidebar(-1) }
+        else if ev.id == shell.ids.BACK { b.act(gtkweb.DO_BACK) }
+        else if ev.id == shell.ids.FORWARD { b.act(gtkweb.DO_FORWARD) }
+        else if ev.id == shell.ids.RELOAD && b.active < b.tabs.len() { b.act(if b.tabs[b.active].loading { gtkweb.DO_STOP } else { gtkweb.DO_RELOAD }) }
+        else if ev.id == shell.ids.PRIVATE_TAB { b.ask(true); b.private_field = true; b.field_hint() }
+        else if ev.id == shell.ids.UNDO_CLOSE { b.reopen() }
+        else if ev.id == shell.ids.THEME { gtkweb.Sys.theme(-1) }
+        return
+    }
     if !shell.ids.is_tab(ev.id) { return }
     let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { return }
     if ev.kind == gtkweb.EV_CLICK {
-        if shell.ids.part(ev.id) == shell.ids.PART_CLOSE { b.close(at) } else { b.show(at) }
+        if shell.ids.part(ev.id) == shell.ids.PART_CLOSE { b.close(at) } else if at == b.active { b.ask(false) } else { b.show(at) }
         return
     }
     let key = b.tabs[at].key
@@ -205,4 +234,5 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         b.tabs[at].loading = false
         shell.chrome.busy(key, false)
     }
+    if at == b.active && (ev.kind == gtkweb.EV_URI || ev.kind == gtkweb.EV_LOAD || ev.kind == gtkweb.EV_CRASHED) { b.location() }
 }

@@ -13,6 +13,19 @@ pub const NEW_TAB: u32 = 9
 pub const BLANK: u32 = 10
 pub const PROGRESS: u32 = 11
 
+pub const FOLD: u32 = 14
+pub const UNFOLD: u32 = 15
+pub const BACK: u32 = 16
+pub const FORWARD: u32 = 17
+pub const RELOAD: u32 = 18
+pub const ADDRESS: u32 = 19
+pub const PLUS: u32 = 20
+pub const PRIVATE_TAB: u32 = 21
+pub const UNDO_CLOSE: u32 = 22
+pub const THEME: u32 = 23
+pub const SCRIM: u32 = 24
+pub const SUBMIT: u32 = 25
+
 pub const TAB_BLOCK: u32 = 16
 pub const FIRST_TAB: u32 = 16
 

@@ -62,6 +62,12 @@ pub extern service Sys {
     fn watch(id: u32, fd: i32) = "ic_watch"
     fn unwatch(id: u32) = "ic_unwatch"
 
+    fn bind(id: u32, name: [u8]) = "ic_bind"
+    fn palette(shown: i32, home: i32, ephemeral: i32) = "ic_palette"
+    fn sidebar(show: i32) = "ic_sidebar"
+    fn theme(mode: i32) = "ic_theme"
+    fn location(id: u32, loading: i32, ephemeral: i32) = "ic_location"
+    fn tab_controls(row: u32, close: u32) = "ic_tab_controls"
     fn window(id: u32, width: i32, height: i32) = "ic_window"
     fn window_chord(id: u32, key: u32, mods: u32, on: i32) = "ic_window_chord"
     fn window_present(id: u32) = "ic_window_present"
