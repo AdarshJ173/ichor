@@ -120,7 +120,7 @@ def run(b, url, log, searches):
     if "SHOT" in os.environ:
         b.shot(os.environ["SHOT"].replace(".png", "-words.png"))
     seat.press("enter")
-    b.until("a search", lambda s: len(s["tabs"]) == 3 and s["active"] == 1 and s["tabs"][1]["title"] == "Results")
+    b.until("a search, after the link opened before it", lambda s: len(s["tabs"]) == 3 and s["active"] == 2 and front(s) == "Results")
     assert "/search?q=heliotrope" in searches
     b.log.flush()
     text = Path(b.log.name).read_text()
