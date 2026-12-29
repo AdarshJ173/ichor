@@ -10,6 +10,9 @@ pub struct Browser {
     pub space: u64 = 0
     /// The key of the tab on screen, or 0 when there is none.
     pub shown: u32 = 0
+    /// Tabs that share the window two by two, and the one on screen beside the one in front, or 0.
+    pub pairs: Vec<Pair> = []
+    pub aside: u32 = 0
     pub next_key: u32 = shell.ids.FIRST_TAB
     pub next_space: u32 = 1
     pub clock: u64 = 0
@@ -25,6 +28,8 @@ pub struct Browser {
     pub mic_target: u32 = 0
     /// The field is up to open a page in a new tab, not in the current one.
     pub field_new: bool = false
+    /// What it opens goes beside the page on screen.
+    pub field_side: bool = false
     pub field_open: bool = false
     pub private_window: bool = false
     pub private_field: bool = false
@@ -103,6 +108,7 @@ pub fn Browser.ask(mut b: Browser, fresh: bool) needs { gtkweb.Sys } {
     let now = ""
     b.private_field = b.private_window
     b.field_new = true
+    b.field_side = false
     if !fresh {
         if b.front() is .Some(i) && !b.tabs[i].own() {
             now = b.tabs[i].url.clone()
@@ -133,12 +139,13 @@ pub fn Browser.field_hint(b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.voice_bind(shell.ids.FIELD, if b.private_field { 0 } else { 1 })
     gtkweb.Sys.palette(1, if b.shown == 0 { 1 } else { 0 }, if b.private_field { 1 } else { 0 })
     gtkweb.Sys.focus(shell.ids.FIELD)
-    gtkweb.Sys.hint(shell.ids.FIELD, if b.private_field { "Private tab · Search or type an address" } else { "Search or type an address" })
+    gtkweb.Sys.hint(shell.ids.FIELD, if b.field_side { "What goes beside this page?" } else if b.private_field { "Private tab · Search or type an address" } else { "Search or type an address" })
 }
 
 pub fn Browser.dismiss(mut b: Browser) needs { gtkweb.Sys } {
     if !b.field_open { return }
     b.field_open = false
+    b.field_side = false
     b.suggest("")
     shell.chrome.field(false, "")
     if b.ai_open || b.finding { gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, 1) }
@@ -197,6 +204,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && key == 'j' { gtkweb.Sys.unroll(shell.ids.FILES) }
     else if key == shell.chrome.F11 { gtkweb.Sys.fullscreen() }
     else if ctrl && alt && key == 'z' { b.toggle_zen() }
+    else if ctrl && alt && key == 'v' { b.toggle_split() }
     else if key == shell.chrome.F2 { if b.front() is .Some(i) { b.ask_name(i) } }
     else if ctrl && alt && (key == shell.chrome.LEFT || key == shell.chrome.PAGE_UP) { b.step_space(true) }
     else if ctrl && alt && (key == shell.chrome.RIGHT || key == shell.chrome.PAGE_DOWN) { b.step_space(false) }
@@ -245,7 +253,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_PULL => { b.pull_event(ev) }
         gtkweb.EV_KEY => { b.key(ev.a.to_u32(), ev.b.to_u32()) }
         gtkweb.EV_ENTER => {
-            if ev.id == shell.ids.FIELD { if core.commands.is_command(text) || !b.hits.is_empty() { b.take_hit(b.hit) } else { b.go(text) } }
+            if ev.id == shell.ids.FIELD { b.field_done(text, b.hit) }
             else if shell.ids.is_todo(ev.id) { b.todo_enter(ev.id, text) }
             else if shell.ids.is_setting(ev.id) { b.settings_enter(ev.id, text) }
             else if ev.id == shell.ids.AI_FIELD { b.ai_enter(text) }
@@ -272,6 +280,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_MIC => b.dictate(ev.id)
         gtkweb.EV_SPEECH => b.transcribed(ev.a.to_u32(), text)
         gtkweb.EV_LET_GO => { b.walk = [] }
+        gtkweb.EV_TURNED => b.turn(ev.a != 0)
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
         gtkweb.EV_CLOSED => { b.closed_window(ev.id) }
         gtkweb.EV_TOGGLE => {
@@ -296,7 +305,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_find(ev.id) { b.find_click(ev.id) }
             else if ev.id == shell.ids.PAST_OPEN { b.open_past() }
             else if shell.ids.is_past(ev.id) { b.past_click(ev.id) }
-            else if shell.ids.is_hit(ev.id) { b.take_hit(((ev.id - shell.ids.HIT) / shell.ids.HIT_BLOCK).to_u64()) }
+            else if shell.ids.is_hit(ev.id) { b.field_done("", ((ev.id - shell.ids.HIT) / shell.ids.HIT_BLOCK).to_u64()) }
             else { b.click(ev.id) }
         }
         _ => { if shell.ids.is_tab(ev.id) { b.page_event(ev, text) } }
@@ -321,6 +330,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
 pub fn Browser.finish(mut b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.voice_cancel()
     b.stop_files()
+    b.note_share()
     b.flush()
     b.save_visits()
     b.todo_flush()

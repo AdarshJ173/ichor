@@ -40,6 +40,10 @@ pub struct Space {
     pub last: i64 = -1
 }
 
+/// Two tabs that share the window: their places in `tabs`, and what the left one gets of it, in thousandths.
+@derive(std.Json, Copy)
+pub struct Pair { pub left: u64 = 0, pub right: u64 = 0, pub share: u32 = 500 }
+
 @derive(std.Json)
 pub struct Shape {
     pub tabs: Vec<Entry> = []
@@ -47,6 +51,7 @@ pub struct Shape {
     pub spaces: Vec<Space> = []
     /// Which of `spaces` is in front.
     pub space: u64 = 0
+    pub pairs: Vec<Pair> = []
 }
 
 /// Local files, inline documents and addresses carrying user info are never auto-opened.
@@ -85,6 +90,8 @@ pub fn decode(text: str) -> Shape {
     if old { result.spaces.push(Space { id: 1, name: "Home", icon: ":house" }) }
 
     let active = Option<u64>.None
+    // Where each saved tab went, or -1.
+    let kept = Vec.filled<i64>(saved.tabs.len(), -1)
     for i in 0..saved.tabs.len() {
         if result.tabs.len() >= LIMIT { break }
         let item = saved.tabs[i]
@@ -93,6 +100,7 @@ pub fn decode(text: str) -> Shape {
         let space = result.place(kind, item.space)
         if kind == STAR && result.count(STAR, space) >= STARS { continue }
         let at = result.tabs.len()
+        kept[i] = at.to_i64()
         if i <= saved.active { active = .Some(at) }
         for j in 0..saved.spaces.len() {
             if saved.spaces[j].last != i.to_i64() { continue }
@@ -100,6 +108,11 @@ pub fn decode(text: str) -> Shape {
         }
         let home = if kind == TAB { "" } else if restorable(item.home) { item.home.clone() } else { item.url.clone() }
         result.tabs.push(Entry { url: item.url.clone(), title: caption(item.title), kind, space, home, name: short(item.name, 128) })
+    }
+    for p in saved.pairs {
+        if p.left >= kept.len() || p.right >= kept.len() || kept[p.left] < 0 || kept[p.right] < 0 { continue }
+        let (left, right) = (kept[p.left].to_u64(), kept[p.right].to_u64())
+        if left != right && !result.paired(left) && !result.paired(right) && result.meet(left, right) { result.pairs.push(Pair { left, right, share: std.num.clamp(p.share, 200, 800) }) }
     }
     // The old format says which tab was in front, but not in which space.
     if old && !result.tabs.is_empty() { result.spaces[0].last = (active ?? 0).to_i64() }
@@ -132,6 +145,17 @@ priv fn Shape.place(s: Shape, kind: u32, wanted: u32) -> u32 {
         return 0
     }
     if there.is_some() { wanted } else { s.spaces[s.space].id }
+}
+
+priv fn Shape.paired(s: Shape, tab: u64) -> bool {
+    for p in s.pairs { if p.left == tab || p.right == tab { return true } }
+    false
+}
+
+/// Whether some space shows both tabs.
+priv fn Shape.meet(s: Shape, x: u64, y: u64) -> bool {
+    for i in 0..s.spaces.len() { if s.shows(i, s.tabs[x].kind, s.tabs[x].space) && s.shows(i, s.tabs[y].kind, s.tabs[y].space) { return true } }
+    false
 }
 
 /// Whether space number `at` can have such a tab in front.

@@ -60,6 +60,12 @@ pub fn Browser.page_choice(mut b: Browser, at: u64, action: u32, text: str) need
         shell.menus.LINK_OPEN => b.follow(at, 0, true, text)
         shell.menus.IMAGE_OPEN => b.follow(at, 0, true, text)
         shell.menus.LINK_COPY => copy_link(text)
+        shell.menus.LINK_BESIDE => {
+            if b.is_full() { return }
+            let key = b.tabs[at].key
+            let new = b.beside(at, 0, text)
+            b.split(key, b.tabs[new].key, false)
+        }
         shell.menus.LINK_PRIVATE => {
             if b.is_full() { return }
             let new = b.add(text, text, b.fresh_place(), true)

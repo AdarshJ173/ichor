@@ -148,7 +148,15 @@ pub fn Browser.is_full(b: Browser) -> bool needs { gtkweb.Sys } {
 
 pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.tabs.len() { return }
+    b.attend(at)
+    b.focus_page()
+}
+
+/// Makes a tab the one in front, but leaves the keyboard where it is.
+pub fn Browser.attend(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let key = b.tabs[at].key
+    // Only turned to the other one of two pages.
+    let turned = key == b.aside
     if !b.offers(at) { b.go_to(b.owner_of(at)) }
     b.dismiss()
     if b.shown != key { b.find_shut(); b.step_back() }
@@ -158,14 +166,13 @@ pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.tabs[at].seen = b.clock
     b.changed()
     shell.chrome.mark(key, true)
-    if b.tabs[at].own() || !b.tabs[at].live { b.wake(at) }
-    gtkweb.Sys.stack_show(shell.ids.PAGES, b.tabs[at].view())
+    if (b.tabs[at].own() && !turned) || !b.tabs[at].live { b.wake(at) }
+    b.lay(!turned)
     gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].label())
     gtkweb.Sys.sidebar(2)
     b.fold(b.space)
     b.location()
     b.ai_draw(key)
-    b.focus_page()
 }
 
 /// Gives the keyboard to what is on screen.
@@ -207,14 +214,15 @@ pub fn Browser.nothing(mut b: Browser) needs { gtkweb.Sys } {
     b.shown = 0
     b.spaces[b.space].last = 0
     b.changed()
-    gtkweb.Sys.stack_show(shell.ids.PAGES, shell.ids.BLANK)
+    gtkweb.Sys.lay(shell.ids.BLANK, 0)
     b.location()
     b.ask(true)
 }
 
-/// Who comes to the front when this tab leaves it: the tab it came from if that was on screen just before,
-/// else the next open tab, or the last pin that is still awake.
+/// Who comes to the front when this tab leaves it: the page beside it, the tab it came from if that was on screen
+/// just before, else the next open tab, or the last pin that is still awake.
 priv fn Browser.after(b: Browser, at: u64) -> u32 {
+    if b.aside != 0 { return b.aside }
     if b.index_of(b.tabs[at].from) is .Some(i) { if b.offers(i) && b.previous(at) == b.tabs[i].key { return b.tabs[i].key } }
     if b.tabs[at].kind == core.session.TAB {
         let near = b.section(core.session.TAB, b.tabs[at].space)
@@ -267,6 +275,7 @@ pub fn Browser.remove(mut b: Browser, at: u64) needs { gtkweb.Sys } { b.remove_t
 priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkweb.Sys } {
     let place = b.place_of(at)
     let t = b.take(at)
+    b.part(t.key)
     b.ai_gone(t.key)
     b.walk = []
     if t.live && !t.own() {
@@ -336,6 +345,7 @@ pub fn Browser.rest(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.tabs.len() || !b.tabs[at].live { return }
     let shown = b.tabs[at].key == b.shown
     let next = if shown { b.after(at) } else { 0 }
+    if b.in_sight(b.tabs[at].key) { b.part(b.tabs[at].key) }
     if b.tabs[at].kind == core.session.TAB { b.sleep(at) } else { b.start_over(at) }
     if shown { b.show_or_nothing(next) }
 }
@@ -398,6 +408,7 @@ pub fn Browser.file(mut b: Browser, at: u64, kind: u32, owner: u32, place: u64) 
     t.kind = kind
     t.space = owner
     let new = b.put(move t, place)
+    b.keep_pair(new)
     // Another set of sign-ins means another engine session, so the page has to start over there.
     if b.cookies_of(new) != before {
         b.start_over(new)

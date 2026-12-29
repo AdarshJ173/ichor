@@ -65,6 +65,8 @@ priv fn Browser.restore(mut b: Browser) -> u32 needs { gtkweb.Sys } {
         let last = saved.spaces[i].last
         if last >= 0 && last.to_u64() < keys.len() { b.spaces[i].last = keys[last.to_u64()] }
     }
+    for p in saved.pairs { if keys[p.left] != 0 && keys[p.right] != 0 { b.pairs.push(Pair { left: keys[p.left], right: keys[p.right], share: p.share }) } }
+    b.join()
     b.go_to(saved.space)
     for i in 0..b.spaces.len() { b.fold(i) }
     if saved.active < keys.len() { keys[saved.active] } else { 0 }
@@ -90,6 +92,10 @@ pub fn Browser.shape(b: Browser) -> core.session.Shape {
         saved.tabs.push(core.session.Entry { url, title: core.session.caption(t.title), kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone() })
     }
     saved.active = place_in(keys, b.shown)
+    for p in b.pairs {
+        let (left, right) = (place_in(keys, p.left), place_in(keys, p.right))
+        if left < keys.len() && right < keys.len() { saved.pairs.push(core.session.Pair { left, right, share: p.share }) }
+    }
     for s in b.spaces {
         let last = place_in(keys, s.last)
         saved.spaces.push(core.session.Space {

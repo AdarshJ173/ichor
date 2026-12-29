@@ -79,6 +79,11 @@ pub const VOICE_OK: u32 = 214
 /// Everything that lies over the page.
 pub const STAGE: u32 = 215
 pub const FIND_OPEN: u32 = 216
+/// The second page of two, and the halves of the page a tab can be dropped on.
+pub const PAGES_SIDE: u32 = 217
+pub const HALVES: u32 = 218
+pub const HALF_LEFT: u32 = 219
+pub const HALF_RIGHT: u32 = 220
 
 /// The kinds of things that can be dragged. Each lands only where its kind is welcome.
 pub const DRAG_TASK: u32 = 1

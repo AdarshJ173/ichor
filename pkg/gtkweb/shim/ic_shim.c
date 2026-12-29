@@ -68,6 +68,7 @@ enum {
     EV_CHOSEN = 38,
     EV_AI = 39,
     EV_FOUND = 40,
+    EV_TURNED = 41,
 };
 
 static GArray *g_events;
@@ -199,7 +200,7 @@ static gboolean on_close(GtkWindow *w, gpointer id) {
 
 #define CHORD(key, mods) GSIZE_TO_POINTER(((gsize)(key) << 32) | (gsize)(mods))
 
-static void person_acted(void);
+static void person_acted(GtkWidget *where);
 static GHashTable *chords;  // what the shell claims; everything else belongs to the page
 static GtkWidget *just_shut;  // the menu this shortcut has just closed
 
@@ -215,7 +216,7 @@ static guint32 chord_at;  // when the last shortcut was pressed
 static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
     (void)code;
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(c));
-    person_acted();
+    person_acted(GTK_IS_WINDOW(w) ? gtk_window_get_focus(GTK_WINDOW(w)) : NULL);
     if (ADW_IS_WINDOW(w) && adw_window_get_visible_dialog(ADW_WINDOW(w))) return FALSE;
     mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
     guint lower = gdk_keyval_to_lower(key);

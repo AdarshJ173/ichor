@@ -137,14 +137,28 @@
                     <property name="content">
                       <object class="GtkOverlay" id="stage">
                         <property name="child">
-                          <object class="GtkStack" id="pages">
-                            <property name="hexpand">true</property>
-                            <property name="vexpand">true</property>
-                            <property name="hhomogeneous">false</property>
-                            <property name="vhomogeneous">false</property>
-                            <property name="transition-type">none</property>
-                            <style><class name="pages"/></style>
-                            <child><object class="GtkBox" id="blank"/></child>
+                          <object class="GtkPaned" id="duo">
+                            <property name="start-child">
+                              <object class="GtkStack" id="pages">
+                                <property name="hexpand">true</property>
+                                <property name="vexpand">true</property>
+                                <property name="hhomogeneous">false</property>
+                                <property name="vhomogeneous">false</property>
+                                <property name="transition-type">none</property>
+                                <style><class name="pages"/></style>
+                                <child><object class="GtkBox" id="blank"/></child>
+                              </object>
+                            </property>
+                            <property name="end-child">
+                              <object class="GtkStack" id="pages_side">
+                                <property name="visible">false</property>
+                                <property name="hexpand">true</property>
+                                <property name="hhomogeneous">false</property>
+                                <property name="vhomogeneous">false</property>
+                                <property name="transition-type">none</property>
+                                <style><class name="pages"/></style>
+                              </object>
+                            </property>
                           </object>
                         </property>
                         <child type="overlay">

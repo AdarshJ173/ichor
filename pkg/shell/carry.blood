@@ -13,6 +13,7 @@ pub fn Browser.carry(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys } {
         return
     }
     b.make_room(on)
+    b.offer_halves(shell.ids.tab(id), on)
     if on || b.dropped.on == 0 { return }
     let .Some(at) = b.index_of(shell.ids.tab(id)) else { return }
     b.land(at, b.dropped)
@@ -37,6 +38,7 @@ priv fn Browser.make_room(b: Browser, on: bool) needs { gtkweb.Sys } {
 }
 
 priv fn Browser.land(mut b: Browser, at: u64, d: Dropped) needs { gtkweb.Sys } {
+    if d.on == shell.ids.HALF_LEFT || d.on == shell.ids.HALF_RIGHT { b.drop_beside(at, d.on == shell.ids.HALF_LEFT); return }
     if !shell.ids.is_space(d.on) { return }
     let owner = shell.ids.space_of(d.on)
     let place = std.num.max(d.place, 0).to_u64()

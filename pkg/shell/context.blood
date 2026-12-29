@@ -23,6 +23,9 @@ pub fn Browser.tab_menu(b: Browser, at: u64, x: i32, y: i32) needs { gtkweb.Sys 
         page.push(shell.menus.item("Duplicate", shell.menus.DUPLICATE))
     }
     page.push(shell.menus.keyed("Rename…", shell.menus.RENAME, "F2"))
+    if b.pair_of(t.key).is_some() { page.push(shell.menus.keyed("Separate the two pages", shell.menus.PART, if b.in_sight(t.key) { "<Control><Alt>v" } else { "" })) }
+    else if t.key == b.shown { page.push(shell.menus.keyed("Open a page beside it…", shell.menus.SPLIT, "<Control><Alt>v")) }
+    else if b.shown != 0 { page.push(shell.menus.item("Open beside this page", shell.menus.SPLIT)) }
     let end: Vec<str> = []
     if t.live && !t.ephemeral { end.push(shell.menus.item("Put to sleep", shell.menus.SLEEP)) }
     if t.kind == core.session.TAB {
@@ -90,6 +93,8 @@ pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs
         shell.menus.CLOSE_OTHERS => b.close_near(at, false)
         shell.menus.CLOSE_BELOW => b.close_near(at, true)
         shell.menus.TO_NEW => b.send_to_new(at)
+        shell.menus.SPLIT => { let key = b.tabs[at].key; if key == b.shown { b.ask_beside() } else { b.split(b.shown, key, false) } }
+        shell.menus.PART => b.part(b.tabs[at].key)
         _ => ()
     }
 }
@@ -152,7 +157,7 @@ priv fn Browser.sleep_space(mut b: Browser, id: u32, only: bool) needs { gtkweb.
     let n: u64 = 0
     for i in 0..b.tabs.len() {
         let t = b.tabs[i]
-        if !t.live || t.key == b.shown || t.kind == core.session.STAR || (t.space == id) != only || t.ephemeral { continue }
+        if !t.live || b.in_sight(t.key) || t.kind == core.session.STAR || (t.space == id) != only || t.ephemeral { continue }
         n += 1
         b.sleep(i)
     }

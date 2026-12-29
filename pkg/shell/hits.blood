@@ -140,6 +140,14 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
         .History => { b.open_past(); if !rest.is_empty() { gtkweb.Sys.text(shell.ids.PAST_FIND, rest); b.past_typing(rest) } }
         .Downloads => gtkweb.Sys.unroll(shell.ids.FILES)
         .Settings => if key == .None { b.settings() } else { b.preference(key, value); gtkweb.Sys.toast(says) }
+        .Split => {
+            if rest.is_empty() { b.ask_beside(); return }
+            let stays = b.shown
+            b.field_new = true
+            b.private_field = if b.front() is .Some(i) { b.tabs[i].ephemeral } else { b.private_window }
+            b.go(rest)
+            if stays != 0 { b.split(stays, b.shown, false) }
+        }
         .Zen => b.toggle_zen()
         .Theme => b.switch_theme()
         .Reopen => b.reopen()

@@ -139,15 +139,16 @@ pub fn Browser.tidy(b: Browser) needs { gtkweb.Sys } {
         gtkweb.Sys.visible(shell.ids.space(s.id, shell.ids.SPACE_RULE), if pins > 0 || open > 0 { 1 } else { 0 })
         gtkweb.Sys.class(shell.ids.space(s.id, shell.ids.SPACE_CLEAR), "idle", if open > 0 { 0 } else { 1 })
     }
+    b.join()
 }
 
-/// Folds the pins of a space away, except the one in use.
+/// Folds the pins of a space away, except those in use.
 pub fn Browser.fold(b: Browser, at: u64) needs { gtkweb.Sys } {
     let folded = b.spaces[at].folded
     let id = b.spaces[at].id
     gtkweb.Sys.icon(shell.ids.space(id, shell.ids.SPACE_FOLD), if folded { "chevron-right" } else { "chevron-down" })
     for i in b.section(core.session.PIN, id) {
-        gtkweb.Sys.visible(shell.ids.of(b.tabs[i].key, shell.ids.PART_ROW), if folded && b.tabs[i].key != b.shown { 0 } else { 1 })
+        gtkweb.Sys.visible(shell.ids.of(b.tabs[i].key, shell.ids.PART_ROW), if folded && !b.in_sight(b.tabs[i].key) { 0 } else { 1 })
     }
 }
 

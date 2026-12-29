@@ -28,6 +28,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.landing(shell.ids.SWITCHER, shell.ids.DRAG_SPACE)
     gtkweb.Sys.carousel(shell.ids.SPACES)
     gtkweb.Sys.bind(shell.ids.PAGES, "pages")
+    gtkweb.Sys.bind(shell.ids.PAGES_SIDE, "pages_side")
     gtkweb.Sys.bind(shell.ids.STAGE, "stage")
     gtkweb.Sys.bind(shell.ids.BLANK, "blank")
     gtkweb.Sys.bind(shell.ids.FIELD, "field")
@@ -72,6 +73,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.command(shell.ids.SETTINGS, 2, "Settings", "settings", "Ctrl ,")
     gtkweb.Sys.command(shell.ids.QUIT, 2, "Quit Ichor", "power", "Ctrl Q")
     gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_OPEN, "Open link in new tab")
+    gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_BESIDE, "Open link beside this page")
     gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_PRIVATE, "Open link in private tab")
     gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_COPY, "Copy link")
     gtkweb.Sys.page_item(gtkweb.ON_IMAGE, shell.menus.IMAGE_OPEN, "Open image in new tab")
@@ -83,7 +85,7 @@ pub fn build() needs { gtkweb.Sys } {
     let both = gtkweb.CTRL | gtkweb.SHIFT
     for c in "tlwrqspjfgh, 1234567890=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
     for c in "trnelcs+dkg".chars() { gtkweb.Sys.window_chord(c, both, 1) }
-    gtkweb.Sys.window_chord('z', gtkweb.CTRL | gtkweb.ALT, 1)
+    for c in "zv".chars() { gtkweb.Sys.window_chord(c, gtkweb.CTRL | gtkweb.ALT, 1) }
     for c in "123456789".chars() { gtkweb.Sys.window_chord(c, gtkweb.ALT, 1) }
     // GNOME keeps Ctrl+Alt+arrows for its own workspaces, so the page keys do the same here.
     for c in [LEFT, RIGHT, PAGE_UP, PAGE_DOWN] { gtkweb.Sys.window_chord(c, gtkweb.CTRL | gtkweb.ALT, 1) }
@@ -327,6 +329,16 @@ pub fn remove_row(key: u32) needs { gtkweb.Sys } {
 pub fn mark(key: u32, on: bool) needs { gtkweb.Sys } {
     gtkweb.Sys.class(shell.ids.of(key, shell.ids.PART_ROW), "on", if on { 1 } else { 0 })
     if on { gtkweb.Sys.reveal_row(shell.ids.of(key, shell.ids.PART_ROW)) }
+}
+
+/// Its page is on screen beside the one in front.
+pub fn near(key: u32, on: bool) needs { gtkweb.Sys } {
+    gtkweb.Sys.class(shell.ids.of(key, shell.ids.PART_ROW), "near", if on { 1 } else { 0 })
+}
+
+/// The row is the "over" or "under" one of two that belong together, or on its own.
+pub fn join(key: u32, place: str) needs { gtkweb.Sys } {
+    for name in ["over", "under"] { gtkweb.Sys.class(shell.ids.of(key, shell.ids.PART_ROW), name, if name == place { 1 } else { 0 }) }
 }
 
 pub fn busy(key: u32, on: bool) needs { gtkweb.Sys } {

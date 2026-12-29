@@ -13,7 +13,10 @@ priv const ASK: str = "!!document.querySelector('iframe, frame, [contenteditable
 pub fn Browser.step_back(mut b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.voice_cancel()
     shell.chrome.mark(b.shown, false)
-    if b.front() is .Some(i) { b.tabs[i].left = gtkweb.Sys.ticks(); b.watch_naps() }
+    b.note_share()
+    shell.chrome.near(b.aside, false)
+    for key in [b.shown, b.aside] { if b.index_of(key) is .Some(i) { b.tabs[i].left = gtkweb.Sys.ticks(); b.watch_naps() } }
+    b.aside = 0
 }
 
 pub fn Browser.watch_naps(mut b: Browser) needs { gtkweb.Sys } {
@@ -30,7 +33,7 @@ pub fn Browser.take_naps(mut b: Browser) needs { gtkweb.Sys } {
     let awake = false
     for i in 0..b.tabs.len() {
         let t = b.tabs[i]
-        if !t.live || t.ephemeral || t.own() || t.key == b.shown || t.kind != core.session.TAB { continue }
+        if !t.live || t.ephemeral || t.own() || b.in_sight(t.key) || t.kind != core.session.TAB { continue }
         awake = true
         if !b.can_nap(i, now) { continue }
         gtkweb.Sys.view_eval(t.view(), "io.ichor.shell", ASK, HOLDS)
@@ -40,7 +43,7 @@ pub fn Browser.take_naps(mut b: Browser) needs { gtkweb.Sys } {
 
 priv fn Browser.can_nap(b: Browser, at: u64, now: u64) -> bool needs { gtkweb.Sys } {
     let t = b.tabs[at]
-    if b.prefs.nap == 0 || t.kind != core.session.TAB || t.ephemeral || !t.live || t.own() || t.key == b.shown || b.ai_works(t.key) { return false }
+    if b.prefs.nap == 0 || t.kind != core.session.TAB || t.ephemeral || !t.live || t.own() || b.in_sight(t.key) || b.ai_works(t.key) { return false }
     if t.scripted || t.loading || t.crashed || !t.arrived || now < t.left + b.prefs.nap.to_u64() * 60_000 { return false }
     for child in b.tabs { if child.from == t.key && child.scripted && child.live { return false } }
     for file in b.files { if file.tab == t.key && file.busy() { return false } }

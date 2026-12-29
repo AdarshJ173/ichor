@@ -51,6 +51,7 @@ void ic_theme(int32_t mode) {
 }
 
 #include "bars.h"
+#include "split.h"
 #include "build.h"
 
 static void activate_field(GtkButton *button, gpointer unused) {
@@ -95,6 +96,7 @@ static GtkWidget *build_frame(void) {
     g_signal_connect(m, "notify::dark", G_CALLBACK(sync_theme), NULL);
     sync_theme(m, NULL, NULL);
     setup_bars();
+    setup_split();
     g_signal_connect(UI("submit"), "clicked", G_CALLBACK(activate_field), NULL);
     return UI("window");
 }

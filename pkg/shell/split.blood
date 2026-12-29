@@ -1,0 +1,160 @@
+/// Two pages side by side. Each stays a tab of its own, and the one the person turned to last is the one in front.
+namespace shell
+
+/// The keys of both tabs, and how much of the window the left one gets, in thousandths.
+@derive(Copy)
+pub struct Pair { pub left: u32, pub right: u32, pub share: u32 = 500 }
+
+pub fn Browser.pair_of(b: Browser, key: u32) -> Option<u64> {
+    for i in 0..b.pairs.len() { if b.pairs[i].left == key || b.pairs[i].right == key { return .Some(i) } }
+    .None
+}
+
+/// Whether the page of a tab can be seen now.
+pub fn Browser.in_sight(b: Browser, key: u32) -> bool { key != 0 && (key == b.shown || key == b.aside) }
+
+/// Whether some space has both tabs in its strip.
+priv fn Browser.meet(b: Browser, x: u64, y: u64) -> bool {
+    for i in 0..b.spaces.len() {
+        let there = true
+        for t in [x, y] { if b.tabs[t].space != (if b.tabs[t].kind == core.session.STAR { b.jar(i) } else { b.spaces[i].id }) { there = false } }
+        if there { return true }
+    }
+    false
+}
+
+/// Puts the page in front on screen, and beside it the one it shares the window with. `fresh` when neither was there.
+pub fn Browser.lay(mut b: Browser, fresh: bool) needs { gtkweb.Sys } {
+    let .Some(at) = b.front() else { return }
+    let other: u64 = b.tabs.len()
+    if b.pair_of(b.shown) is .Some(i) {
+        // A favorite is in many spaces, but its partner may be in another one.
+        let found = b.index_of(if b.pairs[i].left == b.shown { b.pairs[i].right } else { b.pairs[i].left })
+        if found is .Some(k) { if b.offers(k) { other = k } }
+        if other < b.tabs.len() {
+            if (fresh && b.tabs[other].own()) || !b.tabs[other].live { b.wake(other) }
+            let first = b.pairs[i].left == b.shown
+            b.aside = b.tabs[other].key
+            gtkweb.Sys.lay(b.tabs[if first { at } else { other }].view(), b.tabs[if first { other } else { at }].view())
+            gtkweb.Sys.share(b.pairs[i].share.to_i32())
+            gtkweb.Sys.class(shell.ids.PAGES, "front", if first { 1 } else { 0 })
+            gtkweb.Sys.class(shell.ids.PAGES_SIDE, "front", if first { 0 } else { 1 })
+            shell.chrome.near(b.aside, true)
+            return
+        }
+    }
+    b.aside = 0
+    gtkweb.Sys.lay(b.tabs[at].view(), 0)
+}
+
+/// Remembers where the person has pulled the line between the two.
+pub fn Browser.note_share(mut b: Browser) needs { gtkweb.Sys } {
+    if b.aside == 0 { return }
+    let .Some(i) = b.pair_of(b.aside) else { return }
+    let share = gtkweb.Sys.shared().to_u32()
+    if share != b.pairs[i].share { b.pairs[i].share = share; b.changed() }
+}
+
+/// Shows a tab beside another one. Whoever shared the window with either of them before is alone again.
+pub fn Browser.split(mut b: Browser, stays: u32, comes: u32, left: bool) needs { gtkweb.Sys } {
+    let .Some(a) = b.index_of(stays) else { return }
+    let .Some(c) = b.index_of(comes) else { return }
+    if a == c { return }
+    if b.tabs[a].view() == b.tabs[c].view() { gtkweb.Sys.toast("This page can’t be shown twice"); return }
+    b.part(stays)
+    b.part(comes)
+    // Their rows stand together. Only a pin beside an open tab, or a favorite, keeps its place.
+    let (kind, space) = (b.tabs[a].kind, b.tabs[a].space)
+    if kind != core.session.STAR && (b.tabs[c].kind == kind || !b.meet(a, c)) {
+        let same = b.tabs[c].kind == kind && b.tabs[c].space == space
+        let place = b.place_of(a) + (if left { 0 } else { 1 }) - (if same && c < a { 1 } else { 0 })
+        b.file(c, kind, space, place)
+    } else if !b.meet(a, c) { b.file(c, core.session.TAB, b.here(), b.fresh_place()) }
+    b.pairs.push(if left { Pair { left: comes, right: stays } } else { Pair { left: stays, right: comes } })
+    b.join()
+    b.changed()
+    if b.index_of(comes) is .Some(i) { b.show(i) }
+}
+
+/// Ends a pair. If it is on screen, the page in front gets the whole window.
+pub fn Browser.part(mut b: Browser, key: u32) needs { gtkweb.Sys } {
+    let .Some(i) = b.pair_of(key) else { return }
+    let p = b.pairs.remove(i) catch { NotFound { .. } => { return } }
+    for k in [p.left, p.right] { shell.chrome.join(k, "") }
+    b.changed()
+    if b.aside != 0 && (b.aside == p.left || b.aside == p.right) {
+        shell.chrome.near(b.aside, false)
+        b.aside = 0
+        b.lay(false)
+    }
+}
+
+/// A tab has moved. If its partner can't be reached from there, they part.
+pub fn Browser.keep_pair(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    let key = b.tabs[at].key
+    let .Some(i) = b.pair_of(key) else { return }
+    if b.index_of(if b.pairs[i].left == key { b.pairs[i].right } else { b.pairs[i].left }) is .Some(k) { if b.meet(at, k) { return } }
+    b.part(key)
+}
+
+/// The rows of a pair look like one where the right page stands right under the left one.
+pub fn Browser.join(b: Browser) needs { gtkweb.Sys } {
+    for p in b.pairs {
+        let .Some(l) = b.index_of(p.left) else { continue }
+        let .Some(r) = b.index_of(p.right) else { continue }
+        let near = b.tabs[l].kind != core.session.STAR && b.tabs[l].kind == b.tabs[r].kind && b.tabs[l].space == b.tabs[r].space && b.place_of(r) == b.place_of(l) + 1
+        shell.chrome.join(p.left, if near { "over" } else { "" })
+        shell.chrome.join(p.right, if near { "under" } else { "" })
+    }
+}
+
+/// A click or the keyboard went into one of two pages. That one is in front now.
+pub fn Browser.turn(mut b: Browser, right: bool) needs { gtkweb.Sys } {
+    if b.aside == 0 { return }
+    let .Some(i) = b.pair_of(b.aside) else { return }
+    if b.aside != (if right { b.pairs[i].right } else { b.pairs[i].left }) { return }
+    if b.index_of(b.aside) is .Some(at) { b.attend(at) }
+}
+
+/// Asks what goes beside the page in front.
+pub fn Browser.ask_beside(mut b: Browser) needs { gtkweb.Sys } {
+    let hidden = if b.front() is .Some(i) { b.tabs[i].ephemeral } else { b.private_window }
+    b.ask(true)
+    b.private_field = hidden
+    b.field_side = b.shown != 0
+    b.field_hint()
+}
+
+pub fn Browser.toggle_split(mut b: Browser) needs { gtkweb.Sys } { if b.aside != 0 { b.part(b.shown) } else { b.ask_beside() } }
+
+/// Enter, or a click on one of the lines under the field. What opens may belong beside the page on screen.
+pub fn Browser.field_done(mut b: Browser, text: str, hit: u64) needs { gtkweb.Sys } {
+    let stays = if b.field_side { b.shown } else { 0 }
+    if core.commands.is_command(text) || !b.hits.is_empty() { b.take_hit(hit) } else { b.go(text) }
+    if stays != 0 && b.shown != 0 { b.split(stays, b.shown, false) }
+}
+
+/// While a tab is in the hand, each half of the page is a place for it.
+pub fn Browser.offer_halves(b: Browser, key: u32, on: bool) needs { gtkweb.Sys } {
+    let use = on && b.shown != 0 && (b.aside != 0 || key != b.shown)
+    if gtkweb.Sys.exists(shell.ids.HALVES) == 0 {
+        if !use { return }
+        let half = "<property name='hexpand'>1</property><style><class name='half'/></style></object></child>"
+        gtkweb.Sys.build("<interface><object class='GtkBox' id='n${shell.ids.HALVES}'><property name='homogeneous'>1</property><child><object class='GtkBox' id='n${shell.ids.HALF_LEFT}'>$half<child><object class='GtkBox' id='n${shell.ids.HALF_RIGHT}'>$half</object></interface>")
+        gtkweb.Sys.add(shell.ids.STAGE, shell.ids.HALVES)
+        for id in [shell.ids.HALF_LEFT, shell.ids.HALF_RIGHT] { gtkweb.Sys.landing(id, shell.ids.DRAG_TAB) }
+    }
+    gtkweb.Sys.visible(shell.ids.HALVES, if use { 1 } else { 0 })
+}
+
+/// A tab was let go over one half of the page. The page on the other half stays.
+pub fn Browser.drop_beside(mut b: Browser, at: u64, left: bool) needs { gtkweb.Sys } {
+    let key = b.tabs[at].key
+    let stays = b.shown
+    if b.pair_of(b.aside) is .Some(i) {
+        let p = b.pairs[i]
+        if key == (if left { p.left } else { p.right }) { return }
+        stays = if key == p.left || (left && key != p.right) { p.right } else { p.left }
+    }
+    b.split(stays, key, left)
+}

@@ -82,6 +82,19 @@ window.ichor button.shut { min-width: 21px; min-height: 21px; border-radius: 6px
 window.ichor button.shut:focus-visible, window.ichor .row:hover button.shut { opacity: 1; }
 window.ichor .row.on button.shut { opacity: .72; }
 window.ichor .pages { background: var(--paper); }
+/* Two pages side by side: cards with a gap to pull. The one in front has a line around it. */
+window.ichor .split { padding: 3px 8px 8px; }
+window.ichor .split > .pages { border-radius: 10px; box-shadow: 0 0 0 1px var(--edge); }
+window.ichor .split > .pages.front { box-shadow: 0 0 0 1.5px alpha(var(--accent-color), .65); }
+window.ichor paned > separator { min-width: 8px; padding: 0; margin: 0; background: none; box-shadow: none; }
+window.ichor paned > separator:hover { background: linear-gradient(var(--accent-color), var(--accent-color)) center / 3px 40px no-repeat; }
+window.ichor .half { margin: 8px; border-radius: 14px; }
+window.ichor .half.drop-here { background: alpha(var(--accent-color), .16); box-shadow: inset 0 0 0 2px var(--accent-color); }
+window.ichor .half:drop(active) { box-shadow: inset 0 0 0 2px var(--accent-color); }
+window.ichor .row.near, window.ichor .tile.near { background: alpha(var(--surface), .6); color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+window.ichor .row.over { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; }
+window.ichor .row.under { margin-top: -1px; border-top-left-radius: 2px; border-top-right-radius: 2px; }
+window.ichor .row.over:not(.on):not(.near), window.ichor .row.under:not(.on):not(.near) { background: var(--hover); }
 window.ichor .scrim, window.ichor .scrim:hover { background: rgba(23,25,22,.18); box-shadow: none; border: none; border-radius: 0; }
 window.ichor .ask { margin: 0 20px; }
 window.ichor .ask.home { margin-bottom: 60px; }
