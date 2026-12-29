@@ -1,0 +1,38 @@
+/// Dictation returns editable words. No transcript is a browser action.
+namespace core.speech
+
+pub fn model(which: u32) -> str {
+    match which {
+        1 => "nvidia/nemotron-3.5-asr-streaming-multilingual-0.6b"
+        2 => "qwen/qwen3-asr-0.6b"
+        3 => "fish-audio/transcribe-2-pro:free"
+        _ => "openai/whisper-large-v3-turbo"
+    }
+}
+
+@derive(std.Json)
+priv struct Transcript { pub text: str }
+
+pub fn words(reply: str, which: u32) -> str {
+    let line = (std.json.decode<Transcript>(reply) ?? Transcript { text: "" }).text
+    if line.len() > 16_384 || line.contains("\0") { return "" }
+    let text = core.session.short(line.replace("\n", " ").replace("\r", " "), 8192)
+    // Fish inserts speaker and delivery annotations into the transcript.
+    if which == 3 {
+        while text.starts_with("<|speaker:") || text.starts_with("[") {
+            let end = if text.starts_with("[") { "]" } else { "|>" }
+            let i = text.find(end) ?? text.len()
+            if i >= text.len() || i > 64 { break }
+            text = text[i + end.len()..].trim()
+        }
+    }
+    text
+}
+
+test "transcription stays plain text even with service metadata" {
+    assert words(r#"{"text":"  Review the notes at 5:30.  ","usage":{"cost":0.02}}"#, 0) == "Review the notes at 5:30."
+    assert words(r#"{"text":"<|speaker:0|> [quietly] Call Alex"}"#, 3) == "Call Alex"
+    assert words(r#"{"text":"[Project] Call Alex"}"#, 0) == "[Project] Call Alex"
+    assert words(r#"{"error":"no audio"}"#, 0).is_empty()
+    assert model(3).ends_with(":free") && model(99) == model(0)
+}
