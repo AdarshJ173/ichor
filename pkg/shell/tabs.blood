@@ -146,7 +146,7 @@ pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let key = b.tabs[at].key
     if !b.offers(at) { b.go_to(b.owner_of(at)) }
     b.dismiss()
-    if b.shown != key { b.step_back() }
+    if b.shown != key { b.find_shut(); b.step_back() }
     b.shown = key
     b.spaces[b.space].last = key
     b.clock += 1
@@ -197,6 +197,7 @@ pub fn Browser.size_up(b: Browser, at: u64) needs { gtkweb.Sys } {
 
 /// Nothing is open here: the space's own quiet start.
 pub fn Browser.nothing(mut b: Browser) needs { gtkweb.Sys } {
+    b.find_shut()
     b.step_back()
     b.shown = 0
     b.spaces[b.space].last = 0

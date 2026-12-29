@@ -75,6 +75,10 @@ pub struct Browser {
     pub dropped: Dropped = Dropped {}
     /// The page that changes them.
     pub pane: Pane = Pane {}
+    /// The bar that finds words in the page, and the words in it.
+    pub finding: bool = false
+    pub find_words: str = ""
+    pub find_places: i64 = 0
     /// The AIs, one for each tab that ever had a task, and the number the next question or look gets.
     pub agents: Vec<Agent> = []
     pub next_ticket: u32 = 0
@@ -129,7 +133,7 @@ pub fn Browser.dismiss(mut b: Browser) needs { gtkweb.Sys } {
     b.field_open = false
     b.suggest("")
     shell.chrome.field(false, "")
-    if b.ai_open { gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, 1) }
+    if b.ai_open || b.finding { gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, 1) }
     b.focus_page()
 }
 
@@ -167,12 +171,15 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     let alt = mods & 8 != 0
     if key == shell.chrome.ESCAPE {
         if b.editing != 0 { b.stop_rewriting() } else if b.leave_search() { } else if b.field_open && b.shown != 0 { b.dismiss() }
+        else if b.finding { b.find_shut(); b.focus_page() }
         else if b.ai_open { if !b.ai_stop() { b.ai_show(false) } } else if b.shown != 0 { b.dismiss() } else { b.put_away() }
     }
     else if mods == 0 && (key == shell.chrome.UP || key == shell.chrome.DOWN) { b.step_hit(key == shell.chrome.UP) }
     else if mods == 0 && key == shell.chrome.TAB { b.complete() }
     else if ctrl && key == ',' { b.settings() }
     else if ctrl && key == ' ' { b.ai_toggle() }
+    else if ctrl && key == 'f' { b.find_open() }
+    else if key == shell.chrome.F3 || (ctrl && key == 'g') || key == shell.chrome.ENTER { b.find_step(shift) }
     else if key == shell.chrome.F10 { gtkweb.Sys.unroll(shell.ids.MENU) }
     else if ctrl && key == 'j' { gtkweb.Sys.unroll(shell.ids.FILES) }
     else if key == shell.chrome.F11 { gtkweb.Sys.fullscreen() }
@@ -229,6 +236,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_todo(ev.id) { b.todo_enter(ev.id, text) }
             else if shell.ids.is_setting(ev.id) { b.settings_enter(ev.id, text) }
             else if ev.id == shell.ids.AI_FIELD { b.ai_enter(text) }
+            else if ev.id == shell.ids.FIND_FIELD { b.find_step(false) }
             else if ev.id == shell.ids.RENAME_TEXT { b.named(text) }
             else if ev.id == shell.ids.EDIT_NAME { gtkweb.Sys.popdown(shell.ids.EDITOR) }
         }
@@ -240,6 +248,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_todo(ev.id) { b.todo_typing(ev.id, text) }
             else if shell.ids.is_setting(ev.id) { b.settings_typing(ev.id, text) }
             else if ev.id == shell.ids.AI_FIELD { b.ai_typing(text) }
+            else if ev.id == shell.ids.FIND_FIELD { b.find_typing(text) }
             else if ev.id == shell.ids.EDIT_NAME { b.edit_name(text) }
         }
         gtkweb.EV_AI => b.ai_heard(ev.id, ev.a, text)
@@ -270,6 +279,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_todo(ev.id) { b.todo_click(ev.id) }
             else if shell.ids.is_setting(ev.id) { b.settings_click(ev.id) }
             else if shell.ids.is_ai(ev.id) { b.ai_click(ev.id) }
+            else if shell.ids.is_find(ev.id) { b.find_click(ev.id) }
             else if shell.ids.is_hit(ev.id) { b.take_hit(((ev.id - shell.ids.HIT) / shell.ids.HIT_BLOCK).to_u64()) }
             else { b.click(ev.id) }
         }
@@ -319,6 +329,7 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.FULLSCREEN => gtkweb.Sys.fullscreen()
         shell.ids.ZEN => b.toggle_zen()
         shell.ids.SETTINGS => b.settings()
+        shell.ids.FIND_OPEN => b.find_open()
         shell.ids.QUIT => b.leave()
         shell.ids.LEAVE => { b.running = false }
         shell.ids.FILES_OPEN => gtkweb.Sys.unroll(shell.ids.FILES)
@@ -384,6 +395,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
     match ev.kind {
         gtkweb.EV_PROGRESS => { if front { gtkweb.Sys.progress(ev.a) } }
         gtkweb.EV_FILTER => { if front { gtkweb.Sys.shield(ev.id) } }
+        gtkweb.EV_FOUND => { if front { b.find_count(ev.a) } }
         gtkweb.EV_TITLE => {
             if text.is_empty() { return }
             b.tabs[at].title = core.session.caption(text)
@@ -401,7 +413,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         }
         gtkweb.EV_LOAD => {
             b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
-            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false; b.tabs[at].arrived = true }
+            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut() } }
             shell.chrome.busy(key, b.tabs[at].loading)
             if front { b.location() }
             b.ai_load(key, ev.a)

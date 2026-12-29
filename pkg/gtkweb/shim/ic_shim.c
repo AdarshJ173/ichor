@@ -67,6 +67,7 @@ enum {
     EV_RECEIPTS = 37,
     EV_CHOSEN = 38,
     EV_AI = 39,
+    EV_FOUND = 40,
 };
 
 static GArray *g_events;
@@ -532,6 +533,7 @@ static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, 
 
 #include "links.h"
 #include "rest.h"
+#include "find.h"
 
 static void wire_view(uint32_t id, GtkWidget *v) {
     connect_tab_icon(WEBKIT_WEB_VIEW(v), id);

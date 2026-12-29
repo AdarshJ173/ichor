@@ -600,7 +600,7 @@ pub fn Browser.ai_show(mut b: Browser, on: bool) needs { gtkweb.Sys } {
     b.ai_open = on
     gtkweb.Sys.visible(shell.ids.AI_BOX, if on { 1 } else { 0 })
     gtkweb.Sys.class(shell.ids.WINDOW, "aided", if on { 1 } else { 0 })
-    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if on || b.field_open { 1 } else { 0 })
+    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if on || b.field_open || b.finding { 1 } else { 0 })
     if on { b.ai_draw(b.shown); gtkweb.Sys.focus(shell.ids.AI_FIELD) } else { b.focus_page() }
 }
 

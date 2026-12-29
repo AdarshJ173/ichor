@@ -58,6 +58,8 @@ pub const EV_RECEIPTS: u32 = 37
 pub const EV_CHOSEN: u32 = 38
 /// The model says something: `id` is the number of the question, `a` one of the `AI_` words.
 pub const EV_AI: u32 = 39
+/// The words searched for are in the page in `a` places.
+pub const EV_FOUND: u32 = 40
 
 pub const AI_BROKE: i64 = 0
 pub const AI_PIECE: i64 = 1
@@ -257,6 +259,7 @@ pub extern service Sys {
     fn view_eval(id: u32, world: [u8], js: [u8], token: i64) = "ic_view_eval"
     fn view_turn(id: u32, moves: [u8], token: i64) = "ic_view_turn"
     fn hurry(on: i32) = "ic_hurry"
+    fn find(id: u32, words: [u8], step: i32) = "ic_find"
     fn ai_ask(run: u32, json: [u8]) = "ic_ai_ask"
     fn ai_stop(run: u32) = "ic_ai_stop"
     fn ai_rehearse() = "ic_ai_rehearse"

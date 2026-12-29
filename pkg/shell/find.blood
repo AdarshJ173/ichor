@@ -1,0 +1,81 @@
+/// Finding words in the page: a small bar in its upper corner, built when somebody first asks for it.
+namespace shell
+
+pub fn Browser.find_open(mut b: Browser) needs { gtkweb.Sys } {
+    let .Some(at) = b.front() else { return }
+    if b.tabs[at].own() { if b.tabs[at].url == core.address.SETTINGS { gtkweb.Sys.focus(shell.ids.SET_FIND) }; return }
+    if b.field_open { b.dismiss() }
+    if gtkweb.Sys.exists(shell.ids.FIND_BOX) == 0 { build_find() }
+    b.finding = true
+    b.find_keys(true)
+    gtkweb.Sys.visible(shell.ids.FIND_BOX, 1)
+    gtkweb.Sys.focus(shell.ids.FIND_FIELD)
+    if !b.find_words.is_empty() { gtkweb.Sys.find(b.tabs[at].view(), b.find_words, 0) }
+}
+
+/// The page keeps the place that was found last as its selection.
+pub fn Browser.find_shut(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.finding { return }
+    b.finding = false
+    b.find_keys(false)
+    gtkweb.Sys.visible(shell.ids.FIND_BOX, 0)
+    if b.front() is .Some(at) { gtkweb.Sys.find(b.tabs[at].view(), "", 0) }
+}
+
+/// Escape and Shift+Enter belong to the page again when nothing of Ichor's is over it.
+priv fn Browser.find_keys(b: Browser, on: bool) needs { gtkweb.Sys } {
+    gtkweb.Sys.window_chord(shell.chrome.ENTER, gtkweb.SHIFT, if on { 1 } else { 0 })
+    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if on || b.field_open || b.ai_open { 1 } else { 0 })
+}
+
+pub fn Browser.find_typing(mut b: Browser, text: str) needs { gtkweb.Sys } {
+    b.find_words = text.clone()
+    if text.is_empty() { b.find_count(0) }
+    if b.front() is .Some(at) { gtkweb.Sys.find(b.tabs[at].view(), text, 0) }
+}
+
+pub fn Browser.find_step(mut b: Browser, back: bool) needs { gtkweb.Sys } {
+    if !b.finding || b.find_words.is_empty() { b.find_open(); return }
+    if b.front() is .Some(at) { gtkweb.Sys.find(b.tabs[at].view(), b.find_words, if back { -1 } else { 1 }) }
+}
+
+pub fn Browser.find_count(mut b: Browser, n: i64) needs { gtkweb.Sys } {
+    b.find_places = n
+    let none = n == 0 && !b.find_words.is_empty()
+    gtkweb.Sys.text(shell.ids.FIND_COUNT, if b.find_words.is_empty() { "" } else if none { "None" } else if n > 1000 { "1000+" } else { "$n" })
+    gtkweb.Sys.class(shell.ids.FIND_BOX, "none", if none { 1 } else { 0 })
+}
+
+pub fn Browser.find_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    match id {
+        shell.ids.FIND_BACK => b.find_step(true)
+        shell.ids.FIND_NEXT => b.find_step(false)
+        _ => { b.find_shut(); b.focus_page() }
+    }
+}
+
+priv fn find_tool(id: u32, icon: str, hint: str) -> str {
+    "<child><object class='GtkButton' id='n$id'><property name='icon-name'>ic-$icon</property><property name='tooltip-text'>$hint</property><property name='valign'>center</property><property name='focus-on-click'>0</property></object></child>"
+}
+
+priv fn build_find() needs { gtkweb.Sys } {
+    let tools: Vec<str> = [
+        find_tool(shell.ids.FIND_BACK, "chevron-up", "Previous  ·  Shift+Enter"),
+        find_tool(shell.ids.FIND_NEXT, "chevron-down", "Next  ·  Enter"),
+        find_tool(shell.ids.FIND_SHUT, "x", "Close  ·  Esc"),
+    ]
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkBox' id='n${shell.ids.FIND_BOX}'>
+            <property name='halign'>end</property>
+            <property name='valign'>start</property>
+            <style><class name='finder'/></style>
+            <child><object class='GtkImage'><property name='icon-name'>ic-search</property></object></child>
+            <child><object class='GtkEntry' id='n${shell.ids.FIND_FIELD}'><property name='width-chars'>20</property><property name='max-length'>400</property><property name='placeholder-text'>Find in page</property></object></child>
+            <child><object class='GtkLabel' id='n${shell.ids.FIND_COUNT}'><property name='width-chars'>5</property><property name='xalign'>1</property></object></child>
+            ${std.text.join(tools, "")}
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.add(shell.ids.STAGE, shell.ids.FIND_BOX)
+}
