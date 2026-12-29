@@ -44,6 +44,7 @@ enum {
     EV_FD = 15,
     EV_RESULT = 16,
     EV_FILTER = 17,
+    EV_PREF = 18,
 };
 
 static GArray *g_events;
@@ -158,6 +159,7 @@ static gboolean on_close(GtkWindow *w, gpointer id) {
 static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
     (void)code;
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(c));
+    if (ADW_IS_WINDOW(w) && adw_window_get_visible_dialog(ADW_WINDOW(w))) return FALSE;
     mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
     guint lower = gdk_keyval_to_lower(key);
     // The shell claims a fixed set of chords, registered from Blood; everything else belongs to the page.
@@ -168,6 +170,7 @@ static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModif
 }
 
 #include "frame.h"
+#include "settings.h"
 
 void ic_window(uint32_t id, int32_t width, int32_t height) {
     GtkWidget *w = build_frame();

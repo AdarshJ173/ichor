@@ -20,6 +20,7 @@ pub const EV_TIMER: u32 = 14
 pub const EV_FD: u32 = 15
 pub const EV_RESULT: u32 = 16
 pub const EV_FILTER: u32 = 17
+pub const EV_PREF: u32 = 18
 
 pub const LOAD_STARTED: i64 = 0
 pub const LOAD_REDIRECTED: i64 = 1
@@ -74,6 +75,9 @@ pub extern service Sys {
     fn toast(message: [u8]) = "ic_toast"
     fn palette(shown: i32, home: i32, ephemeral: i32) = "ic_palette"
     fn sidebar(show: i32) = "ic_sidebar"
+    fn dark() -> i32 = "ic_dark"
+    fn settings(theme: u32, engine: u32, custom: [u8], restore: i32, history: i32, ephemeral: i32) = "ic_settings"
+    fn custom_feedback(ok: i32) = "ic_custom_feedback"
     fn theme(mode: i32) = "ic_theme"
     fn location(id: u32, loading: i32, ephemeral: i32) = "ic_location"
     fn tab_controls(row: u32, close: u32) = "ic_tab_controls"

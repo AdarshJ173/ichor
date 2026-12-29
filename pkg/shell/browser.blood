@@ -28,7 +28,7 @@ pub struct Browser {
     pub private_field: bool = false
     pub dirty: bool = false
     pub running: bool = true
-    pub search: str = "https://duckduckgo.com/?q=%s"
+    pub prefs: core.preferences.Settings = core.preferences.Settings {}
 }
 
 pub fn Browser.index_of(b: Browser, key: u32) -> Option<u64> {
@@ -146,7 +146,7 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
             return
         }
         .Open(url) => url
-        .Search(words) => core.address.search_url(b.search, words)
+        .Search(words) => core.address.search_url(b.prefs.template(), words)
     }
     let fresh = b.field_new || b.tabs.is_empty()
     if fresh && b.tabs.len() >= core.session.LIMIT { return }
@@ -168,6 +168,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     let alt = mods & 8 != 0
     let n = b.tabs.len()
     if key == shell.chrome.ESCAPE { if !b.tabs.is_empty() { b.dismiss() } }
+    else if ctrl && key == ',' { b.settings() }
     else if key == shell.chrome.F10 { gtkweb.Sys.menu() }
     else if key == shell.chrome.F11 { gtkweb.Sys.fullscreen() }
     else if ctrl && key == 'p' { b.page_action(shell.ids.PRINT) }
@@ -184,7 +185,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && shift && key == 'n' { b.ask(true); b.private_field = true; b.field_hint() }
     else if ctrl && shift && key == 't' { b.reopen() }
     else if ctrl && key == 't' { b.ask(true) }
-    else if ctrl && shift && key == 'l' { gtkweb.Sys.theme(-1) }
+    else if ctrl && shift && key == 'l' { b.switch_theme() }
     else if ctrl && key == 'l' { b.ask(false) }
     else if ctrl && key == 'w' { if n > 0 { b.close(b.active) } }
     else if ctrl && key == 'r' { b.act(if shift { gtkweb.DO_RELOAD_FRESH } else { gtkweb.DO_RELOAD }) }
@@ -202,6 +203,10 @@ pub fn Browser.act(b: Browser, what: i32) needs { gtkweb.Sys } {
 /// One event from GTK or WebKit.
 pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
     if ev.kind == gtkweb.EV_TIMER && ev.id == SAVE { b.flush(); return }
+    if ev.kind == gtkweb.EV_PREF {
+        if ev.a == 4 { b.custom_engine(text) } else { b.preference(ev.a.to_u32(), ev.b.to_u32()) }
+        return
+    }
     if ev.kind == gtkweb.EV_CLOSE { b.running = false; return }
     if ev.kind == gtkweb.EV_KEY { b.key(ev.a.to_u32(), ev.b.to_u32()); return }
     if ev.kind == gtkweb.EV_ENTER && ev.id == shell.ids.FIELD { b.go(text); return }
@@ -220,8 +225,9 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         else if ev.id == shell.ids.PRIVATE_TAB { b.ask(true); b.private_field = true; b.field_hint() }
         else if ev.id == shell.ids.UNDO_CLOSE { b.reopen() }
         else if ev.id == shell.ids.PAUSE { b.key('e', gtkweb.CTRL | gtkweb.SHIFT) }
-        else if ev.id == shell.ids.THEME { gtkweb.Sys.theme(-1) }
+        else if ev.id == shell.ids.THEME { b.switch_theme() }
         else if ev.id == shell.ids.FULLSCREEN { gtkweb.Sys.fullscreen() }
+        else if ev.id == shell.ids.SETTINGS { b.settings() }
         else if ev.id == shell.ids.QUIT { b.running = false }
         else { b.page_action(ev.id) }
         return

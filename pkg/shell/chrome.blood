@@ -37,13 +37,14 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.command(shell.ids.COPY, 1, "Copy clean link", "insert-link-symbolic", "Ctrl Shift C")
     gtkweb.Sys.command(shell.ids.PRINT, 1, "Print…", "document-print-symbolic", "Ctrl P")
     gtkweb.Sys.command(shell.ids.FULLSCREEN, 2, "Fullscreen", "view-fullscreen-symbolic", "F11")
+    gtkweb.Sys.command(shell.ids.SETTINGS, 2, "Settings", "preferences-system-symbolic", "Ctrl ,")
     gtkweb.Sys.command(shell.ids.QUIT, 2, "Quit Ichor", "application-exit-symbolic", "Ctrl Q")
     gtkweb.Sys.location(0, 0, 0)
     gtkweb.Sys.class(shell.ids.SUBMIT, "ready", 0)
 
     let ctrl = gtkweb.CTRL
     let both = gtkweb.CTRL | gtkweb.SHIFT
-    for c in "tlwrqsp1234567890=-+".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
+    for c in "tlwrqsp,1234567890=-+".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
     for c in "trnelc+".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
     gtkweb.Sys.window_chord(shell.ids.WINDOW, TAB, ctrl, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, BACKTAB, both, 1)

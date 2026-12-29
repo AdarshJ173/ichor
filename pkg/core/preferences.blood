@@ -1,0 +1,76 @@
+/// Validate custom search engines before opening them or restoring preferences.
+namespace core.preferences
+
+@derive(std.Json)
+pub struct Settings {
+    pub theme: u32 = 0
+    pub night: u32 = 2
+    pub engine: u32 = 0
+    pub custom: str = ""
+    pub restore: bool = true
+    pub history: bool = true
+}
+
+pub fn decode(json: str) -> Settings {
+    let s = std.json.decode<Settings>(json) ?? Settings {}
+    if s.theme > 3 { s.theme = 0 }
+    if s.night != 3 { s.night = 2 }
+    if !valid_custom(s.custom) { s.custom = "" }
+    if s.engine > 5 || (s.engine == 5 && s.custom.is_empty()) { s.engine = 0 }
+    s
+}
+
+/// The placeholder belongs in a path or query, never in the origin.
+pub fn valid_custom(url: str) -> bool {
+    if url.len() > 2048 || !core.session.restorable(url) { return false }
+    let https = url.starts_with("https://")
+    if !https && !url.starts_with("http://") { return false }
+    if url.contains(" ") || url.contains("\\") || url.contains("#") || url.split("%s").len() != 2 { return false }
+    let start: u64 = if https { 8 } else { 7 }
+    let host = core.address.host_of(url[start..])
+    if host.is_empty() || host.contains("%") { return false }
+    let name = core.address.name_of(host)
+    if host.len() > name.len() {
+        let port = std.num.parse_u64(host[name.len() + 1..]) ?? 0
+        if port == 0 || port > 65535 { return false }
+    }
+    if name == "localhost" || name == "127.0.0.1" || name == "[::1]" { return true }
+    if !https { return false }
+    if core.address.parse(name) is .Open(value) { return value.starts_with("https://") }
+    false
+}
+
+pub fn Settings.template(s: Settings) -> str {
+    if s.engine == 5 && valid_custom(s.custom) { return s.custom.clone() }
+    search(s.engine)
+}
+
+pub fn search(engine: u32) -> str {
+    match engine {
+        1 => "https://search.brave.com/search?q=%s"
+        2 => "https://duckduckgo.com/?q=%s"
+        3 => "https://www.bing.com/search?q=%s"
+        4 => "https://www.startpage.com/sp/search?query=%s"
+        _ => "https://www.google.com/search?q=%s"
+    }
+}
+
+test "settings fall back safely and distinguish normal dark from OLED" {
+    assert decode("bad").restore
+    assert decode("{}").history
+    let s = decode(r#"{"theme":3,"night":3,"engine":1,"restore":false,"history":false}"#)
+    assert s.theme == 3 && s.night == 3 && !s.restore && !s.history
+    assert search(s.engine).starts_with("https://search.brave.com/")
+    assert decode(std.json.encode(s)).theme == 3
+    assert decode(r#"{"theme":1000,"engine":23}"#).theme == 0
+}
+
+test "search stays local until Enter and accepts HTTPS templates with one substitution" {
+    assert Settings {}.template() == "https://www.google.com/search?q=%s"
+    assert valid_custom("http://127.0.0.1:8000/search?q=%s")
+    let s = Settings { engine: 5, custom: "https://example.org/find?query=%s" }
+    assert core.address.search_url(s.template(), "a & b") == "https://example.org/find?query=a%20%26%20b"
+    for bad in ["https://%s.com/", "http://example.org/?q=%s", "https://a.org/?q=%s&s=%s", "https://x.org", "https://user@host.org/%s", "javascript:%s"] {
+        assert !valid_custom(bad)
+    }
+}

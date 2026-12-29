@@ -34,11 +34,17 @@ static void sync_theme(AdwStyleManager *m, GParamSpec *pspec, gpointer data) {
     gtk_button_set_icon_name(GTK_BUTTON(UI("theme")), dark ? "weather-clear-symbolic" : "weather-clear-night-symbolic");
 }
 
+int32_t ic_dark(void) {
+    return adw_style_manager_get_dark(adw_style_manager_get_default());
+}
+
 void ic_theme(int32_t mode) {
+    if (mode == 3) gtk_widget_add_css_class(UI("window"), "oled");
+    else gtk_widget_remove_css_class(UI("window"), "oled");
     AdwStyleManager *m = adw_style_manager_get_default();
     if (mode < 0) mode = adw_style_manager_get_dark(m) ? 1 : 2;
     adw_style_manager_set_color_scheme(m, mode == 1 ? ADW_COLOR_SCHEME_FORCE_LIGHT :
-                                            mode == 2 ? ADW_COLOR_SCHEME_FORCE_DARK : ADW_COLOR_SCHEME_DEFAULT);
+                                            mode >= 2 ? ADW_COLOR_SCHEME_FORCE_DARK : ADW_COLOR_SCHEME_DEFAULT);
 }
 
 static void sync_sidebar(AdwOverlaySplitView *s, GParamSpec *pspec, gpointer data) {

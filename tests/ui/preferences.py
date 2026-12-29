@@ -1,0 +1,44 @@
+"""Test native preferences, real private session separation and submitted custom searches."""
+import json
+import os
+from pathlib import Path
+import time
+
+from fixture import site
+from ichor import Ichor, Seat
+
+
+if __name__ == "__main__":
+    seat = Seat()
+    path = Path(os.environ["XDG_DATA_HOME"]) / "ichor/preferences.json"
+    with site({"/find": "<title>Searched</title>"}) as (url, log):
+        with Ichor() as b:
+            b.until("first frame", lambda s: s["marks"]["frame"])
+            time.sleep(.25)
+            seat.press("ctrl+,")
+            time.sleep(.4)
+            seat.click(804, 281)
+            b.until("OLED selected", lambda _: path.exists() and json.loads(path.read_text())["theme"] == 3)
+            seat.press("esc")
+            time.sleep(.35)
+            seat.press("ctrl+shift+l")
+            b.until("light", lambda _: json.loads(path.read_text())["theme"] == 1)
+            seat.press("ctrl+shift+l")
+            b.until("black again", lambda _: json.loads(path.read_text())["theme"] == 3)
+        prefs = json.loads(path.read_text())
+        assert prefs["night"] == 3 and prefs["engine"] == 0
+        path.write_text(json.dumps(dict(prefs, engine=5, custom=url + "/find?q=%s")))
+        with Ichor() as b:
+            b.until("field", lambda s: s["field_open"] and s["marks"]["frame"])
+            time.sleep(.22)
+            seat.type("red fox")
+            assert not log
+            seat.press("enter")
+            b.until("local results", lambda s: s["tabs"] and s["tabs"][0]["title"] == "Searched")
+            assert "/find?q=red%20fox" in log, log
+        before = path.read_bytes()
+        with Ichor("--private") as b:
+            b.until("private field", lambda s: s["field_open"] and s["marks"]["frame"])
+            seat.press("ctrl+shift+l")
+        assert path.read_bytes() == before
+        print("OLED, theme memory, local-only typing, submitted custom search and private settings passed")

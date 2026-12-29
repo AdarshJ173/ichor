@@ -18,7 +18,9 @@ pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { 
     b.private_window = args.len() > skip && args[skip] == "--private"
     if !b.private_window && gtkweb.Sys.lock_profile() == 0 { return false }
     shell.chrome.build()
-    let saved = if b.private_window { core.session.Shape {} } else { core.session.decode(read_profile(0)) }
+    b.prefs = core.preferences.decode(read_profile(2))
+    gtkweb.Sys.theme(b.prefs.theme.to_i32())
+    let saved = if b.private_window || !b.prefs.restore { core.session.Shape {} } else { core.session.decode(read_profile(0)) }
     for t in saved.tabs { b.add(t.url, t.title, b.tabs.len(), false) }
     let first = b.tabs.len()
     for i in skip..args.len() {
@@ -42,6 +44,7 @@ pub fn Browser.flush(mut b: Browser) needs { gtkweb.Sys } {
     if !b.dirty || b.private_window { return }
     let saved = core.session.Shape {}
     for i in 0..b.tabs.len() {
+        if !b.prefs.restore { break }
         let tab = b.tabs[i]
         if tab.ephemeral || !core.session.restorable(tab.url) { continue }
         if i <= b.active { saved.active = saved.tabs.len() }

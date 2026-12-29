@@ -1,0 +1,46 @@
+namespace shell
+
+pub fn Browser.settings(b: Browser) needs { gtkweb.Sys } {
+    let s = b.prefs
+    gtkweb.Sys.settings(s.theme, s.engine, s.custom, if s.restore { 1 } else { 0 }, if s.history { 1 } else { 0 }, if b.private_window { 1 } else { 0 })
+}
+
+pub fn Browser.switch_theme(mut b: Browser) needs { gtkweb.Sys } {
+    let next = if gtkweb.Sys.dark() != 0 { 1 } else { b.prefs.night }
+    b.preference(0, next)
+}
+
+pub fn Browser.preference(mut b: Browser, choice: u32, value: u32) needs { gtkweb.Sys } {
+    if choice == 0 && value <= 3 {
+        b.prefs.theme = value
+        if value >= 2 { b.prefs.night = value }
+        gtkweb.Sys.theme(value.to_i32())
+    } else if choice == 1 && value <= 4 {
+        b.prefs.engine = value
+    } else if choice == 2 {
+        b.prefs.restore = value != 0
+        b.changed()
+        b.flush()
+    } else if choice == 3 {
+        b.prefs.history = value != 0
+    } else { return }
+    b.save_settings()
+}
+
+pub fn Browser.custom_engine(mut b: Browser, url: str) needs { gtkweb.Sys } {
+    let template = url.trim()
+    if !core.preferences.valid_custom(template) {
+        gtkweb.Sys.custom_feedback(0)
+        return
+    }
+    b.prefs.custom = template.clone()
+    b.prefs.engine = 5
+    b.save_settings()
+    gtkweb.Sys.custom_feedback(1)
+}
+
+pub fn Browser.save_settings(b: Browser) needs { gtkweb.Sys } {
+    if !b.private_window && gtkweb.Sys.write_profile(2, std.json.encode(b.prefs)) == 0 {
+        gtkweb.Sys.toast("Couldn’t save settings")
+    }
+}
