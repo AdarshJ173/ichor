@@ -17,7 +17,7 @@ pub struct SpaceState { pub id: u32, pub name: str, pub icon: str, pub tint: u32
 
 /// `kind`: 0 an open tab, 1 a pin, 2 a favorite. `space` is the space's id, or 0 for a favorite spaces share.
 @derive(std.Json)
-pub struct TabState { pub key: u32, pub kind: u32, pub space: u32, pub home: str, pub name: str, pub url: str, pub title: str, pub loading: bool, pub live: bool, pub rested: bool, pub crashed: bool, pub ephemeral: bool, pub blocked: i64, pub zoom: i32, pub sounds: bool, pub muted: bool }
+pub struct TabState { pub key: u32, pub kind: u32, pub space: u32, pub home: str, pub name: str, pub url: str, pub title: str, pub loading: bool, pub live: bool, pub rested: bool, pub crashed: bool, pub ephemeral: bool, pub blocked: i64, pub zoom: i32, pub sounds: bool, pub muted: bool, pub uses: u32, pub paused: bool }
 
 /// `state` is one of the numbers in `core.downloads`.
 @derive(std.Json)
@@ -25,7 +25,7 @@ pub struct FileState { pub number: u32, pub name: str, pub path: str, pub url: s
 
 /// `active` and `strip` are places in `tabs`. With nothing on screen `active` is the number of tabs.
 @derive(std.Json)
-pub struct State { pub pairs: Vec<Vec<u32>>, pub aside: u32, pub mic: i32, pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks, pub files: Vec<FileState>, pub files_open: bool, pub tasks: Vec<core.todo.Task>, pub todo_view: u32, pub editing: u32, pub hits: Vec<HitState>, pub hit: u64, pub prefs: core.preferences.Settings, pub options: Vec<str>, pub sections: Vec<str>, pub searched: str, pub ai: Vec<AiState>, pub ai_open: bool, pub find: FindState, pub past: Vec<str> }
+pub struct State { pub wants: u64, pub want: str, pub pairs: Vec<Vec<u32>>, pub aside: u32, pub mic: i32, pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks, pub files: Vec<FileState>, pub files_open: bool, pub tasks: Vec<core.todo.Task>, pub todo_view: u32, pub editing: u32, pub hits: Vec<HitState>, pub hit: u64, pub prefs: core.preferences.Settings, pub options: Vec<str>, pub sections: Vec<str>, pub searched: str, pub ai: Vec<AiState>, pub ai_open: bool, pub find: FindState, pub past: Vec<str> }
 
 @derive(std.Json)
 pub struct FindState { pub open: bool, pub words: str, pub count: i64 }
@@ -118,6 +118,8 @@ priv fn obey(mut b: shell.Browser, mut asked: Vec<Asked>, marks: Marks, line: st
         if at < b.tabs.len() { b.show(at) }
         return .Some("{\"ok\":true}")
     }
+    // WebKit's own pretend camera, microphone and screen instead of this computer's.
+    if line == "pretend" { gtkweb.Sys.pretend(); return .Some("{\"ok\":true}") }
     // Lets time pass for the tabs behind, in minutes.
     if line.starts_with("later ") {
         let ago = (std.json.decode<u64>(line[6..]) ?? 0) * 60_000
@@ -166,7 +168,7 @@ priv fn result(ok: bool, value: str) -> str {
 
 priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
     let tabs = [TabState {
-        key: t.key, sounds: t.sounds, muted: t.muted, kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone(), zoom: if t.zoom == 0 { b.prefs.zoom.to_i32() } else { t.zoom }, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, rested: t.rested, crashed: t.crashed, ephemeral: t.ephemeral, blocked: gtkweb.Sys.blocked(shell.ids.of(t.key, shell.ids.PART_VIEW)),
+        key: t.key, sounds: t.sounds, muted: t.muted, uses: t.uses, paused: t.paused, kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone(), zoom: if t.zoom == 0 { b.prefs.zoom.to_i32() } else { t.zoom }, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, rested: t.rested, crashed: t.crashed, ephemeral: t.ephemeral, blocked: gtkweb.Sys.blocked(shell.ids.of(t.key, shell.ids.PART_VIEW)),
     } for t in b.tabs]
     let spaces = [SpaceState { id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart } for s in b.spaces]
     let files = [FileState { number: d.number, name: d.file.name.clone(), path: d.file.path.clone(), url: d.file.url.clone(), site: d.file.site.clone(), state: d.file.state, size: d.file.size, got: d.got, note: d.note(), there: d.there, ephemeral: d.ephemeral, lanes: d.plan.parts.len(), good: d.plan.good, most: d.plan.most, ours: d.planned } for d in b.files]
@@ -174,5 +176,6 @@ priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
     let hits = [HitState { title: h.title.clone(), more: h.more.clone(), note: h.note.clone(), line: h.line.clone() } for h in b.hits]
     let options = ["${it.key}".replace("Key.", "") for it in b.pane.items]
     let ai = [AiState { tab: a.tab, mood: "${a.mood}".replace("Mood.", "").clone(), said: a.said.clone(), doing: a.doing.clone(), done: a.done.clone(), steps: a.steps, cost: a.cost, ticket: a.ticket } for a in b.agents]
-    State { pairs: [[p.left, p.right, p.share] for p in b.pairs], aside: b.aside, past: ["${v.times} ${v.typed} ${v.url} ${v.title}" for v in b.past.all], find: FindState { open: b.finding, words: b.find_words.clone(), count: b.find_places }, ai, ai_open: b.ai_open, mic: gtkweb.Sys.voice_state(), prefs: b.prefs.clone(), options, sections: [s.title.clone() for s in core.options.sections()], searched: b.pane.words.clone(), tasks, todo_view: b.todo.view, editing: b.editing, hits, hit: b.hit, tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
+    let want = for w in b.wants { if w.token == b.want { break "${w.site} ${w.what}" } } else { "" }
+    State { wants: b.wants.len(), want, pairs: [[p.left, p.right, p.share] for p in b.pairs], aside: b.aside, past: ["${v.times} ${v.typed} ${v.url} ${v.title}" for v in b.past.all], find: FindState { open: b.finding, words: b.find_words.clone(), count: b.find_places }, ai, ai_open: b.ai_open, mic: gtkweb.Sys.voice_state(), prefs: b.prefs.clone(), options, sections: [s.title.clone() for s in core.options.sections()], searched: b.pane.words.clone(), tasks, todo_view: b.todo.view, editing: b.editing, hits, hit: b.hit, tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
 }

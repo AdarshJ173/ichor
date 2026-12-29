@@ -52,6 +52,13 @@ pub struct Browser {
     pub generous: Vec<str> = []
     /// Sites a private tab lets ads through on, until Ichor closes.
     pub passing: Vec<str> = []
+    /// What pages wait for, the one on the card and since when it is there, and what private tabs may use until Ichor closes.
+    pub wants: Vec<Want> = []
+    pub want: u32 = 0
+    pub want_since: u64 = 0
+    pub lent: Vec<core.permits.Permit> = []
+    /// What the list under the shield shows now.
+    pub rights: str = ""
     pub ticking: bool = false
     /// The tasks. They are read when somebody first asks for them.
     pub todo: core.todo.Shape = core.todo.Shape {}
@@ -117,7 +124,8 @@ pub fn Browser.ask(mut b: Browser, fresh: bool) needs { gtkweb.Sys } {
         }
     }
     b.field_open = true
-    shell.chrome.field(true, now)
+    gtkweb.Sys.text(shell.ids.FIELD, now)
+    b.claim_escape()
     b.field_hint()
 }
 
@@ -127,7 +135,17 @@ pub fn Browser.ask_private(mut b: Browser) needs { gtkweb.Sys } {
     b.field_hint()
 }
 
-pub fn Browser.location(b: Browser) needs { gtkweb.Sys } {
+/// Escape is Ichor's only while something of Ichor's is up. Otherwise the page gets it.
+pub fn Browser.claim_escape(b: Browser) needs { gtkweb.Sys } {
+    let searching = !b.pane.words.trim().is_empty()
+    if searching { searching = if b.front() is .Some(i) { b.tabs[i].url == core.address.SETTINGS } else { false } }
+    let ours = b.field_open || b.ai_open || b.finding || b.want != 0 || b.editing != 0 || searching
+    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if ours { 1 } else { 0 })
+}
+
+pub fn Browser.location(mut b: Browser) needs { gtkweb.Sys } {
+    b.show_want()
+    b.show_rights()
     let .Some(i) = b.front() else { gtkweb.Sys.own_location("", ""); return }
     let t = b.tabs[i]
     if t.own() { let page = own_page(t.url); gtkweb.Sys.own_location(page.title, page.icon); return }
@@ -147,8 +165,8 @@ pub fn Browser.dismiss(mut b: Browser) needs { gtkweb.Sys } {
     b.field_open = false
     b.field_side = false
     b.suggest("")
-    shell.chrome.field(false, "")
-    if b.ai_open || b.finding { gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, 1) }
+    gtkweb.Sys.palette(0, 0, 0)
+    b.claim_escape()
     b.focus_page()
 }
 
@@ -171,6 +189,7 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
             b.dismiss()
             b.tabs[i].url = url.clone()
             b.tabs[i].typed = asked
+            b.drop_wants(b.tabs[i].key)
             gtkweb.Sys.view_load(b.tabs[i].view(), url)
             if guessed { gtkweb.Sys.view_guessed(b.tabs[i].view()) }
             return
@@ -190,6 +209,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     let alt = mods & 8 != 0
     if key == shell.chrome.ESCAPE {
         if b.editing != 0 { b.stop_rewriting() } else if b.leave_search() { } else if b.field_open && b.shown != 0 { b.dismiss() }
+        else if b.want != 0 { b.answer_want(.Later) }
         else if b.finding { b.find_shut(); b.focus_page() }
         else if b.ai_open { if !b.ai_stop() { b.ai_show(false) } } else if b.shown != 0 { b.dismiss() } else { b.put_away() }
     }
@@ -240,8 +260,11 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && key == 'q' { b.leave() }
 }
 
-pub fn Browser.act(b: Browser, what: i32) needs { gtkweb.Sys } {
-    if b.front() is .Some(i) { gtkweb.Sys.view_do(b.tabs[i].view(), what) }
+pub fn Browser.act(mut b: Browser, what: i32) needs { gtkweb.Sys } {
+    let .Some(i) = b.front() else { return }
+    // A page that waits for the clipboard stands still, and couldn't even leave.
+    b.drop_wants(b.tabs[i].key)
+    gtkweb.Sys.view_do(b.tabs[i].view(), what)
 }
 
 /// One event from GTK or WebKit.
@@ -282,6 +305,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_SPEECH => b.transcribed(ev.a.to_u32(), text)
         gtkweb.EV_LET_GO => { b.walk = [] }
         gtkweb.EV_TURNED => b.turn(ev.a != 0)
+        gtkweb.EV_WANT => b.wanted(ev, text)
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
         gtkweb.EV_CLOSED => { b.closed_window(ev.id) }
         gtkweb.EV_TOGGLE => {
@@ -340,6 +364,10 @@ pub fn Browser.finish(mut b: Browser) needs { gtkweb.Sys } {
 priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     match id {
         shell.ids.VOICE_OK => { b.preference(.VoiceConsent, 1); b.listen() }
+        shell.ids.WANT_YES => b.answer_want(.Allow)
+        shell.ids.WANT_NO => b.answer_want(.Block)
+        shell.ids.WANT_LATER => b.answer_want(.Later)
+        shell.ids.RIGHTS_RESET => b.forget_rights()
         shell.ids.NEW_TAB => b.ask(true)
         shell.ids.PLUS => b.ask(true)
         shell.ids.MAKE => b.make_menu()
@@ -370,7 +398,7 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.FILE_TRUST => b.open_file(b.asked, true)
         shell.ids.EDIT_DELETE => b.remove_space()
         shell.ids.LAUNCH => { gtkweb.Sys.launch(b.outside); b.outside = "" }
-        _ => { if id >= shell.ids.EDIT_TINT { b.edit_click(id) } else { b.page_action(id) } }
+        _ => { if id >= shell.ids.RIGHT { b.flip_right(id - shell.ids.RIGHT) } else if id >= shell.ids.EDIT_TINT { b.edit_click(id) } else { b.page_action(id) } }
     }
 }
 
@@ -392,7 +420,7 @@ priv fn Browser.tab_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     match shell.ids.part(id) {
         shell.ids.PART_CLOSE => b.shut(at)
         shell.ids.PART_HOME => b.go_home(at)
-        shell.ids.PART_SOUND => b.toggle_mute(at)
+        shell.ids.PART_SOUND => { if b.tabs[at].uses != 0 { gtkweb.Sys.capture(b.tabs[at].view(), if b.tabs[at].paused { 1 } else { 2 }) } else { b.toggle_mute(at) } }
         _ => { if b.tabs[at].key != b.shown { b.show(at) } else if b.tabs[at].own() { b.focus_page() } else { b.ask(false) } }
     }
 }
@@ -446,9 +474,11 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         }
         gtkweb.EV_FAILED => { b.tabs[at].failed = true }
         gtkweb.EV_SOUND => { b.tabs[at].sounds = ev.a != 0; shell.chrome.sound(b.tabs[at]) }
+        gtkweb.EV_USES => { b.tabs[at].uses = ev.a.to_u32(); b.tabs[at].paused = ev.a != 0 && ev.a == ev.b; shell.chrome.sound(b.tabs[at]) }
+        gtkweb.EV_CALLED => { b.show(at); gtkweb.Sys.window_present(shell.ids.WINDOW) }
         gtkweb.EV_LOAD => {
             b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
-            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut() }; b.landed(at) }
+            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut() }; b.drop_wants(key); b.landed(at) }
             shell.chrome.busy(key, b.tabs[at].loading)
             if front { b.location() }
             b.ai_load(key, ev.a)
@@ -460,6 +490,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         gtkweb.EV_CRASHED => {
             b.tabs[at].crashed = true
             b.tabs[at].loading = false
+            b.drop_wants(key)
             shell.chrome.busy(key, false)
             if front { b.location() }
         }

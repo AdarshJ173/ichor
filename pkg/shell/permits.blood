@@ -1,0 +1,205 @@
+/// What pages ask the person for, the small card that says so, and what a site may use from then on.
+namespace shell
+
+/// One page that waits. `token` is what the engine calls it.
+pub struct Want { pub token: u32, pub tab: u32, pub what: u32, pub site: str }
+
+/// What the person said to it. `Later` is a no that nobody remembers.
+@derive(Copy, Eq)
+pub enum Said { Allow, Block, Later }
+
+/// A card takes no clicks right after it came. A page could have lured them there.
+priv const SETTLE: u64 = 500
+
+pub fn Browser.wanted(mut b: Browser, ev: gtkweb.RawEvent, url: str) needs { gtkweb.Sys } {
+    let token = ev.a.to_u32()
+    let what = (ev.b & 0xFF).to_u32()
+    let site = core.permits.site_of(url)
+    let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { gtkweb.Sys.answer(token, 0); return }
+    let word = b.word(at, site, what)
+    if ev.b & gtkweb.WANT_QUERY != 0 { gtkweb.Sys.answer(token, match word { .Yes => 1, .No => 0, .Ask => 2 }); return }
+    // The desktop asks which window or screen on its own, so nobody has to say yes twice.
+    if what == core.permits.SCREEN { gtkweb.Sys.answer(token, if site.is_empty() { 0 } else { 1 }); return }
+    if word == .Ask {
+        b.wants.push(Want { token, tab: b.tabs[at].key, what, site })
+        b.show_want()
+        return
+    }
+    gtkweb.Sys.answer(token, if word == .Yes { 1 } else { 0 })
+}
+
+/// What was decided for a site. A private tab has its own answers, and nobody's desktop hears from it.
+priv fn Browser.word(b: Browser, at: u64, site: str, what: u32) -> core.permits.Word {
+    if !b.tabs[at].ephemeral { return core.permits.word(b.prefs.sites, site, what) }
+    if what & core.permits.NOTES != 0 { .No } else { core.permits.word(b.lent, site, what) }
+}
+
+/// Shows what a page on screen waits for, or takes the card away. A page behind waits until somebody looks at it.
+pub fn Browser.show_want(mut b: Browser) needs { gtkweb.Sys } {
+    let at = for i in 0..b.wants.len() { if b.in_sight(b.wants[i].tab) { break i } } else { b.wants.len() }
+    let token: u32 = if at < b.wants.len() { b.wants[at].token } else { 0 }
+    if token == b.want { return }
+    b.want = token
+    b.want_since = gtkweb.Sys.ticks()
+    if token != 0 {
+        let w = b.wants[at]
+        if gtkweb.Sys.exists(shell.ids.WANT_CARD) == 0 { build_want() }
+        for k in core.permits.kinds() { if w.what & k.bit != 0 { gtkweb.Sys.icon(shell.ids.WANT_ICON, k.icon); break } }
+        gtkweb.Sys.text(shell.ids.WANT_SITE, core.address.site_of(w.site))
+        gtkweb.Sys.text(shell.ids.WANT_SAYS, core.permits.wish(w.what))
+    }
+    if gtkweb.Sys.exists(shell.ids.WANT_CARD) != 0 { gtkweb.Sys.visible(shell.ids.WANT_CARD, if token == 0 { 0 } else { 1 }) }
+    b.claim_escape()
+}
+
+pub fn Browser.answer_want(mut b: Browser, said: Said) needs { gtkweb.Sys } {
+    if b.want == 0 || gtkweb.Sys.ticks() - b.want_since < SETTLE { return }
+    let at = for i in 0..b.wants.len() { if b.wants[i].token == b.want { break i } } else { return }
+    let w = b.wants.remove(at) catch { NotFound { .. } => { return } }
+    let yes = said == .Allow
+    if said != .Later { b.decide(w.tab, w.site, w.what, yes) }
+    gtkweb.Sys.answer(w.token, if yes { 1 } else { 0 })
+    // The same answer goes for everything else it was meant for.
+    let left: Vec<Want> = []
+    for other in b.wants {
+        let word = if b.index_of(other.tab) is .Some(i) { b.word(i, other.site, other.what) } else { core.permits.Word.No }
+        if word == .Ask { left.push(Want { token: other.token, tab: other.tab, what: other.what, site: other.site.clone() }) } else { gtkweb.Sys.answer(other.token, if word == .Yes { 1 } else { 0 }) }
+    }
+    b.wants = move left
+    if yes && w.what & core.permits.PLACE != 0 && gtkweb.Sys.place_known() == 0 { gtkweb.Sys.toast("Location is off in your computer’s settings, so no site can see it") }
+    b.show_want()
+    b.focus_page()
+}
+
+/// The page that asked is gone.
+pub fn Browser.drop_wants(mut b: Browser, tab: u32) needs { gtkweb.Sys } {
+    if b.wants.is_empty() { return }
+    for w in b.wants { if w.tab == tab { gtkweb.Sys.answer(w.token, 0) } }
+    b.wants = [Want { token: w.token, tab: w.tab, what: w.what, site: w.site.clone() } for w in b.wants if w.tab != tab]
+    b.show_want()
+}
+
+priv fn Browser.decide(mut b: Browser, tab: u32, site: str, what: u32, yes: bool) needs { gtkweb.Sys } {
+    let .Some(at) = b.index_of(tab) else { return }
+    if b.tabs[at].ephemeral { core.permits.decide(mut b.lent, site, what, yes) } else { core.permits.decide(mut b.prefs.sites, site, what, yes) }
+    b.rights_changed()
+}
+
+pub fn Browser.rights_changed(mut b: Browser) needs { gtkweb.Sys } {
+    b.trust()
+    b.show_rights()
+    b.show_setting(.Rights)
+    b.save_settings()
+}
+
+/// Tells the engine what it has to know before a page asks: who may make calls, and who may notify.
+pub fn Browser.trust(b: Browser) needs { gtkweb.Sys } {
+    let calls = std.text.join([core.permits.sites(b.prefs.sites, core.permits.CALLS, false), core.permits.sites(b.lent, core.permits.CALLS, false)], "\n").trim()
+    gtkweb.Sys.trust(calls, core.permits.sites(b.prefs.sites, core.permits.NOTES, false), core.permits.sites(b.prefs.sites, core.permits.NOTES, true))
+    for t in b.tabs { if t.live && !t.own() { gtkweb.Sys.protect(t.view()) } }
+}
+
+// ---------------------------------------------------------------- the list under the shield
+
+/// The site in front, and what was decided for it.
+priv fn Browser.right_here(b: Browser) -> core.permits.Permit {
+    let .Some(at) = b.front() else { return core.permits.Permit {} }
+    let site = core.permits.site_of(b.tabs[at].url)
+    let all = if b.tabs[at].ephemeral { b.lent } else { b.prefs.sites }
+    if core.permits.of(all, site) is .Some(i) { core.permits.Permit { site, yes: all[i].yes, no: all[i].no } } else { core.permits.Permit { site } }
+}
+
+pub fn Browser.show_rights(mut b: Browser) needs { gtkweb.Sys } {
+    let p = b.right_here()
+    let now = if (p.yes | p.no) == 0 { "" } else { "${p.site} ${p.yes} ${p.no}" }
+    if now == b.rights { return }
+    b.rights = now.clone()
+    gtkweb.Sys.drop_object(shell.ids.RIGHTS)
+    gtkweb.Sys.drop_object(shell.ids.RIGHTS_RESET)
+    for i in 0..core.permits.kinds().len() { gtkweb.Sys.drop_object(shell.ids.RIGHT + i.to_u32()) }
+    gtkweb.Sys.visible(shell.ids.RIGHTS_PLACE, if now.is_empty() { 0 } else { 1 })
+    if !now.is_empty() { build_rights(p) }
+}
+
+/// Turns one of them over: allowed becomes blocked, and the other way round. What runs right now stops.
+pub fn Browser.flip_right(mut b: Browser, at: u32) needs { gtkweb.Sys } {
+    let kinds = core.permits.kinds()
+    let p = b.right_here()
+    if at.to_u64() >= kinds.len() || p.site.is_empty() { return }
+    let bit = kinds[at].bit
+    let yes = p.no & bit != 0
+    b.decide(b.shown, p.site, bit, yes)
+    if !yes { b.stop_recording(p.site, bit) }
+}
+
+/// The site has to ask again.
+pub fn Browser.forget_rights(mut b: Browser) needs { gtkweb.Sys } {
+    let site = b.right_here().site
+    let .Some(at) = b.front() else { return }
+    if b.tabs[at].ephemeral { b.lent = [core.permits.Permit { site: p.site.clone(), yes: p.yes, no: p.no } for p in b.lent if p.site != site] }
+    else { b.prefs.sites = [core.permits.Permit { site: p.site.clone(), yes: p.yes, no: p.no } for p in b.prefs.sites if p.site != site] }
+    b.stop_recording(site, core.permits.CALLS)
+    b.rights_changed()
+}
+
+priv fn Browser.stop_recording(b: Browser, site: str, what: u32) needs { gtkweb.Sys } {
+    for t in b.tabs { if t.uses & what != 0 && core.permits.site_of(t.url) == site { gtkweb.Sys.capture(t.view(), 0) } }
+}
+
+// ---------------------------------------------------------------- how they look
+
+priv fn build_want() needs { gtkweb.Sys } {
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkBox' id='n${shell.ids.WANT_CARD}'>
+            <property name='halign'>center</property>
+            <property name='valign'>start</property>
+            <style><class name='want'/></style>
+            <child><object class='GtkImage' id='n${shell.ids.WANT_ICON}'><property name='valign'>center</property></object></child>
+            <child>
+              <object class='GtkBox'>
+                <property name='orientation'>vertical</property>
+                <property name='hexpand'>1</property>
+                <property name='valign'>center</property>
+                <child><object class='GtkLabel' id='n${shell.ids.WANT_SITE}'><property name='xalign'>0</property><property name='ellipsize'>start</property><property name='max-width-chars'>44</property><style><class name='heading'/></style></object></child>
+                <child><object class='GtkLabel' id='n${shell.ids.WANT_SAYS}'><property name='xalign'>0</property><property name='wrap'>1</property></object></child>
+              </object>
+            </child>
+            <child><object class='GtkButton' id='n${shell.ids.WANT_NO}'><property name='label'>Block</property><property name='valign'>center</property><property name='tooltip-text'>Never ask again on this site</property></object></child>
+            <child><object class='GtkButton' id='n${shell.ids.WANT_YES}'><property name='label'>Allow</property><property name='valign'>center</property><property name='tooltip-text'>Always on this site. You can change it under the shield</property><style><class name='yes'/></style></object></child>
+            <child><object class='GtkButton' id='n${shell.ids.WANT_LATER}'><property name='icon-name'>ic-x</property><property name='valign'>center</property><property name='tooltip-text'>Not now  ·  Esc</property><style><class name='later'/></style></object></child>
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.add(shell.ids.STAGE, shell.ids.WANT_CARD)
+}
+
+priv fn build_rights(p: core.permits.Permit) needs { gtkweb.Sys } {
+    let kinds = core.permits.kinds()
+    let rows: Vec<str> = []
+    for i in 0..kinds.len() {
+        if (p.yes | p.no) & kinds[i].bit == 0 { continue }
+        let may = p.yes & kinds[i].bit != 0
+        rows.push("""
+            <child>
+              <object class='GtkBox'>
+                <child><object class='GtkImage'><property name='icon-name'>ic-${kinds[i].icon}</property></object></child>
+                <child><object class='GtkLabel'><property name='label'>${kinds[i].name}</property><property name='xalign'>0</property><property name='hexpand'>1</property></object></child>
+                <child><object class='GtkButton' id='n${shell.ids.RIGHT + i.to_u32()}'><property name='label'>${if may { "Allowed" } else { "Blocked" }}</property><property name='tooltip-text'>${if may { "Click to block" } else { "Click to allow" }}</property><style><class name='${if may { "may" } else { "not" }}'/></style></object></child>
+              </object>
+            </child>
+            """)
+    }
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkBox' id='n${shell.ids.RIGHTS}'>
+            <property name='orientation'>vertical</property>
+            <property name='hexpand'>1</property>
+            <style><class name='rights'/></style>
+            ${std.text.join(rows, "")}
+            <child><object class='GtkButton' id='n${shell.ids.RIGHTS_RESET}'><property name='label'>Ask me again</property><property name='halign'>start</property><style><class name='clear'/></style></object></child>
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.add(shell.ids.RIGHTS_PLACE, shell.ids.RIGHTS)
+}

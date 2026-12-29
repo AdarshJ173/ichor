@@ -1,0 +1,42 @@
+namespace core.permits
+
+test "only pages that nobody could have changed on the way may ask" {
+    assert site_of("https://Meet.Example/abc?x=1#y") == "https://meet.example"
+    assert site_of("https://meet.example:8443/a") == "https://meet.example:8443"
+    assert site_of("http://localhost:3000/a") == "http://localhost:3000" && site_of("http://127.0.0.1:81/") == "http://127.0.0.1:81"
+    for bad in ["http://meet.example/", "http://192.168.0.7/", "http://127.evil.example/", "http://localhost.example/", "file:///home/a.html", "about:blank", "ichor:todo", "data:text/html,x", ""] {
+        assert site_of(bad).is_empty()
+    }
+    // A name in front of the host is not the host.
+    assert site_of("https://meet.example@evil.example/") == "https://evil.example"
+}
+
+test "a word counts for everything asked at once, and a no counts more" {
+    let all: Vec<Permit> = []
+    let a = "https://a.example"
+    assert word(all, a, CAMERA) == .Ask && word(all, "", CAMERA) == .No
+    decide(mut all, a, CAMERA, true)
+    assert word(all, a, CAMERA) == .Yes && word(all, a, CALLS) == .Ask && word(all, a, PLACE) == .Ask
+    decide(mut all, a, MIC, false)
+    assert word(all, a, CALLS) == .No && word(all, a, CAMERA) == .Yes
+    decide(mut all, a, CALLS, true)
+    assert word(all, a, CALLS) == .Yes && all.len() == 1
+    assert word(all, "https://b.example", CAMERA) == .Ask
+    // Which screen is asked anew every time.
+    decide(mut all, a, SCREEN, true)
+    assert word(all, a, SCREEN) == .Ask
+}
+
+test "a damaged file gives nobody more than they had" {
+    let all = sound([
+        Permit { site: "https://a.example", yes: 3, no: 1 },
+        Permit { site: "http://b.example", yes: 3 },
+        Permit { site: "https://c.example/path", yes: 3 },
+        Permit { site: "https://a.example", yes: 31 },
+        Permit { site: "https://d.example", yes: 32 },
+        Permit { site: "", yes: 1 },
+    ])
+    assert all.len() == 1 && all[0].yes == 2 && all[0].no == 1
+    assert sites(all, CALLS, false) == "https://a.example" && sites(all, NOTES, false).is_empty()
+    assert listing(all) == "a.example: microphone; not camera"
+}

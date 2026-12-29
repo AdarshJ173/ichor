@@ -25,7 +25,7 @@ pub fn Browser.find_shut(mut b: Browser) needs { gtkweb.Sys } {
 /// Escape and Shift+Enter belong to the page again when nothing of Ichor's is over it.
 priv fn Browser.find_keys(b: Browser, on: bool) needs { gtkweb.Sys } {
     gtkweb.Sys.window_chord(shell.chrome.ENTER, gtkweb.SHIFT, if on { 1 } else { 0 })
-    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if on || b.field_open || b.ai_open { 1 } else { 0 })
+    b.claim_escape()
 }
 
 pub fn Browser.find_typing(mut b: Browser, text: str) needs { gtkweb.Sys } {

@@ -29,6 +29,7 @@ pub enum Key {
     Notices
     Shield
     LetThrough
+    Rights
     History
     Forget
     Cookies
@@ -205,6 +206,7 @@ pub fn all() -> Vec<Item> {
 
         Item { section: PRIVACY, group: "Ads and trackers", key: .Shield, kind: .Switch, title: "Block ads and trackers", note: "To let one site through, use the shield next to its address.", also: "adblock ad blocker adblocker protection shields easylist" },
         Item { section: PRIVACY, group: "Ads and trackers", key: .LetThrough, kind: .Act, title: "Sites you let through", names: ["Block there too"], lasting: true },
+        Item { section: PRIVACY, group: "What sites may use", key: .Rights, kind: .Act, title: "You have decided for these", also: "camera microphone location notifications clipboard permission allow block website", names: ["Ask again"], lasting: true },
         Item { section: PRIVACY, group: "History", key: .History, kind: .Switch, title: "Remember where you were", note: "Pages come back while you type in the address field. Only on this computer, and never from a private tab.", also: "history visited suggestions address bar autocomplete", lasting: true },
         Item { section: PRIVACY, group: "History", key: .Forget, kind: .Act, title: "Forget where you were", also: "clear delete history browsing data visited", names: ["Clear…"], lasting: true },
         Item { section: PRIVACY, group: "What sites leave behind", key: .Cookies, kind: .Pick, title: "Cookies from other sites", note: "They follow you around the web. A few sign-ins need them.", also: "third party tracking", names: ["Blocked", "Allowed"] },

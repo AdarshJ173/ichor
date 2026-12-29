@@ -1,0 +1,106 @@
+/// What sites may use once the person has said so: a camera, a microphone, where they are, notifications, what was copied.
+/// Pure: it only remembers and compares.
+namespace core.permits
+
+pub const CAMERA: u32 = 1
+pub const MIC: u32 = 2
+pub const PLACE: u32 = 4
+pub const NOTES: u32 = 8
+pub const CLIPS: u32 = 16
+/// Never remembered: the desktop itself asks which window or screen, every time.
+pub const SCREEN: u32 = 32
+
+pub const CALLS: u32 = 3
+priv const KEPT: u32 = 31
+
+/// `site` is where its pages come from, such as `https://meet.example`.
+@derive(std.Json)
+pub struct Permit { pub site: str = "", pub yes: u32 = 0, pub no: u32 = 0 }
+
+@derive(Copy, Eq, Show)
+pub enum Word { Yes, No, Ask }
+
+pub struct Kind { pub bit: u32, pub name: str, pub icon: str }
+
+pub fn kinds() -> Vec<Kind> {
+    [
+        Kind { bit: CAMERA, name: "Camera", icon: "camera" },
+        Kind { bit: MIC, name: "Microphone", icon: "mic" },
+        Kind { bit: PLACE, name: "Location", icon: "map-pin" },
+        Kind { bit: NOTES, name: "Notifications", icon: "bell" },
+        Kind { bit: CLIPS, name: "What you copied", icon: "clipboard" },
+    ]
+}
+
+/// The site a page belongs to, or nothing when its pages may not ask: what they say could have been changed on the way.
+pub fn site_of(url: str) -> str {
+    let host = core.address.site_of(url)
+    if host.is_empty() { return "" }
+    if url.starts_with("https://") { return "https://$host" }
+    let name = core.address.name_of(host)
+    let here = name == "localhost" || name.ends_with(".localhost") || name == "[::1]" || (name.starts_with("127.") && core.address.ipv4(name).is_some())
+    if here { "http://$host" } else { "" }
+}
+
+pub fn of(all: Vec<Permit>, site: str) -> Option<u64> {
+    for i in 0..all.len() { if all[i].site == site { return .Some(i) } }
+    .None
+}
+
+/// Whether a site may use all of `what`.
+pub fn word(all: Vec<Permit>, site: str, what: u32) -> Word {
+    if site.is_empty() || what == 0 { return .No }
+    let .Some(i) = of(all, site) else { return .Ask }
+    if all[i].no & what != 0 { .No } else if all[i].yes & what == what { .Yes } else { .Ask }
+}
+
+pub fn decide(mut all: Vec<Permit>, site: str, what: u32, yes: bool) {
+    let bits = what & KEPT
+    if site.is_empty() || bits == 0 { return }
+    let at = of(all, site) ?? all.len()
+    if at == all.len() { all.push(Permit { site: site.clone() }) }
+    all[at].yes = if yes { all[at].yes | bits } else { all[at].yes & ~bits }
+    all[at].no = if yes { all[at].no & ~bits } else { all[at].no | bits }
+}
+
+/// Only what makes sense comes back from a file.
+pub fn sound(all: Vec<Permit>) -> Vec<Permit> {
+    let out: Vec<Permit> = []
+    for p in all {
+        let no = p.no & KEPT
+        let yes = p.yes & KEPT & ~no
+        if site_of(p.site) == p.site && !p.site.is_empty() && (yes | no) != 0 && of(out, p.site).is_none() { out.push(Permit { site: p.site.clone(), yes, no }) }
+    }
+    out
+}
+
+/// The sites that may use any of `what`, one per line, or with `no` those that may not.
+pub fn sites(all: Vec<Permit>, what: u32, no: bool) -> str {
+    std.text.join([p.site.clone() for p in all if (if no { p.no } else { p.yes }) & what != 0], "\n")
+}
+
+/// "wants to use your camera and microphone"
+pub fn wish(what: u32) -> str {
+    match what {
+        CAMERA => "wants to use your camera"
+        MIC => "wants to use your microphone"
+        CALLS => "wants to use your camera and microphone"
+        PLACE => "wants to know where you are"
+        NOTES => "wants to send you notifications"
+        _ => "wants to see what you copied"
+    }
+}
+
+/// One line for each site: "meet.example: camera, microphone; not location".
+pub fn listing(all: Vec<Permit>) -> str {
+    let lines: Vec<str> = []
+    for p in all {
+        let may = [core.address.lower(k.name) for k in kinds() if p.yes & k.bit != 0]
+        let not = [core.address.lower(k.name) for k in kinds() if p.no & k.bit != 0]
+        let parts: Vec<str> = []
+        if !may.is_empty() { parts.push(std.text.join(may, ", ")) }
+        if !not.is_empty() { parts.push("not ${std.text.join(not, ", ")}") }
+        lines.push("${core.address.site_of(p.site)}: ${std.text.join(parts, "; ")}")
+    }
+    std.text.join(lines, "\n")
+}

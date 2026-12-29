@@ -84,6 +84,21 @@ pub const PAGES_SIDE: u32 = 217
 pub const HALVES: u32 = 218
 pub const HALF_LEFT: u32 = 219
 pub const HALF_RIGHT: u32 = 220
+/// The card that says what a page wants to use.
+pub const WANT_CARD: u32 = 221
+pub const WANT_ICON: u32 = 222
+pub const WANT_SITE: u32 = 223
+pub const WANT_SAYS: u32 = 224
+pub const WANT_YES: u32 = 225
+pub const WANT_NO: u32 = 226
+pub const WANT_LATER: u32 = 227
+/// What the site in front may use, under the shield: the place for it, the list, and a button for each kind.
+pub const RIGHTS_PLACE: u32 = 228
+pub const RIGHTS: u32 = 229
+pub const RIGHTS_RESET: u32 = 230
+pub const SHIELD: u32 = 231
+pub const RIGHT: u32 = 232
+// 240 to 247 belong to the clock of a reminder, see reminders.h.
 
 /// The kinds of things that can be dragged. Each lands only where its kind is welcome.
 pub const DRAG_TASK: u32 = 1
@@ -104,7 +119,7 @@ pub const PART_HOME: u32 = 7
 /// The button that brings the tab to the front. It lies beside the small ones, never around them: a button inside
 /// a button gets no clicks.
 pub const PART_FACE: u32 = 8
-/// Only there while the page plays something.
+/// Only there while the page plays or records something.
 pub const PART_SOUND: u32 = 9
 
 pub fn of(tab: u32, part: u32) -> u32 { tab * TAB_BLOCK + part }

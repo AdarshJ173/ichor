@@ -70,6 +70,9 @@ enum {
     EV_FOUND = 40,
     EV_TURNED = 41,
     EV_SOUND = 42,
+    EV_WANT = 43,
+    EV_USES = 44,
+    EV_CALLED = 45,
 };
 
 static GArray *g_events;
@@ -122,7 +125,7 @@ static gpointer get(uint32_t id, GType type) {
 
 static void put(uint32_t id, gpointer object) {
     g_object_ref_sink(object);
-    g_hash_table_replace(g_objects, GUINT_TO_POINTER(id), object);
+    if (!g_hash_table_replace(g_objects, GUINT_TO_POINTER(id), object)) g_critical("ichor: two things have the number %u", id);
 }
 
 #define WIDGET(id) ((GtkWidget *)get((id), GTK_TYPE_WIDGET))
@@ -492,6 +495,7 @@ void ic_watch(uint32_t id, int32_t fd) {
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
     if (e == WEBKIT_LOAD_COMMITTED) {
         g_object_set_data(G_OBJECT(v), "ic-acted", NULL);
+        g_object_set_data_full(G_OBJECT(v), "ic-here", g_strdup(webkit_web_view_get_uri(v)), g_free);
         g_object_set_data(G_OBJECT(v), "ic-trouble", DATA(g_object_get_data(G_OBJECT(v), "ic-trouble") == DATA(2)));
     }
     push(EV_LOAD, ID(id), (int64_t)e, g_get_monotonic_time(), webkit_web_view_get_uri(v));
@@ -546,6 +550,7 @@ void ic_mute(uint32_t id, int32_t on) {
 #include "links.h"
 #include "rest.h"
 #include "find.h"
+#include "permits.h"
 
 static void wire_view(uint32_t id, GtkWidget *v) {
     connect_tab_icon(WEBKIT_WEB_VIEW(v), id);
@@ -562,6 +567,11 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_signal_connect(v, "notify::uri", G_CALLBACK(on_uri), DATA(id));
     g_signal_connect(v, "notify::estimated-load-progress", G_CALLBACK(on_progress), DATA(id));
     g_signal_connect(v, "notify::is-playing-audio", G_CALLBACK(on_sound), DATA(id));
+    g_signal_connect(v, "query-permission-state", G_CALLBACK(on_query), DATA(id));
+    g_signal_connect(v, "show-notification", G_CALLBACK(on_note), DATA(id));
+    g_signal_connect(v, "notify::camera-capture-state", G_CALLBACK(on_capture), DATA(id));
+    g_signal_connect(v, "notify::microphone-capture-state", G_CALLBACK(on_capture), DATA(id));
+    g_signal_connect(v, "notify::display-capture-state", G_CALLBACK(on_capture), DATA(id));
     g_signal_connect(v, "web-process-terminated", G_CALLBACK(on_crashed), DATA(id));
     g_signal_connect(v, "enter-fullscreen", G_CALLBACK(on_cinema), GINT_TO_POINTER(1));
     g_signal_connect(v, "leave-fullscreen", G_CALLBACK(on_cinema), NULL);
@@ -574,7 +584,9 @@ void ic_view(uint32_t id, int32_t jar, uint32_t like) {
     static gboolean first = TRUE;
     if (first) {
         first = FALSE;
-        if (!configure_extension()) g_printerr("ichor: using built-in WebKit rules only. Run tools/filters.sh for extended blocking.\n");
+        page_module = configure_extension();
+        if (!page_module) g_printerr("ichor: basic blocking only, and no calls. Run tools/filters.sh for the rest.\n");
+        g_signal_connect(webkit_web_context_get_default(), "initialize-notification-permissions", G_CALLBACK(note_rules), NULL);
     }
     WebKitWebView *other = VIEW(like);
     g_autoptr(WebKitNetworkSession) session = other ? g_object_ref(webkit_web_view_get_network_session(other)) : open_jar(jar);

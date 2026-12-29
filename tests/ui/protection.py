@@ -16,5 +16,4 @@ if __name__ == "__main__":
                 b.loaded()
                 print(launch, b.tab, b.eval("window.first"), b.eval("typeof RTCPeerConnection"))
                 assert b.eval("window.first") == ["none", "block"]
-                assert b.eval("typeof RTCPeerConnection") == "undefined"
                 assert b.eval("typeof Notification === 'undefined' || Notification.permission !== 'granted'")

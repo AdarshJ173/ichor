@@ -64,6 +64,14 @@ pub const EV_FOUND: u32 = 40
 pub const EV_TURNED: u32 = 41
 /// A page began to play sound (`a` is 1) or stopped. A muted one counts too.
 pub const EV_SOUND: u32 = 42
+/// A page wants to use something, or to know whether it may: `a` is a token for `answer`, `b` what it is about, as in
+/// `core.permits`, and `WANT_QUERY` when it only asks how things are. The text says where the page is.
+pub const EV_WANT: u32 = 43
+pub const WANT_QUERY: i64 = 256
+/// What a page records now (`a`) and what of it is paused (`b`).
+pub const EV_USES: u32 = 44
+/// The person clicked a notification of this page.
+pub const EV_CALLED: u32 = 45
 
 pub const AI_BROKE: i64 = 0
 pub const AI_PIECE: i64 = 1
@@ -245,6 +253,11 @@ pub extern service Sys {
     fn let_through(hosts: [u8]) = "ic_let_through"
     fn protect(id: u32) = "ic_protect"
     fn cookies(all: i32) = "ic_cookies"
+    fn answer(token: u32, yes: i32) = "ic_answer"
+    fn capture(id: u32, state: i32) = "ic_capture"
+    fn trust(calls: [u8], notes: [u8], quiet: [u8]) = "ic_trust"
+    fn place_known() -> i32 = "ic_place_known"
+    fn pretend() = "ic_pretend"
     fn clear(jar: i32, sites: i32) = "ic_clear"
     fn ask_folder(id: u32, now: [u8]) = "ic_ask_folder"
     fn ask_place(id: u32, path: [u8]) = "ic_ask_place"

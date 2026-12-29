@@ -97,13 +97,53 @@ static gboolean before_send(WebKitWebPage *page, WebKitURIRequest *req, WebKitUR
     return TRUE;
 }
 
+// Sites that may use the camera or microphone, as "https://host".
+static char **call_sites;
+
+// The page that is really there. While another one is on its way, webkit_web_page_get_uri() already names that.
+static const char *here(WebKitWebPage *page) {
+    WebKitFrame *main = g_object_get_data(G_OBJECT(page), "ichor-main");
+    return main ? webkit_frame_get_uri(main) : NULL;
+}
+
 static gboolean on_message(WebKitWebPage *page, WebKitUserMessage *msg, gpointer data) {
     (void)page; (void)data;
+    const char *name = webkit_user_message_get_name(msg);
+    char ***list = !strcmp(name, "ichor-open") ? &open_hosts : !strcmp(name, "ichor-calls") ? &call_sites : NULL;
     GVariant *param = webkit_user_message_get_parameters(msg);
-    if (strcmp(webkit_user_message_get_name(msg), "ichor-open") || !param || !g_variant_is_of_type(param, G_VARIANT_TYPE_STRING)) return FALSE;
-    g_strfreev(open_hosts);
-    open_hosts = *g_variant_get_string(param, NULL) ? g_strsplit(g_variant_get_string(param, NULL), "\n", -1) : NULL;
+    if (!list || !param || !g_variant_is_of_type(param, G_VARIANT_TYPE_STRING)) return FALSE;
+    g_strfreev(*list);
+    *list = *g_variant_get_string(param, NULL) ? g_strsplit(g_variant_get_string(param, NULL), "\n", -1) : NULL;
     return TRUE;
+}
+
+static gboolean may_call(WebKitWebPage *page) {
+    const char *uri = here(page);
+    if (!call_sites || !is_http(uri)) return FALSE;
+    const char *host = strstr(uri, "://") + 3;
+    g_autofree char *site = g_strndup(uri, (gsize)(host - uri) + strcspn(host, "/?#"));
+    return g_strv_contains((const char *const *)call_sites, site);
+}
+
+// WebKitGTK shows every page the addresses this computer has at home and in a VPN: it leaves them in the candidates
+// of a connection. So until a site may use the camera or microphone, its connections go through relays only, which
+// have none of them. A proxy and not a subclass, because a class would lead back to the one it replaces.
+static const char shy[] =
+    "(may => { const N = window.RTCPeerConnection; if (!N) return;"
+    " const { construct, apply, defineProperty } = Reflect, own = N.prototype, set = own.setConfiguration;"
+    " const safe = c => may() ? c : { ...c, iceTransportPolicy: 'relay' };"
+    " const P = new Proxy(N, { construct: (t, a, n) => construct(t, [safe(a[0])], n) });"
+    " const put = (o, k, value) => defineProperty(o, k, { value, writable: true, configurable: true, enumerable: false });"
+    " put(own, 'constructor', P); put(own, 'setConfiguration', function setConfiguration(c) { return apply(set, this, [safe(c)]); });"
+    " put(window, 'RTCPeerConnection', P); if ('webkitRTCPeerConnection' in window) put(window, 'webkitRTCPeerConnection', P); })";
+
+static void new_window(WebKitScriptWorld *scope, WebKitWebPage *page, WebKitFrame *frame, gpointer unused) {
+    (void)unused;
+    if (webkit_frame_is_main_frame(frame)) g_object_set_data_full(G_OBJECT(page), "ichor-main", g_object_ref(frame), g_object_unref);
+    g_autoptr(JSCContext) ctx = webkit_frame_get_js_context_for_script_world(frame, scope);
+    g_autoptr(JSCValue) guard = jsc_context_evaluate(ctx, shy, sizeof shy - 1);
+    g_autoptr(JSCValue) may = jsc_value_new_function(ctx, "may", G_CALLBACK(may_call), g_object_ref(page), g_object_unref, G_TYPE_BOOLEAN, 0);
+    g_autoptr(JSCValue) done = jsc_value_function_call(guard, JSC_TYPE_VALUE, may, G_TYPE_NONE);
 }
 
 static char *css_lookup(const char *classes, const char *ids, gpointer uri) {
@@ -137,5 +177,6 @@ G_MODULE_EXPORT void webkit_web_process_extension_initialize(WebKitWebProcessExt
     engine = rust_content_blocker_create(ichor_rules, (uintptr_t)ichor_rules_end - (uintptr_t)ichor_rules, NULL, leave_mapped);
     world = webkit_script_world_new_with_name("io.ichor.cosmetic");
     g_signal_connect(world, "window-object-cleared", G_CALLBACK(new_document), NULL);
+    g_signal_connect(webkit_script_world_get_default(), "window-object-cleared", G_CALLBACK(new_window), NULL);
     g_signal_connect(extension, "page-created", G_CALLBACK(created), NULL);
 }

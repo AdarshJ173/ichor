@@ -12,14 +12,14 @@ static gboolean configure_extension(void) {
     if (!binary || stat(binary, &exe) != 0) return FALSE;
     g_autofree char *parent = g_path_get_dirname(binary);
     g_autofree char *dir = g_build_filename(parent, "extensions", NULL);
-    g_autofree char *module = g_build_filename(dir, "ichor-filter.so", NULL);
+    g_autofree char *module = g_build_filename(dir, "ichor-page.so", NULL);
     if (!trusted_path(parent, exe.st_uid, TRUE) || !trusted_path(dir, exe.st_uid, TRUE) ||
         !trusted_path(module, exe.st_uid, FALSE)) return FALSE;
     g_autoptr(GDir) folder = g_dir_open(dir, 0, NULL);
     if (!folder) return FALSE;
     const char *name;
     while ((name = g_dir_read_name(folder))) {
-        if (strcmp(name, "ichor-filter.so")) return FALSE;
+        if (strcmp(name, "ichor-page.so")) return FALSE;
     }
     WebKitWebContext *context = webkit_web_context_get_default();
     webkit_web_context_add_path_to_sandbox(context, dir, TRUE);
@@ -49,10 +49,12 @@ static void guard(WebKitWebView *web, const char *url) {
     g_object_set_data(G_OBJECT(web), "ic-open", open ? web : NULL);
 }
 
+static char *call_sites;  // see permits.h
+
 // The lists live in the page's own process.
 static void tell_page(WebKitWebView *web) {
-    WebKitUserMessage *msg = webkit_user_message_new("ichor-open", g_variant_new_string(let_through ? let_through : ""));
-    webkit_web_view_send_message_to_page(web, msg, NULL, NULL, NULL);
+    webkit_web_view_send_message_to_page(web, webkit_user_message_new("ichor-open", g_variant_new_string(let_through ? let_through : "")), NULL, NULL, NULL);
+    webkit_web_view_send_message_to_page(web, webkit_user_message_new("ichor-calls", g_variant_new_string(call_sites ? call_sites : "")), NULL, NULL, NULL);
 }
 
 void ic_let_through(const uint8_t *hosts, size_t n) {
@@ -76,7 +78,7 @@ static gboolean on_filter_message(WebKitWebView *view, WebKitUserMessage *msg, g
     if (!strcmp(name, "ichor-engine")) {
         g_object_set_data(G_OBJECT(view), "ic-engine", GUINT_TO_POINTER(value != 0));
         // A new process, which knows nothing yet.
-        if (let_through && *let_through) tell_page(view);
+        if ((let_through && *let_through) || (call_sites && *call_sites)) tell_page(view);
     } else if (!strcmp(name, "ichor-count")) {
         g_object_set_data(G_OBJECT(view), "ic-blocked", GUINT_TO_POINTER(value));
     } else return FALSE;

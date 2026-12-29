@@ -52,6 +52,7 @@ priv fn Browser.applies(b: Browser, it: core.options.Item) -> bool {
     if it.lasting && b.private_window { return false }
     if it.key == .Custom { return b.pane.asking || b.prefs.engine == 5 }
     if it.key == .LetThrough { return !b.prefs.open.is_empty() }
+    if it.key == .Rights { return !b.prefs.sites.is_empty() }
     true
 }
 
@@ -82,7 +83,7 @@ priv fn Browser.arrange_settings(mut b: Browser) needs { gtkweb.Sys } {
     }
     gtkweb.Sys.visible(shell.ids.SET_NONE, if any { 0 } else { 1 })
     shell.pane.turn(b.pane.sections, b.pane.at, searching)
-    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if searching || b.field_open { 1 } else { 0 })
+    b.claim_escape()
 }
 
 priv fn Browser.show_option(b: Browser, at: u64) needs { gtkweb.Sys } {
@@ -91,6 +92,7 @@ priv fn Browser.show_option(b: Browser, at: u64) needs { gtkweb.Sys } {
     let main = shell.ids.option(at.to_u32(), shell.ids.OPTION_MAIN)
     if it.key == .Custom { if !b.pane.asking { gtkweb.Sys.text(main, b.prefs.custom) } }
     else if it.key == .LetThrough { b.option_note(.LetThrough, std.text.join(b.prefs.open, ", "), false) }
+    else if it.key == .Rights { b.option_note(.Rights, core.permits.listing(b.prefs.sites), false) }
     else if it.key == .Folder { b.option_note(.Folder, b.folder(), false) }
     else if it.key == .Main {
         let ours = gtkweb.Sys.default_browser(0)
@@ -193,6 +195,7 @@ priv fn Browser.settings_act(mut b: Browser, key: core.options.Key) needs { gtkw
     match key {
         .Reset => gtkweb.Sys.confirm(shell.ids.SET_RESET, "Put every setting back?", "Everything on this page will be as it was when Ichor was new. Your tabs, spaces, tasks and downloads stay.", "Reset", 1)
         .LetThrough => { b.prefs.open = []; b.preference(key, 0); b.arrange_settings() }
+        .Rights => { b.prefs.sites = []; b.rights_changed(); b.arrange_settings() }
         .Cached => b.clear_data(0)
         .Signed => gtkweb.Sys.confirm(shell.ids.SET_CLEAR, "Clear cookies and site data?", "You will be signed out of every site, in all spaces.", "Clear", 1)
         .Forget => b.ask_forget()
@@ -218,7 +221,7 @@ priv fn Browser.reset_settings(mut b: Browser) needs { gtkweb.Sys } {
     b.prefs = core.preferences.Settings {}
     b.pane.asking = false
     b.apply_settings()
-    b.save_settings()
+    b.rights_changed()
     b.changed()
     for i in 0..b.pane.items.len() { b.show_option(i) }
     b.arrange_settings()

@@ -22,6 +22,9 @@ pub struct Tab {
     /// It plays sound now. And: the person doesn't want to hear it.
     pub sounds: bool = false
     pub muted: bool = false
+    /// What it records, as in `core.permits`, and that the person has paused it.
+    pub uses: u32 = 0
+    pub paused: bool = false
     /// Percent, or 0 for the usual size.
     pub zoom: i32 = 0
     /// When it left the front, in milliseconds since some moment.
@@ -280,6 +283,7 @@ priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkw
     let place = b.place_of(at)
     let t = b.take(at)
     b.part(t.key)
+    b.drop_wants(t.key)
     b.ai_gone(t.key)
     b.walk = []
     if t.live && !t.own() {
@@ -289,6 +293,7 @@ priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkw
     t.live = false
     t.loading = false
     t.sounds = false
+    t.uses = 0
     if !remember || t.ephemeral { forget(t); return }
     b.closed.push(Closed { tab: move t, place, batch: b.batch })
     if b.closed.len() > 100 { let old = b.closed.remove(0) catch { NotFound { .. } => { return } }; forget(old.tab) }
@@ -380,6 +385,8 @@ pub fn Browser.sleep(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.tabs[at].loading = false
     b.tabs[at].crashed = false
     b.tabs[at].sounds = false
+    b.tabs[at].uses = 0
+    b.drop_wants(key)
     shell.chrome.sound(b.tabs[at])
     shell.chrome.busy(key, false)
     shell.chrome.settle(b.tabs[at])

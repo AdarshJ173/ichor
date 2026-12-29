@@ -72,11 +72,9 @@ static WebKitNetworkSession *new_session(int32_t jar) {
     return session;
 }
 
-static gboolean deny_request(WebKitWebView *v, WebKitPermissionRequest *req, gpointer data) {
-    (void)v; (void)data;
-    webkit_permission_request_deny(req);
-    return TRUE;
-}
+// Whether our own module runs in the pages' processes, see filters.h.
+static gboolean page_module;
+static gboolean on_request(WebKitWebView *v, WebKitPermissionRequest *req, gpointer unused);
 
 // What the person wants from the engine. It is kept as numbers until there is a first page: a window without one
 // shouldn't pay for an engine.
@@ -131,8 +129,9 @@ static WebKitSettings *engine_settings(void) {
     webkit_settings_set_allow_file_access_from_file_urls(s, FALSE);
     webkit_settings_set_allow_universal_access_from_file_urls(s, FALSE);
     webkit_settings_set_enable_developer_extras(s, FALSE);
-    webkit_settings_set_enable_webrtc(s, FALSE);
-    webkit_settings_set_enable_media_stream(s, FALSE);
+    // Without it nobody would keep a page's connections from giving away this computer's addresses.
+    webkit_settings_set_enable_webrtc(s, page_module);
+    webkit_settings_set_enable_media_stream(s, page_module);
     webkit_settings_set_media_playback_requires_user_gesture(s, TRUE);
     webkit_settings_set_enable_page_cache(s, TRUE);
     feature(s, "GlobalPrivacyControl", TRUE);  // tells sites not to sell or share what they learn
@@ -145,7 +144,7 @@ static WebKitSettings *engine_settings(void) {
 void ic_hurry(int32_t on) { if (engine) feature(engine, "HiddenPageDOMTimerThrottling", !on); }
 
 static GtkWidget *configure_view(GtkWidget *v) {
-    g_signal_connect(v, "permission-request", G_CALLBACK(deny_request), NULL);
+    g_signal_connect(v, "permission-request", G_CALLBACK(on_request), NULL);
     return v;
 }
 

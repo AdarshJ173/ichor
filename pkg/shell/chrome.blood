@@ -55,6 +55,8 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.SCRIM, "scrim")
     gtkweb.Sys.bind(shell.ids.SUBMIT, "submit")
     gtkweb.Sys.bind(shell.ids.PAUSE, "pause")
+    gtkweb.Sys.bind(shell.ids.RIGHTS_PLACE, "rights")
+    gtkweb.Sys.bind(shell.ids.SHIELD, "shield")
     gtkweb.Sys.bind(shell.ids.ZOOM_IN, "larger")
     gtkweb.Sys.bind(shell.ids.ZOOM_OUT, "smaller")
     gtkweb.Sys.bind(shell.ids.ZOOM_RESET, "reset_zoom")
@@ -99,14 +101,6 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.window_chord(F11, 0, 1)
     gtkweb.Sys.window_chord(LEFT, gtkweb.ALT, 1)
     gtkweb.Sys.window_chord(RIGHT, gtkweb.ALT, 1)
-}
-
-/// Shows or hides the address field. Escape is Ichor's only while the field is up; otherwise the page gets it.
-pub fn field(open: bool, text: str) needs { gtkweb.Sys } {
-    let on = if open { 1 } else { 0 }
-    if open { gtkweb.Sys.text(shell.ids.FIELD, text) }
-    gtkweb.Sys.window_chord(ESCAPE, 0, on)
-    if !open { gtkweb.Sys.palette(0, 0, 0) }
 }
 
 /// A page of the sidebar for one space: its name, its pins, a line, and its open tabs.
@@ -303,12 +297,13 @@ priv fn tool(parent: u32, id: u32, icon: str, hint: str) needs { gtkweb.Sys } {
     gtkweb.Sys.add(parent, id)
 }
 
-/// The small speaker of a tab that plays sound or may not. A click on it turns the sound off or on.
+/// The small mark of a tab that records, plays sound, or may not. A click on it pauses the one or mutes the other.
 pub fn sound(t: shell.Tab) needs { gtkweb.Sys } {
     let row = shell.ids.of(t.key, shell.ids.PART_ROW)
     let mark = shell.ids.of(t.key, shell.ids.PART_SOUND)
-    let on = t.sounds || t.muted
+    let on = t.sounds || t.muted || t.uses != 0
     gtkweb.Sys.class(row, "sounds", if t.sounds && !t.muted { 1 } else { 0 })
+    gtkweb.Sys.class(row, "records", if t.uses != 0 && !t.paused { 1 } else { 0 })
     if t.kind == core.session.STAR { return }
     if gtkweb.Sys.exists(mark) == 0 {
         if !on { return }
@@ -318,6 +313,14 @@ pub fn sound(t: shell.Tab) needs { gtkweb.Sys } {
         gtkweb.Sys.insert(shell.ids.of(t.key, shell.ids.PART_TOOLS), mark, 0)
     }
     gtkweb.Sys.visible(mark, if on { 1 } else { 0 })
+    if t.uses != 0 {
+        let camera = t.uses & core.permits.CAMERA != 0
+        let screen = t.uses & core.permits.SCREEN != 0
+        gtkweb.Sys.icon(mark, if t.paused { if camera { "camera-off" } else { "mic-off" } } else if screen { "screen-share" } else if camera { "camera" } else { "mic" })
+        let what = if screen { "your screen" } else if t.uses & core.permits.CALLS == core.permits.CALLS { "your camera and microphone" } else if camera { "your camera" } else { "your microphone" }
+        gtkweb.Sys.hint(mark, if t.paused { "Paused. Click to go on" } else { "Uses $what. Click to pause" })
+        return
+    }
     gtkweb.Sys.icon(mark, if t.muted { "volume-x" } else { "volume-2" })
     gtkweb.Sys.hint(mark, if t.muted { "Unmute  ·  Ctrl+M" } else { "Mute  ·  Ctrl+M" })
 }

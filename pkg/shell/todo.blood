@@ -164,7 +164,7 @@ priv fn Browser.rewrite(mut b: Browser, number: u32) needs { gtkweb.Sys } {
     if b.editing == number { return }
     if b.editing != 0 { shell.tasks.rewrite(b.editing, false, "") }
     b.editing = number
-    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, 1)
+    b.claim_escape()
     shell.tasks.rewrite(number, true, b.todo.tasks[i].text)
 }
 
@@ -192,7 +192,7 @@ priv fn Browser.rewritten(mut b: Browser, number: u32, text: str, entered: bool)
 pub fn Browser.stop_rewriting(mut b: Browser) needs { gtkweb.Sys } {
     let number = b.editing
     b.editing = 0
-    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if b.field_open { 1 } else { 0 })
+    b.claim_escape()
     shell.tasks.rewrite(number, false, "")
 }
 
