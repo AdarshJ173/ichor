@@ -199,6 +199,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && key == ' ' { b.ai_toggle() }
     else if ctrl && key == 'f' { b.find_open() }
     else if ctrl && key == 'h' { b.open_past() }
+    else if ctrl && key == 'm' { if b.front() is .Some(i) { b.toggle_mute(i) } }
     else if key == shell.chrome.F3 || (ctrl && key == 'g') || key == shell.chrome.ENTER { b.find_step(shift) }
     else if key == shell.chrome.F10 { gtkweb.Sys.unroll(shell.ids.MENU) }
     else if ctrl && key == 'j' { gtkweb.Sys.unroll(shell.ids.FILES) }
@@ -391,6 +392,7 @@ priv fn Browser.tab_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     match shell.ids.part(id) {
         shell.ids.PART_CLOSE => b.shut(at)
         shell.ids.PART_HOME => b.go_home(at)
+        shell.ids.PART_SOUND => b.toggle_mute(at)
         _ => { if b.tabs[at].key != b.shown { b.show(at) } else if b.tabs[at].own() { b.focus_page() } else { b.ask(false) } }
     }
 }
@@ -443,6 +445,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
             if ev.a == 0 && b.tabs[at].arrived { let title = b.tabs[at].title.clone(); b.visited(at, title) }
         }
         gtkweb.EV_FAILED => { b.tabs[at].failed = true }
+        gtkweb.EV_SOUND => { b.tabs[at].sounds = ev.a != 0; shell.chrome.sound(b.tabs[at]) }
         gtkweb.EV_LOAD => {
             b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
             if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut() }; b.landed(at) }

@@ -21,6 +21,7 @@ pub fn Browser.tab_menu(b: Browser, at: u64, x: i32, y: i32) needs { gtkweb.Sys 
     if !t.own() {
         page.push(shell.menus.item("Copy link", shell.menus.COPY))
         page.push(shell.menus.item("Duplicate", shell.menus.DUPLICATE))
+        if t.sounds || t.muted { page.push(shell.menus.keyed(if t.muted { "Unmute" } else { "Mute" }, shell.menus.MUTE, "<Control>m")) }
     }
     page.push(shell.menus.keyed("Rename…", shell.menus.RENAME, "F2"))
     if b.pair_of(t.key).is_some() { page.push(shell.menus.keyed("Separate the two pages", shell.menus.PART, if b.in_sight(t.key) { "<Control><Alt>v" } else { "" })) }
@@ -95,6 +96,7 @@ pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs
         shell.menus.TO_NEW => b.send_to_new(at)
         shell.menus.SPLIT => { let key = b.tabs[at].key; if key == b.shown { b.ask_beside() } else { b.split(b.shown, key, false) } }
         shell.menus.PART => b.part(b.tabs[at].key)
+        shell.menus.MUTE => b.toggle_mute(at)
         _ => ()
     }
 }

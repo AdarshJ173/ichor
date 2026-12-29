@@ -106,3 +106,15 @@ test "a file from a newer Ichor still opens" {
     let s = decode(r#"{"tabs":[{"url":"https://a.net/","title":"A","later":{"x":[1]}}],"active":0,"future":true}"#)
     assert s.tabs.len() == 1 && s.active == 0
 }
+
+test "pages that share the window come back together, whatever a damaged file says" {
+    let back = decode(r#"{"tabs":[
+        {"url":"https://a.net/","title":"A","space":1},{"url":"file:///etc/passwd","title":"No","space":1},{"url":"https://b.net/","title":"B","space":1},
+        {"url":"https://c.net/","title":"C","space":2},{"url":"https://d.net/","title":"D","kind":2}],
+        "spaces":[{"id":1},{"id":2}],
+        "pairs":[{"left":0,"right":2,"share":9000},{"left":2,"right":4},{"left":1,"right":3},{"left":3,"right":3},{"left":3,"right":900},
+        {"left":0,"right":3},{"left":4,"right":3,"share":300}]}"#)
+    // The first is good, though the tab between them stays behind. The next ones are taken, gone, the same page twice, nowhere, and
+    // in two spaces. A favorite goes with a tab of any space that shares its sign-ins.
+    assert ["${p.left} ${p.right} ${p.share}" for p in back.pairs] == ["0 1 800", "3 2 300"]
+}

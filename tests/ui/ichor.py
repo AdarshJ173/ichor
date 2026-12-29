@@ -25,7 +25,7 @@ KEYS = {
 LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
 # The numbers the shell gives its parts, see pkg/shell/ids.blood.
 SPACE, FILE, TODO, SETTINGS = 0x10000000, 0x20000000, 0x30000000, 0x50000000
-PART = {"view": 0, "row": 1, "close": 3, "home": 7}
+PART = {"view": 0, "row": 1, "close": 3, "home": 7, "sound": 9}
 SPACE_PART = {"head": 1, "more": 5, "clear": 8, "new": 9, "dot": 11}
 FILE_PART = {"row": 0, "face": 1, "yes": 6, "again": 7, "show": 8, "no": 9}
 TASK_PART = {"row": 0, "tick": 1, "face": 3, "edit": 5, "more": 11, "gone": 12, "bell": 13}

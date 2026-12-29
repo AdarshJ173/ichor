@@ -19,6 +19,9 @@ pub struct Tab {
     /// Only visible or previously visited tabs need an engine view.
     pub live: bool = false
     pub crashed: bool = false
+    /// It plays sound now. And: the person doesn't want to hear it.
+    pub sounds: bool = false
+    pub muted: bool = false
     /// Percent, or 0 for the usual size.
     pub zoom: i32 = 0
     /// When it left the front, in milliseconds since some moment.
@@ -191,6 +194,7 @@ pub fn Browser.wake(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if b.tabs[at].own() { let url = b.tabs[at].url.clone(); b.wake_own(url); shell.chrome.settle(b.tabs[at]); return }
     gtkweb.Sys.view(view, b.jar_of(at), 0)
     gtkweb.Sys.add(shell.ids.PAGES, view)
+    if b.tabs[at].muted { gtkweb.Sys.mute(view, 1) }
     b.size_up(at)
     if !b.tabs[at].url.is_empty() {
         b.tabs[at].loading = true
@@ -284,6 +288,7 @@ priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkw
     }
     t.live = false
     t.loading = false
+    t.sounds = false
     if !remember || t.ephemeral { forget(t); return }
     b.closed.push(Closed { tab: move t, place, batch: b.batch })
     if b.closed.len() > 100 { let old = b.closed.remove(0) catch { NotFound { .. } => { return } }; forget(old.tab) }
@@ -374,6 +379,8 @@ pub fn Browser.sleep(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.tabs[at].live = false
     b.tabs[at].loading = false
     b.tabs[at].crashed = false
+    b.tabs[at].sounds = false
+    shell.chrome.sound(b.tabs[at])
     shell.chrome.busy(key, false)
     shell.chrome.settle(b.tabs[at])
     b.changed()
@@ -433,6 +440,14 @@ pub fn Browser.toggle_pin(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 pub fn Browser.toggle_star(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if b.tabs[at].kind == core.session.STAR { b.file(at, core.session.TAB, b.here(), 0) }
     else { b.file(at, core.session.STAR, b.jar(b.space), core.session.LIMIT) }
+}
+
+/// Turns the sound of a page off or on. What it plays goes on.
+pub fn Browser.toggle_mute(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if b.tabs[at].own() { return }
+    b.tabs[at].muted = !b.tabs[at].muted
+    gtkweb.Sys.mute(b.tabs[at].view(), if b.tabs[at].muted { 1 } else { 0 })
+    shell.chrome.sound(b.tabs[at])
 }
 
 pub fn Browser.duplicate(mut b: Browser, at: u64) needs { gtkweb.Sys } {

@@ -83,7 +83,7 @@ pub fn build() needs { gtkweb.Sys } {
 
     let ctrl = gtkweb.CTRL
     let both = gtkweb.CTRL | gtkweb.SHIFT
-    for c in "tlwrqspjfgh, 1234567890=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
+    for c in "tlwrqspjfghm, 1234567890=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
     for c in "trnelcs+dkg".chars() { gtkweb.Sys.window_chord(c, both, 1) }
     for c in "zv".chars() { gtkweb.Sys.window_chord(c, gtkweb.CTRL | gtkweb.ALT, 1) }
     for c in "123456789".chars() { gtkweb.Sys.window_chord(c, gtkweb.ALT, 1) }
@@ -263,6 +263,7 @@ pub fn add_row(t: shell.Tab, at: u64) needs { gtkweb.Sys } {
         gtkweb.Sys.add(face, icon)
         gtkweb.Sys.add(row, face)
         settle(t)
+        sound(t)
         return
     }
     let line = shell.ids.of(t.key, shell.ids.PART_LINE)
@@ -289,6 +290,7 @@ pub fn add_row(t: shell.Tab, at: u64) needs { gtkweb.Sys } {
     gtkweb.Sys.add(row, face)
     gtkweb.Sys.add(row, tools)
     settle(t)
+    sound(t)
     gtkweb.Sys.insert(list_of(t.kind, t.space), row, at.to_i32())
 }
 
@@ -299,6 +301,25 @@ priv fn tool(parent: u32, id: u32, icon: str, hint: str) needs { gtkweb.Sys } {
     gtkweb.Sys.align(id, gtkweb.CENTER, gtkweb.CENTER)
     gtkweb.Sys.hint(id, hint)
     gtkweb.Sys.add(parent, id)
+}
+
+/// The small speaker of a tab that plays sound or may not. A click on it turns the sound off or on.
+pub fn sound(t: shell.Tab) needs { gtkweb.Sys } {
+    let row = shell.ids.of(t.key, shell.ids.PART_ROW)
+    let mark = shell.ids.of(t.key, shell.ids.PART_SOUND)
+    let on = t.sounds || t.muted
+    gtkweb.Sys.class(row, "sounds", if t.sounds && !t.muted { 1 } else { 0 })
+    if t.kind == core.session.STAR { return }
+    if gtkweb.Sys.exists(mark) == 0 {
+        if !on { return }
+        gtkweb.Sys.button(mark)
+        for name in ["shut", "sound"] { gtkweb.Sys.class(mark, name, 1) }
+        gtkweb.Sys.align(mark, gtkweb.CENTER, gtkweb.CENTER)
+        gtkweb.Sys.insert(shell.ids.of(t.key, shell.ids.PART_TOOLS), mark, 0)
+    }
+    gtkweb.Sys.visible(mark, if on { 1 } else { 0 })
+    gtkweb.Sys.icon(mark, if t.muted { "volume-x" } else { "volume-2" })
+    gtkweb.Sys.hint(mark, if t.muted { "Unmute  ·  Ctrl+M" } else { "Mute  ·  Ctrl+M" })
 }
 
 /// Shows whether a pin sleeps and whether it has wandered off its own page.
@@ -323,7 +344,7 @@ pub fn arrange(owner: u32, keys: Vec<u32>, narrow: bool) needs { gtkweb.Sys } {
 }
 
 pub fn remove_row(key: u32) needs { gtkweb.Sys } {
-    for part in shell.ids.PART_ROW..shell.ids.PART_FACE + 1 { gtkweb.Sys.drop_object(shell.ids.of(key, part)) }
+    for part in shell.ids.PART_ROW..shell.ids.PART_SOUND + 1 { gtkweb.Sys.drop_object(shell.ids.of(key, part)) }
 }
 
 pub fn mark(key: u32, on: bool) needs { gtkweb.Sys } {

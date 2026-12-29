@@ -62,6 +62,8 @@ pub const EV_AI: u32 = 39
 pub const EV_FOUND: u32 = 40
 /// Of two pages side by side, the person turned to the left one, or to the right one when `a` is 1.
 pub const EV_TURNED: u32 = 41
+/// A page began to play sound (`a` is 1) or stopped. A muted one counts too.
+pub const EV_SOUND: u32 = 42
 
 pub const AI_BROKE: i64 = 0
 pub const AI_PIECE: i64 = 1
@@ -222,6 +224,7 @@ pub extern service Sys {
     fn insert(box_id: u32, child: u32, at: i32) = "ic_insert"
     fn stack_show(stack: u32, child: u32) = "ic_stack_show"
     fn lay(left: u32, right: u32) = "ic_lay"
+    fn mute(id: u32, on: i32) = "ic_mute"
     fn share(part: i32) = "ic_share"
     fn shared() -> i32 = "ic_shared"
     fn arrange(box_id: u32, children: [u32]) = "ic_arrange"

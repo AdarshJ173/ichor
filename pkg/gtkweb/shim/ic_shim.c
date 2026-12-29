@@ -69,6 +69,7 @@ enum {
     EV_AI = 39,
     EV_FOUND = 40,
     EV_TURNED = 41,
+    EV_SOUND = 42,
 };
 
 static GArray *g_events;
@@ -532,6 +533,16 @@ static void on_progress(WebKitWebView *v, GParamSpec *p, gpointer id) {
     push(EV_PROGRESS, ID(id), (int64_t)(webkit_web_view_get_estimated_load_progress(v) * 1000), 0, NULL);
 }
 
+static void on_sound(WebKitWebView *v, GParamSpec *p, gpointer id) {
+    (void)p;
+    push(EV_SOUND, ID(id), webkit_web_view_is_playing_audio(v), 0, NULL);
+}
+
+void ic_mute(uint32_t id, int32_t on) {
+    WebKitWebView *v = VIEW(id);
+    if (v) webkit_web_view_set_is_muted(v, on != 0);
+}
+
 #include "links.h"
 #include "rest.h"
 #include "find.h"
@@ -550,6 +561,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_signal_connect(v, "notify::title", G_CALLBACK(on_title), DATA(id));
     g_signal_connect(v, "notify::uri", G_CALLBACK(on_uri), DATA(id));
     g_signal_connect(v, "notify::estimated-load-progress", G_CALLBACK(on_progress), DATA(id));
+    g_signal_connect(v, "notify::is-playing-audio", G_CALLBACK(on_sound), DATA(id));
     g_signal_connect(v, "web-process-terminated", G_CALLBACK(on_crashed), DATA(id));
     g_signal_connect(v, "enter-fullscreen", G_CALLBACK(on_cinema), GINT_TO_POINTER(1));
     g_signal_connect(v, "leave-fullscreen", G_CALLBACK(on_cinema), NULL);

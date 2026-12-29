@@ -15,6 +15,7 @@ pub const CLOSE_BELOW: u32 = 11
 pub const TO_NEW: u32 = 12
 pub const SPLIT: u32 = 13
 pub const PART: u32 = 14
+pub const MUTE: u32 = 15
 
 pub const EDIT: u32 = 20
 pub const NEW_SPACE: u32 = 21

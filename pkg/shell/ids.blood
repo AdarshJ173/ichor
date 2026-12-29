@@ -104,6 +104,8 @@ pub const PART_HOME: u32 = 7
 /// The button that brings the tab to the front. It lies beside the small ones, never around them: a button inside
 /// a button gets no clicks.
 pub const PART_FACE: u32 = 8
+/// Only there while the page plays something.
+pub const PART_SOUND: u32 = 9
 
 pub fn of(tab: u32, part: u32) -> u32 { tab * TAB_BLOCK + part }
 pub fn is_tab(id: u32) -> bool { id >= FIRST_TAB * TAB_BLOCK && id < SPACE_BASE }

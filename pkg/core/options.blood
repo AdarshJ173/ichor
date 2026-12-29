@@ -226,6 +226,7 @@ pub fn all() -> Vec<Item> {
         keys("Tabs", "Pin the tab, or let it go", "Ctrl Shift D"),
         keys("Tabs", "Give the tab a name", "F2"),
         keys("Tabs", "Two pages side by side, or one again", "Ctrl Alt V"),
+        keys("Tabs", "Sound of the tab off and on", "Ctrl M"),
         keys("Tabs", "Close all open tabs of the space", "Ctrl Shift K"),
         keys("Page", "Search or type an address", "Ctrl L"),
         keys("Page", "Reload", "Ctrl R"),
