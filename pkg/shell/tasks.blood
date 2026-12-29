@@ -221,7 +221,7 @@ priv fn field(view: u32, g: u64, note: str, layout: str) -> str {
 }
 
 /// Builds the card of a task. It has no place yet.
-pub fn add(number: u32) needs { gtkweb.Sys } {
+priv fn add(number: u32) needs { gtkweb.Sys } {
     let n = shell.ids.task(number, 0)
     gtkweb.Sys.build("""
         <interface>
@@ -240,7 +240,6 @@ pub fn add(number: u32) needs { gtkweb.Sys } {
                     <child><object class='GtkLabel' id='n${n + shell.ids.TASK_TEXT}'><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><property name='width-chars'>4</property></object></child>
                   </object>
                 </child>
-                <child><object class='GtkEntry' id='n${n + shell.ids.TASK_EDIT}'><property name='visible'>0</property><property name='hexpand'>1</property><property name='width-chars'>4</property><property name='max-length'>2000</property><style><class name='rewrite'/></style></object></child>
                 <child>
                   <object class='GtkBox' id='n${n + shell.ids.TASK_CHIPS}'>
                     <property name='spacing'>6</property>
@@ -270,6 +269,7 @@ pub fn remove(number: u32) needs { gtkweb.Sys } {
 /// Everything on a card. What its place says already is not said twice.
 pub fn draw(t: core.todo.Task, view: u32, today: i64) needs { gtkweb.Sys } {
     let n = shell.ids.task(t.id, 0)
+    if gtkweb.Sys.exists(n) == 0 { return }
     let done = t.stage == core.todo.DONE
     let day = t.due > 0 && !done && !(view == core.todo.LIST && t.due == today)
     let flag = t.important && !done && view != core.todo.MATRIX
@@ -289,22 +289,30 @@ pub fn draw(t: core.todo.Task, view: u32, today: i64) needs { gtkweb.Sys } {
     show(n + shell.ids.TASK_CHIPS, day || flag || rush || doing)
 }
 
-/// Swaps the text of a card for an entry, or back.
+/// Swaps the text of a card for an entry, or back. The entry only exists that long: it is the heaviest part of a card.
 pub fn rewrite(number: u32, on: bool, text: str) needs { gtkweb.Sys } {
-    let n = shell.ids.task(number, 0)
-    if on { gtkweb.Sys.text(n + shell.ids.TASK_EDIT, text) }
-    show(n + shell.ids.TASK_EDIT, on)
-    show(n + shell.ids.TASK_FACE, !on)
-    if on { gtkweb.Sys.focus(n + shell.ids.TASK_EDIT) }
+    let entry = shell.ids.task(number, shell.ids.TASK_EDIT)
+    show(shell.ids.task(number, shell.ids.TASK_FACE), !on)
+    if !on { gtkweb.Sys.drop_object(entry); return }
+    gtkweb.Sys.build("<interface><object class='GtkEntry' id='n$entry'><property name='hexpand'>1</property><property name='width-chars'>4</property><property name='max-length'>2000</property><style><class name='rewrite'/></style></object></interface>")
+    gtkweb.Sys.insert(shell.ids.task(number, shell.ids.TASK_BODY), entry, 0)
+    gtkweb.Sys.text(entry, text)
+    gtkweb.Sys.focus(entry)
 }
 
-/// Puts every card in its place. While something is dragged the empty places show as well, so it can land there.
+/// Puts every card in its place and builds those that are looked at for the first time. While something is dragged the
+/// empty places show as well, so it can land there.
 pub fn arrange(s: core.todo.Shape, today: i64, dragging: bool) needs { gtkweb.Sys } {
     for g in 0..core.todo.groups(s.view) {
         let ids = s.members(s.view, g, today)
         let n = ids.len()
         let full = (s.view == core.todo.LIST && g == 3) || (s.view == core.todo.BOARD && g == 2)
         if full && n > DONE_SHOWN { ids.truncate(DONE_SHOWN) }
+        for id in ids {
+            if gtkweb.Sys.exists(shell.ids.task(id, 0)) != 0 { continue }
+            add(id)
+            if s.find(id) is .Some(i) { draw(s.tasks[i], s.view, today) }
+        }
         gtkweb.Sys.arrange(shell.ids.place(shell.ids.PLACE, s.view, g), [shell.ids.task(id, shell.ids.TASK_ROW) for id in ids])
         gtkweb.Sys.text(shell.ids.place(shell.ids.PLACE_COUNT, s.view, g), if n == 0 { "" } else { "$n" })
         if s.view == core.todo.LIST { show(shell.ids.place(shell.ids.PLACE_PART, s.view, g), n > 0 || dragging) }

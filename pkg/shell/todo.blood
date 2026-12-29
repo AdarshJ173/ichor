@@ -30,7 +30,6 @@ pub fn Browser.todo_wake(mut b: Browser) needs { gtkweb.Sys } {
         b.todo_built = true
         shell.tasks.build()
         gtkweb.Sys.add(shell.ids.PAGES, shell.ids.TODO_PAGE)
-        for t in b.todo.tasks { shell.tasks.add(t.id) }
         shell.tasks.turn(b.todo.view)
         b.todo_place(-1)
     }
@@ -90,7 +89,6 @@ pub fn Browser.write_task(mut b: Browser, typed: str, into: i64) -> Option<core.
     let number = b.todo.add(d, now)
     if number == 0 { return .None }
     if into >= 0 { b.todo.put(number, b.todo.view, into.to_u64(), 0, today, now) }
-    if b.todo_built { shell.tasks.add(number) }
     b.todo_redraw(number)
     .Some(d)
 }
@@ -243,9 +241,7 @@ priv fn Browser.clear_done(mut b: Browser) needs { gtkweb.Sys } {
 priv fn Browser.undelete(mut b: Browser) needs { gtkweb.Sys } {
     while !b.todo_gone.is_empty() {
         let last = b.todo_gone.pop() catch { NotFound { .. } => { break } }
-        let number = last.task.id
         b.todo.tasks.insert(std.num.min(last.at, b.todo.tasks.len()), move last.task) catch { NotFound { .. } => { continue } }
-        if b.todo_built { shell.tasks.add(number) }
     }
     b.todo_draw(true)
     b.todo_changed()

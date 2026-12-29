@@ -170,6 +170,8 @@ static void leave(GtkWidget *w) {
     }
 }
 
+int32_t ic_exists(uint32_t id) { return g_hash_table_contains(g_objects, DATA(id)); }
+
 // Forgets an object. A widget still inside a window leaves it first.
 void ic_drop(uint32_t id) {
     GtkWidget *w = WIDGET(id);
