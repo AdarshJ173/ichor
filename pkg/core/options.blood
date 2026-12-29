@@ -25,6 +25,7 @@ pub enum Key {
     Custom
     Speech
     VoiceConsent
+    Notices
     Reset
 }
 
@@ -56,6 +57,7 @@ pub const TABS: u64 = 2
 pub const SEARCH: u64 = 3
 pub const SHORTCUTS: u64 = 4
 pub const ABOUT: u64 = 5
+pub const SYSTEM: u64 = 6
 
 pub struct Section { pub title: str, pub icon: str, pub says: str }
 
@@ -84,6 +86,7 @@ pub fn sections() -> Vec<Section> {
         Section { title: "Search", icon: "search", says: "Where your words go when you press Enter" },
         Section { title: "Shortcuts", icon: "keyboard", says: "Everything the keyboard can do" },
         Section { title: "About", icon: "info", says: "What you are using" },
+        Section { title: "System", icon: "bell", says: "Reminders and downloads" },
     ]
 }
 
@@ -175,6 +178,8 @@ pub fn all() -> Vec<Item> {
         keys("Window", "Menu", "F10"),
         keys("Window", "Fullscreen", "F11"),
         keys("Window", "Quit", "Ctrl Q"),
+
+        Item { section: SYSTEM, group: "Tasks", key: .Notices, kind: .List, title: "Desktop reminders", note: "Alerts can appear even when Ichor is closed. Paused reminders wait until you resume them. Do Not Disturb is respected.", also: "notifications to-do todo alarm dynamic island snooze background desktop", names: ["Top center", "System notifications", "Pause alerts"], lasting: true },
 
         Item { section: ABOUT, key: .Reset, kind: .Act, title: "Put every setting back", note: "Your tabs, spaces, tasks and downloads stay as they are.", also: "reset default factory", names: ["Reset…"] },
     ]

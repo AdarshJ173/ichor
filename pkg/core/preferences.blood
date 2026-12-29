@@ -5,6 +5,7 @@ namespace core.preferences
 pub struct Settings {
     pub theme: u32 = 0
     pub night: u32 = 2
+    pub notices: u32 = 0
     pub speech: u32 = 0
     pub voice_consent: bool = false
     pub engine: u32 = 0
@@ -73,6 +74,7 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Jump => bit(s.jump)
         .Nap => s.nap
         .Recent => bit(s.recent)
+        .Notices => s.notices
         .Speech => s.speech
         .VoiceConsent => bit(s.voice_consent)
         .Engine => s.engine
@@ -99,6 +101,7 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Jump => { s.jump = on }
         .Nap => { s.nap = value }
         .Recent => { s.recent = on }
+        .Notices => { s.notices = value }
         .Speech => { s.speech = value }
         .VoiceConsent => { s.voice_consent = on }
         .Engine => { s.engine = value }
