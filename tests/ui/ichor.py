@@ -214,6 +214,14 @@ class Ichor:
             raise ValueError(answer["error"])
         return answer["value"]
 
+    def turn(self, *moves):
+        """What the AI does and sees: does these moves at once, if any, and gives back what went wrong and the page."""
+        answer = self.ask("turn " + json.dumps("\n".join(moves)))
+        if not answer["ok"]:
+            raise ValueError(answer["error"])
+        notes, _, page = answer["value"].rpartition("\n---\n")
+        return notes.strip(), page
+
     def shot(self, path):
         assert self.ask("shot " + path)["ok"], f"no picture written to {path}"
 

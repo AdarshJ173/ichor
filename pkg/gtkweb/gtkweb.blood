@@ -247,6 +247,7 @@ pub extern service Sys {
     fn busy(id: u32) -> i32 = "ic_busy"
     fn view_do(id: u32, what: i32) = "ic_view_do"
     fn view_eval(id: u32, world: [u8], js: [u8], token: i64) = "ic_view_eval"
+    fn view_turn(id: u32, moves: [u8], token: i64) = "ic_view_turn"
     fn view_snapshot(id: u32, path: [u8]) = "ic_view_snapshot"
 
     fn fetch(view: u32, jar: i32, url: [u8]) -> u32 = "ic_fetch"

@@ -3,7 +3,7 @@
 ///
 /// It connects to a Unix socket the test already listens on, then reads one command per line and answers each
 /// with one line of JSON: `state`, `shot PATH`, `eval JS`, `open URL`, `show N`,
-/// `where ID`, `later MINUTES`, `quit`.
+/// `where ID`, `later MINUTES`, `turn "MOVES"`, `quit`.
 namespace drive
 
 priv const WIRE: u32 = 12
@@ -123,6 +123,12 @@ priv fn obey(mut b: shell.Browser, marks: Marks, line: str) -> Option<str> needs
     if line.starts_with("eval ") {
         let .Some(at) = b.front() else { return .Some(result(false, "no tab")) }
         gtkweb.Sys.view_eval(b.tabs[at].view(), "", line[5..], 0)
+        return .None
+    }
+    // The AI's own look at the page, or its moves: a JSON string, so that it fits on one line.
+    if line.starts_with("turn ") {
+        let .Some(at) = b.front() else { return .Some(result(false, "no tab")) }
+        gtkweb.Sys.view_turn(b.tabs[at].view(), std.json.decode<str>(line[5..]) ?? "", 0)
         return .None
     }
     .Some(result(false, "unknown command"))

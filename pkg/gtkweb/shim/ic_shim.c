@@ -624,6 +624,39 @@ void ic_view_eval(uint32_t id, const uint8_t *world, size_t world_n, const uint8
     webkit_web_view_evaluate_javascript(v, (const char *)js, (gssize)n, name, NULL, NULL, on_result, ask);
 }
 
+// The AI looks at a page, after doing `moves` there when there are any. See ui/agent.js.
+#define AGENT_WORLD "io.ichor.agent"
+static void on_turn(GObject *o, GAsyncResult *r, gpointer data) {
+    g_autofree Ask *ask = data;
+    g_autoptr(GError) err = NULL;
+    g_autoptr(JSCValue) v = webkit_web_view_call_async_javascript_function_finish(WEBKIT_WEB_VIEW(o), r, &err);
+    g_autofree char *json = v ? jsc_value_to_json(v, 0) : NULL;
+    push(EV_RESULT, ask->id, ask->token, json != NULL, json ? json : err ? err->message : NULL);
+}
+
+void ic_view_turn(uint32_t id, const uint8_t *moves, size_t n, int64_t token) {
+    static const char script[] = {
+#embed "ui/agent.js" suffix(,)
+        0
+    };
+    WebKitWebView *v = VIEW(id);
+    if (!v) { push(EV_RESULT, id, token, 0, "no such view"); return; }
+    if (n) {
+        // The person asked for this, so it may open a window or save a file like their own click.
+        windows_opened = files_started = 0;
+        g_object_set_data(G_OBJECT(v), "ic-acted", v);
+    }
+    // WebKit forgets a world, and with it the numbers of things, when nothing holds on to it. A handler does.
+    webkit_user_content_manager_register_script_message_handler(webkit_web_view_get_user_content_manager(v), "ichor", AGENT_WORLD);
+    g_autofree char *text = DUP(moves, n);
+    GVariantDict said;
+    g_variant_dict_init(&said, NULL);
+    g_variant_dict_insert(&said, "moves", "s", text);
+    Ask *ask = g_new(Ask, 1);
+    *ask = (Ask){ id, token };
+    webkit_web_view_call_async_javascript_function(v, script, -1, g_variant_dict_end(&said), AGENT_WORLD, NULL, NULL, on_turn, ask);
+}
+
 typedef struct { uint32_t id; char *path; } Snap;
 
 static void on_snapshot(GObject *o, GAsyncResult *r, gpointer data) {
