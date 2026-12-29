@@ -50,3 +50,46 @@ pub fn compile(rules: &str) -> Vec<u8> {
     let slice = std::ptr::slice_from_raw_parts_mut(bytes.data, bytes.length);
     unsafe { Box::from_raw(slice) }.into_vec()
 }
+
+#[cfg(test)]
+mod integration {
+    use super::*;
+
+    unsafe extern "C" fn keep(_: *mut c_void) {}
+
+    #[test]
+    fn round_trip_through_ladybird_abi() {
+        let rules = "||ads.example.com^\n@@||ads.example.com/keep.js$script\n/hit.png$image\n##.ad-banner\nexample.org##.sponsor";
+        let compiled = compile(rules);
+        let mut aligned = vec![0u64; compiled.len().div_ceil(8)];
+        // SAFETY: the u64 allocation is at least compiled.len() bytes and outlives the engine.
+        unsafe {
+            let ptr = aligned.as_mut_ptr().cast::<u8>();
+            ptr.copy_from_nonoverlapping(compiled.as_ptr(), compiled.len());
+            let raw = rust_content_blocker_create(ptr, compiled.len(), std::ptr::null_mut(), keep);
+            let engine = raw.as_ref().unwrap();
+            let top = "https://example.org/";
+            let check = |url: &str, kind: &str| {
+                let r = rust_content_blocker_check(
+                    Some(engine),
+                    Span::new(url.as_bytes()),
+                    Span::new(top.as_bytes()),
+                    Span::new(kind.as_bytes()),
+                    Span::new(b"GET"),
+                );
+                rust_content_blocker_free_string(r.rewritten_url.data, r.rewritten_url.length);
+                rust_content_blocker_free_string(r.redirect.data, r.redirect.length);
+                r.blocked
+            };
+            assert!(check("https://ads.example.com/x.js", "script"));
+            assert!(!check("https://ads.example.com/keep.js", "script"));
+            assert!(!check("https://ads.example.com.invalid/", "script"));
+            assert!(check("https://example.org/hit.png", "image"));
+            assert!(!check("https://example.org/hit.png", "script"));
+            let css = cosmetic_css_for_url(engine, top, &["ad-banner"], &[]);
+            assert!(css.contains(".ad-banner") && css.contains(".sponsor"));
+            rust_content_blocker_free(raw);
+            assert!(rust_content_blocker_create(ptr, 7, std::ptr::null_mut(), keep).is_null());
+        }
+    }
+}
