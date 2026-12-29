@@ -24,10 +24,12 @@ KEYS = {
 
 LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
 # The numbers the shell gives its parts, see pkg/shell/ids.blood.
-SPACE = 0x10000000
+SPACE, FILE = 0x10000000, 0x20000000
 PART = {"view": 0, "row": 1, "close": 3, "home": 7}
 SPACE_PART = {"head": 1, "more": 5, "clear": 8, "new": 9, "dot": 11}
-FRAME = {"side": 3, "back": 16, "forward": 17, "address": 19, "field": 8, "fold": 14, "unfold": 15, "reload": 18, "make": 38, "stars": 36, "edit_name": 41, "edit_apart": 42, "edit_tint": 48, "edit_icon": 64, "rename": 45}
+FILE_PART = {"row": 0, "face": 1, "yes": 6, "again": 7, "show": 8, "no": 9}
+FRAME = {"side": 3, "back": 16, "forward": 17, "address": 19, "field": 8, "fold": 14, "unfold": 15, "reload": 18, "make": 38, "stars": 36, "edit_name": 41, "edit_apart": 42, "edit_tint": 48, "edit_icon": 64, "rename": 45,
+         "files": 200, "files_list": 201, "files_folder": 205, "files_clear": 206, "menu": 212}
 
 
 class Seat:
@@ -83,6 +85,12 @@ class Seat:
         self._session("NotifyPointerButton", "(ib)", button, False)
         time.sleep(0.05)
 
+    def wheel(self, steps):
+        """Turns the mouse wheel; more than 0 goes down."""
+        for _ in range(abs(steps)):
+            self._session("NotifyPointerAxisDiscrete", "(ui)", 0, 1 if steps > 0 else -1)
+        time.sleep(0.05)
+
     def double(self, x, y):
         """A double click, about as fast as a person does it."""
         self.move(x, y)
@@ -132,16 +140,18 @@ class Ichor:
                 raise ValueError(f"Ichor went away while asked: {line}\n{log.read()[-3000:]}")
         return json.loads(answer)
 
-    def where(self, thing, part=None):
-        """The middle of a widget: where("make"), where(tab, "row") or where(space, "dot"), as state lists them."""
+    def where(self, thing, part=None, seconds=3):
+        """The middle of a widget: where("make"), where(tab, "row"), where(space, "dot") or where(file, "face"), as state lists them."""
         if part is None:
             number = FRAME[thing]
         elif "key" in thing:
             number = thing["key"] * 16 + PART[part]
+        elif "number" in thing:
+            number = FILE + thing["number"] * 16 + FILE_PART[part]
         else:
             number = SPACE + thing["id"] * 16 + SPACE_PART[part]
         # A click that arrives within a frame or two of a layout change still hits the old layout, so wait until it stands still.
-        end = time.monotonic() + 3
+        end = time.monotonic() + seconds
         last, since = None, 0
         while time.monotonic() < end:
             answer = self.ask(f"where {number}")
