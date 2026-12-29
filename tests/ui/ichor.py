@@ -24,12 +24,14 @@ KEYS = {
 
 LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
 # The numbers the shell gives its parts, see pkg/shell/ids.blood.
-SPACE, FILE = 0x10000000, 0x20000000
+SPACE, FILE, TODO = 0x10000000, 0x20000000, 0x30000000
 PART = {"view": 0, "row": 1, "close": 3, "home": 7}
 SPACE_PART = {"head": 1, "more": 5, "clear": 8, "new": 9, "dot": 11}
 FILE_PART = {"row": 0, "face": 1, "yes": 6, "again": 7, "show": 8, "no": 9}
+TASK_PART = {"row": 0, "tick": 1, "face": 3, "edit": 5, "more": 11, "gone": 12}
 FRAME = {"side": 3, "back": 16, "forward": 17, "address": 19, "field": 8, "fold": 14, "unfold": 15, "reload": 18, "make": 38, "stars": 36, "edit_name": 41, "edit_apart": 42, "edit_tint": 48, "edit_icon": 64, "rename": 45,
-         "files": 200, "files_list": 201, "files_folder": 205, "files_clear": 206, "menu": 212}
+         "files": 200, "files_list": 201, "files_folder": 205, "files_clear": 206, "menu": 212, "hit": 0x40000008,
+         "todo_add": TODO + 1, "todo_switch": TODO + 8, "todo_clear": TODO + 16, "place": TODO + 0x40, "place_plus": TODO + 0x70}
 
 
 class Seat:
@@ -83,6 +85,20 @@ class Seat:
         self.move(x, y)
         self._session("NotifyPointerButton", "(ib)", button, True)
         self._session("NotifyPointerButton", "(ib)", button, False)
+        time.sleep(0.05)
+
+    def drag(self, start, end, pause=None):
+        """Picks something up at `start` and puts it down at `end`, in small steps like a hand. `pause` runs before letting go."""
+        self.move(*start)
+        self._session("NotifyPointerButton", "(ib)", LEFT, True)
+        for i in range(1, 13):
+            # The pointer has to leave the spot slowly first: that is what makes it a drag.
+            self._session("NotifyPointerMotionRelative", "(dd)", (end[0] - start[0]) / 12, (end[1] - start[1]) / 12)
+            time.sleep(0.02)
+        time.sleep(0.1)
+        if pause:
+            pause()
+        self._session("NotifyPointerButton", "(ib)", LEFT, False)
         time.sleep(0.05)
 
     def wheel(self, steps):
@@ -141,9 +157,16 @@ class Ichor:
         return json.loads(answer)
 
     def where(self, thing, part=None, seconds=3):
-        """The middle of a widget: where("make"), where(tab, "row"), where(space, "dot") or where(file, "face"), as state lists them."""
-        if part is None:
-            number = FRAME[thing]
+        """The middle of a widget: where("make"), where("place", 4), where(tab, "row"), where(space, "dot"), where(file, "face")
+        or where(task, "tick"), as state lists them."""
+        x, y, width, height = self.bounds(thing, part, seconds)
+        return x + width / 2, y + height / 2
+
+    def bounds(self, thing, part=None, seconds=3):
+        if isinstance(thing, str):
+            number = FRAME[thing] + (part or 0)
+        elif "stage" in thing:
+            number = TODO + thing["id"] * 16 + TASK_PART[part]
         elif "key" in thing:
             number = thing["key"] * 16 + PART[part]
         elif "number" in thing:
@@ -159,8 +182,7 @@ class Ichor:
             if now != last:
                 last, since = now, time.monotonic()
             elif now and time.monotonic() - since > .12:
-                x, y, width, height = now
-                return x + width / 2, y + height / 2
+                return now
             time.sleep(.02)
         raise AssertionError(f"can't see {thing} {part or ''}")
 
