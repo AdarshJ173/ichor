@@ -27,7 +27,7 @@ LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
 SPACE = 0x10000000
 PART = {"view": 0, "row": 1, "close": 3, "home": 7}
 SPACE_PART = {"head": 1, "more": 5, "clear": 8, "new": 9, "dot": 11}
-FRAME = {"side": 3, "field": 8, "fold": 14, "unfold": 15, "reload": 18, "make": 38, "stars": 36, "edit_name": 41, "edit_apart": 42, "edit_tint": 48, "edit_icon": 64, "rename": 45}
+FRAME = {"side": 3, "back": 16, "forward": 17, "address": 19, "field": 8, "fold": 14, "unfold": 15, "reload": 18, "make": 38, "stars": 36, "edit_name": 41, "edit_apart": 42, "edit_tint": 48, "edit_icon": 64, "rename": 45}
 
 
 class Seat:

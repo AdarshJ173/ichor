@@ -71,7 +71,7 @@ static void settings_switch(GtkWidget *list, const char *name, const char *note,
 }
 
 void ic_settings(uint32_t theme, uint32_t engine, const uint8_t *url, size_t len,
-                 uint32_t sidebar, int32_t right, int32_t alone, int32_t reveal, int32_t restore, int32_t history, int32_t ephemeral) {
+                 uint32_t sidebar, int32_t right, int32_t together, int32_t alone, int32_t reveal, int32_t restore, int32_t history, int32_t ephemeral) {
     AdwDialog *dialog = adw_dialog_new();
     adw_dialog_set_title(dialog, "Settings");
     adw_dialog_set_content_width(dialog, 490);
@@ -149,8 +149,10 @@ void ic_settings(uint32_t theme, uint32_t engine, const uint8_t *url, size_t len
     gtk_box_append(body, settings_label("Layout", "heading"));
     GtkWidget *bar = settings_list(body);
     const char *const modes[] = {"Full", "Icons only", "Hidden", NULL}, *const sides[] = {"Left", "Right", NULL};
+    const char *const places[] = {"On top", "In the sidebar", NULL};
     settings_choice(bar, "Sidebar", modes, 5, sidebar);
     settings_choice(bar, "Side", sides, 8, right != 0);
+    settings_choice(bar, "Address and buttons", places, 9, together != 0);
     settings_switch(bar, "Zen mode", "Only the page. Both bars come back at their edge.", 7, alone);
     settings_switch(bar, "Reveal a hidden sidebar at its edge", NULL, 6, reveal);
     gtk_box_append(body, settings_label("Ctrl+Shift+S changes the sidebar, Ctrl+Alt+Z is Zen mode.", "caption"));

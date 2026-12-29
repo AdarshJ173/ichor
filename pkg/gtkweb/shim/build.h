@@ -112,8 +112,8 @@ static void on_pick(GSimpleAction *a, GVariant *choice, gpointer anchor) {
 }
 
 // A native menu from a <menu id="menu"> whose items carry the action "m.pick" and a number.
-// Items with "m.one" and "m.two" are choices: those whose number is `one` or `two` are marked as the current ones.
-void ic_popup(uint32_t anchor, int32_t x, int32_t y, const uint8_t *xml, size_t n, uint32_t one, uint32_t two) {
+// Items with "m.g0", "m.g1" and so on are choices: in each such group the one with the number in `marks` is the current one.
+void ic_popup(uint32_t anchor, int32_t x, int32_t y, const uint8_t *xml, size_t n, const uint32_t *marks, size_t groups) {
     g_autoptr(GtkBuilder) b = gtk_builder_new();
     g_autoptr(GError) error = NULL;
     if (!gtk_builder_add_from_string(b, (const char *)xml, (gssize)n, &error)) {
@@ -123,15 +123,14 @@ void ic_popup(uint32_t anchor, int32_t x, int32_t y, const uint8_t *xml, size_t 
     GObject *model = gtk_builder_get_object(b, "menu");
     if (!G_IS_MENU_MODEL(model) || !WIDGET(anchor)) return;
     g_autoptr(GSimpleActionGroup) group = g_simple_action_group_new();
-    GSimpleAction *actions[] = {
-        g_simple_action_new("pick", G_VARIANT_TYPE_UINT32),
-        g_simple_action_new_stateful("one", G_VARIANT_TYPE_UINT32, g_variant_new_uint32(one)),
-        g_simple_action_new_stateful("two", G_VARIANT_TYPE_UINT32, g_variant_new_uint32(two)),
-    };
-    for (guint i = 0; i < G_N_ELEMENTS(actions); i++) {
-        g_signal_connect(actions[i], "activate", G_CALLBACK(on_pick), DATA(anchor));
-        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(actions[i]));
-        g_object_unref(actions[i]);
+    for (size_t i = 0; i <= groups; i++) {
+        char name[8] = "pick";
+        if (i < groups) g_snprintf(name, sizeof name, "g%u", (guint)i);
+        g_autoptr(GSimpleAction) action = i < groups ?
+            g_simple_action_new_stateful(name, G_VARIANT_TYPE_UINT32, g_variant_new_uint32(marks[i])) :
+            g_simple_action_new(name, G_VARIANT_TYPE_UINT32);
+        g_signal_connect(action, "activate", G_CALLBACK(on_pick), DATA(anchor));
+        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(action));
     }
     GtkWidget *p = gtk_popover_menu_new_from_model_full(G_MENU_MODEL(model), GTK_POPOVER_MENU_NESTED);
     gtk_widget_insert_action_group(p, "m", G_ACTION_GROUP(group));

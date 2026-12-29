@@ -29,7 +29,7 @@ pub fn Browser.tab_menu(b: Browser, at: u64, x: i32, y: i32) needs { gtkweb.Sys 
         if b.place_of(at) + 1 < near { end.push(shell.menus.item("Close tabs below", shell.menus.CLOSE_BELOW)) }
         end.push(shell.menus.keyed("Close", shell.menus.CLOSE, "<Control>w"))
     }
-    gtkweb.Sys.popup(shell.ids.of(t.key, shell.ids.PART_ROW), x, y, shell.menus.menu([shell.menus.section(keep), shell.menus.section(page), shell.menus.section(end)]), 0, 0)
+    gtkweb.Sys.popup(shell.ids.of(t.key, shell.ids.PART_ROW), x, y, shell.menus.menu([shell.menus.section(keep), shell.menus.section(page), shell.menus.section(end)]), [])
 }
 
 pub fn Browser.space_menu(b: Browser, id: u32, anchor: u32, x: i32, y: i32) needs { gtkweb.Sys } {
@@ -45,13 +45,13 @@ pub fn Browser.space_menu(b: Browser, id: u32, anchor: u32, x: i32, y: i32) need
     gtkweb.Sys.popup(anchor, x, y, shell.menus.menu([
         shell.menus.section([shell.menus.item("Edit space…", shell.menus.EDIT), shell.menus.item("New space", shell.menus.NEW_SPACE)]),
         shell.menus.section(order), shell.menus.section(rest), shell.menus.section(last),
-    ]), 0, 0)
+    ]), [])
 }
 
 pub fn Browser.make_menu(b: Browser) needs { gtkweb.Sys } {
     let items: Vec<str> = [shell.menus.keyed("New tab", shell.menus.NEW_TAB, "<Control>t"), shell.menus.keyed("New private tab", shell.menus.NEW_PRIVATE, "<Control><Shift>n")]
     if !b.private_window { items.push(shell.menus.item("New space", shell.menus.NEW_SPACE)) }
-    gtkweb.Sys.popup(shell.ids.MAKE, -1, -1, shell.menus.menu([shell.menus.section(items)]), 0, 0)
+    gtkweb.Sys.popup(shell.ids.MAKE, -1, -1, shell.menus.menu([shell.menus.section(items)]), [])
 }
 
 /// Something was chosen from the menu of `anchor`.
@@ -61,6 +61,7 @@ pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs
     if action == shell.menus.NEW_SPACE { b.new_space(); return }
     if action >= shell.menus.BAR_FULL && action <= shell.menus.BAR_HIDDEN { b.preference(5, action - shell.menus.BAR_FULL); return }
     if action == shell.menus.BAR_LEFT || action == shell.menus.BAR_RIGHT { b.preference(8, action - shell.menus.BAR_LEFT); return }
+    if action == shell.menus.TOOLS_TOP || action == shell.menus.TOOLS_SIDE { b.preference(9, action - shell.menus.TOOLS_TOP); return }
     if action == shell.menus.ZEN { b.toggle_zen(); return }
     if shell.ids.is_space(anchor) {
         // The menu may belong to a space behind the one in front.

@@ -51,7 +51,7 @@
                                   <object class="GtkButton" id="address">
                                     <style><class name="tool"/><class name="location"/></style>
                                     <property name="child">
-                                      <object class="GtkBox">
+                                      <object class="GtkBox" id="address_line">
                                         <property name="spacing">6</property>
                                         <child><object class="GtkImage" id="connection"><property name="pixel-size">13</property></object></child>
                                         <child><object class="GtkLabel" id="origin"><property name="ellipsize">middle</property><property name="max-width-chars">48</property></object></child>
@@ -237,12 +237,14 @@
                         <child><object class="GtkWindowControls" id="side_start"><property name="side">start</property></object></child>
                         <child><object class="GtkImage" id="symbol"><property name="pixel-size">25</property><property name="valign">center</property><style><class name="wide"/></style></object></child>
                         <child><object class="GtkLabel" id="brand_name"><property name="label">Ichor</property><property name="xalign">0</property><property name="hexpand">true</property><style><class name="wide"/></style></object></child>
+                        <child><object class="GtkBox" id="spring"><property name="hexpand">true</property><property name="visible">false</property></object></child>
                         <child><object class="GtkButton" id="fold"><property name="icon-name">ic-panel-left</property><property name="tooltip-text">Switch sidebar mode  ·  Ctrl+Shift+S</property><style><class name="tool"/></style></object></child>
                         <child><object class="GtkWindowControls" id="side_end"><property name="side">end</property></object></child>
                       </object>
                     </property>
                   </object>
                 </child>
+                <child><object class="GtkBox" id="site_line"><property name="visible">false</property><style><class name="site-line"/></style></object></child>
                 <child>
                   <object class="GtkStack" id="stars">
                     <property name="visible">false</property>

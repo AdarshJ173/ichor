@@ -30,6 +30,8 @@ pub const BAR_HIDDEN: u32 = 42
 pub const BAR_LEFT: u32 = 43
 pub const BAR_RIGHT: u32 = 44
 pub const ZEN: u32 = 45
+pub const TOOLS_TOP: u32 = 46
+pub const TOOLS_SIDE: u32 = 47
 
 /// On a page.
 pub const LINK_OPEN: u32 = 60
@@ -64,9 +66,9 @@ pub fn keyed(label: str, action: u32, keys: str) -> str {
     "<item><attribute name='label'>${escape(label.replace("_", "__"))}</attribute><attribute name='action'>m.pick</attribute><attribute name='target' type='u'>$action</attribute>$accel</item>"
 }
 
-/// One of a few that exclude each other. `group` is "one" or "two"; the menu is told which number is on.
-pub fn choice(label: str, group: str, action: u32) -> str {
-    "<item><attribute name='label'>${escape(label.replace("_", "__"))}</attribute><attribute name='action'>m.$group</attribute><attribute name='target' type='u'>$action</attribute></item>"
+/// One of a few that exclude each other. The menu is told which number is on in each `group`.
+pub fn choice(label: str, group: u32, action: u32) -> str {
+    "<item><attribute name='label'>${escape(label.replace("_", "__"))}</attribute><attribute name='action'>m.g$group</attribute><attribute name='target' type='u'>$action</attribute></item>"
 }
 
 pub fn section(items: Vec<str>) -> str { if items.is_empty() { "" } else { "<section>${std.text.join(items, "")}</section>" } }

@@ -3,6 +3,7 @@
 #define FRAME ADW_TOOLBAR_VIEW(UI("frame"))
 
 enum { EDGE = 4, OPEN_MS = 110, SHUT_MS = 220, LINGER_MS = 900 };
+enum { NARROWEST = 190, WIDEST = 480, GRIP = 6 };  // how wide the sidebar can be pulled, and where to grab it
 
 typedef struct {
     guint timer;
@@ -12,7 +13,8 @@ typedef struct {
 
 static Bar side_bar, top_bar;
 static guint rail_mode;  // 0 icons and names, 1 icons, 2 hidden
-static gboolean on_right, zen, cinema, allow_reveal = TRUE;
+static int rail_width;   // 0 is the usual one
+static gboolean on_right, zen, cinema, one_bar, allow_reveal = TRUE;
 static guint open_menus;
 static double last_x, last_y, step_x, step_y;
 
@@ -25,6 +27,10 @@ static gboolean page_only(void) { return zen || cinema || gtk_window_is_fullscre
 static gboolean at_right(void) { return on_right != (gtk_widget_get_direction(UI("window")) == GTK_TEXT_DIR_RTL); }
 
 static gboolean small_window(void) { return adw_window_get_current_breakpoint(ADW_WINDOW(UI("window"))) != NULL; }
+
+// Address and buttons are in the sidebar, and there is no top bar. An icon rail has no room for them, and a small
+// window has no lasting sidebar, so both keep the top bar.
+static gboolean all_in_side(void) { return one_bar && rail_mode != 1 && !small_window(); }
 
 static gboolean floats(Bar *b) {
     return b == &side_bar ? gtk_widget_has_css_class(UI("side"), "float") : adw_toolbar_view_get_extend_content_to_top_edge(FRAME);
@@ -73,48 +79,95 @@ static gboolean show_controls(const char *name, gboolean here) {
     return some;
 }
 
+static void relocate(void);
+
+static void place(const char *name, const char *box, const char *after) {
+    GtkWidget *w = UI(name), *to = UI(box), *now = gtk_widget_get_parent(w), *before = after ? UI(after) : NULL;
+    if (now == to) { gtk_box_reorder_child_after(GTK_BOX(to), w, before); return; }
+    g_object_ref(w);
+    if (now) gtk_box_remove(GTK_BOX(now), w);
+    gtk_box_insert_child_after(GTK_BOX(to), w, before);
+    g_object_unref(w);
+}
+
+// The same buttons serve in either bar.
+static void place_tools(gboolean side) {
+    if (side) {
+        place("menu", "brand_line", "side_start");
+        place("fold", "brand_line", "menu");
+        place("spring", "brand_line", "fold");
+        place("back", "brand_line", "spring");
+        place("forward", "brand_line", "back");
+        place("reload", "brand_line", "forward");
+        place("address", "site_line", NULL);
+        place("shield", "site_line", "address");
+    } else {
+        place("back", "bar", "bar_start");
+        place("forward", "bar", "back");
+        place("reload", "bar", "forward");
+        place("address", "address_space", NULL);
+        place("shield", "bar", "address_space");
+        place("menu", "bar", "plus");
+        // The buttons that show and hide the sidebar stay next to it.
+        place("unfold", "bar", on_right ? "menu" : "bar_start");
+        place("fold", "brand_line", on_right ? "side_start" : "brand_name");
+    }
+    gtk_box_set_spacing(GTK_BOX(UI("brand_line")), side ? 1 : 8);
+    gtk_widget_set_hexpand(UI("address"), side);
+    gtk_widget_set_halign(UI("address_line"), side ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
+    gtk_widget_set_visible(UI("site_line"), side);
+    gtk_widget_set_visible(UI("spring"), side);
+    // The menu opens over the page, not out of the window.
+    gtk_widget_set_halign(UI("main_menu"), side && !at_right() ? GTK_ALIGN_START : GTK_ALIGN_END);
+}
+
+static int side_width(void) { return compact_rail() ? 56 : rail_width ? rail_width : 230; }
+
 static void lay_out(void) {
     stop(&side_bar);
     stop(&top_bar);
     side_bar.visiting = top_bar.visiting = FALSE;
-    gboolean mini = compact_rail(), alone = page_only(), right = at_right();
+    gboolean mini = compact_rail(), alone = page_only(), right = at_right(), side = all_in_side();
     gboolean over = alone || rail_mode == 2 || (small_window() && !mini);
     set_class(UI("side"), "compact", mini);
     set_class(UI("side"), "float", over);
     set_class(UI("side"), "right", right);
+    set_class(UI("side"), "all", side);
     set_class(UI("bar"), "float", alone);
     sync_wide(UI("side"));
     GtkOrientation along = mini ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL;
     gtk_orientable_set_orientation(GTK_ORIENTABLE(UI("foot")), along);
     gtk_orientable_set_orientation(GTK_ORIENTABLE(UI("switcher")), along);
 
-    // The buttons that show and hide the sidebar stay next to it.
     const char *icon = right ? "panel-right" : "panel-left";
     set_icon(UI("fold"), icon);
     set_icon(UI("unfold"), icon);
-    gtk_box_reorder_child_after(GTK_BOX(UI("bar")), UI("unfold"), UI(on_right ? "menu" : "bar_start"));
-    gtk_box_reorder_child_after(GTK_BOX(UI("brand_line")), UI("fold"), UI(on_right ? "side_start" : "brand_name"));
+    place_tools(side);
     gtk_widget_set_tooltip_text(UI("fold"), mini || over ? "Hide tabs  ·  Ctrl+S" : "Compact tabs  ·  Ctrl+Shift+S");
 
     // The window's own buttons belong in its corners, whichever bar is there.
     gboolean corner = !over && !mini;
-    show_controls("bar_start", !(corner && !on_right));
-    show_controls("bar_end", !(corner && on_right));
-    show_controls("side_start", corner && !on_right);
-    gboolean crowded = show_controls("side_end", corner && on_right);
-    gtk_widget_set_visible(UI("symbol"), !mini && !crowded);
+    show_controls("bar_start", !side && !(corner && !on_right));
+    show_controls("bar_end", !side && !(corner && on_right));
+    show_controls("side_start", side || (corner && !on_right));
+    gboolean crowded = show_controls("side_end", side || (corner && on_right));
+    gtk_widget_set_visible(UI("symbol"), !mini && !side && !crowded);
+    gtk_widget_set_visible(UI("brand_name"), !mini && !side);
 
     gtk_widget_set_halign(UI("side"), on_right ? GTK_ALIGN_END : GTK_ALIGN_START);
-    gtk_widget_set_size_request(UI("side"), mini ? 56 : 230, -1);
+    gtk_widget_set_size_request(UI("side"), side_width(), -1);
     gtk_box_reorder_child_after(GTK_BOX(UI("split")), UI("berth"), on_right ? UI("frame") : NULL);
     gtk_widget_set_visible(UI("berth"), !over);
     put_out(&side_bar, !over);
-    adw_toolbar_view_set_extend_content_to_top_edge(FRAME, alone);
-    adw_toolbar_view_set_reveal_top_bars(FRAME, !alone);
+    adw_toolbar_view_set_extend_content_to_top_edge(FRAME, alone || side);
+    adw_toolbar_view_set_reveal_top_bars(FRAME, !alone && !side);
+    relocate();
 }
 
-void ic_layout(uint32_t mode, int32_t right, int32_t alone, int32_t reveal) {
+void ic_layout(uint32_t mode, int32_t right, int32_t alone, int32_t reveal, int32_t together, uint32_t width) {
     rail_mode = MIN(mode, 2);
+    rail_width = width ? CLAMP((int)width, NARROWEST, WIDEST) : 0;
+    one_bar = together != 0;
     on_right = right != 0;
     zen = alone != 0;
     allow_reveal = reveal != 0;
@@ -140,7 +193,9 @@ static gboolean in_use(void) {
            gtk_menu_button_get_active(GTK_MENU_BUTTON(UI("shield"))) || adw_window_get_visible_dialog(ADW_WINDOW(UI("window")));
 }
 
-static gboolean may_visit(Bar *b) { return floats(b) && !cinema && (b == &top_bar || allow_reveal || page_only()); }
+static gboolean may_visit(Bar *b) {
+    return floats(b) && !cinema && (b == &top_bar ? !all_in_side() : allow_reveal || page_only());
+}
 
 static gboolean visit(gpointer data) {
     Bar *b = data;
@@ -186,12 +241,53 @@ static void approach(Bar *b, double from, double depth, gboolean closed_off) {
     else if (b->opening) stop(b);
 }
 
+// ---------------------------------------------------------------- pulling the sidebar wider or narrower
+
+static gboolean pulling;
+
+static gboolean on_grip(double x) {
+    double width = gtk_widget_get_width(UI("side"));
+    return at_right() ? x < GRIP : x > width - GRIP;
+}
+
+static void pull_to(double x) {
+    double width = from_side(x) + 1 - (floats(&side_bar) ? 8 : 0);
+    // Pulled almost shut, it becomes the icon rail; pulled out again, it is itself again.
+    gboolean mini = width < 130;
+    if (mini != compact_rail()) { push(EV_PREF, 0, 5, mini, NULL); return; }
+    if (mini) return;
+    rail_width = CLAMP((int)width, NARROWEST, WIDEST);
+    gtk_widget_set_size_request(UI("side"), rail_width, -1);
+}
+
+static void on_grip_press(GtkGestureClick *g, int count, double x, double y, gpointer data) {
+    (void)y; (void)data;
+    if (!on_grip(x)) { gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_DENIED); return; }
+    gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+    pulling = count == 1;
+    if (count == 2) push(EV_PREF, 0, 10, 0, NULL);
+}
+
+static void on_grip_release(GtkGesture *g, GdkEventSequence *s, gpointer data) {
+    (void)g; (void)s; (void)data;
+    if (pulling && !compact_rail() && rail_width) push(EV_PREF, 0, 10, rail_width, NULL);
+    pulling = FALSE;
+}
+
+static void on_grip_hover(GtkEventControllerMotion *m, double x, double y, gpointer data) {
+    (void)m; (void)y; (void)data;
+    gtk_widget_set_cursor_from_name(UI("side"), pulling || on_grip(x) ? "col-resize" : NULL);
+}
+
+// ---------------------------------------------------------------- the pointer, anywhere in the window
+
 static void on_pointer(GtkEventControllerMotion *motion, double x, double y, gpointer data) {
     (void)data;
     step_x = x - last_x;
     step_y = y - last_y;
     last_x = x;
     last_y = y;
+    if (pulling) { pull_to(x); return; }
     // A held button is a drag, a selection or the page's scrollbar, not a visit.
     GdkModifierType state = gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(motion));
     gboolean dragging = (state & (GDK_BUTTON1_MASK | GDK_BUTTON2_MASK | GDK_BUTTON3_MASK)) != 0;
@@ -278,6 +374,14 @@ static void setup_bars(void) {
     g_signal_connect(motion, "enter", G_CALLBACK(on_pointer), NULL);
     g_signal_connect(motion, "leave", G_CALLBACK(on_pointer_left), NULL);
     gtk_widget_add_controller(UI("window"), motion);
+    GtkGesture *grip = gtk_gesture_click_new();
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(grip), GTK_PHASE_CAPTURE);
+    g_signal_connect(grip, "pressed", G_CALLBACK(on_grip_press), NULL);
+    g_signal_connect(grip, "end", G_CALLBACK(on_grip_release), NULL);
+    gtk_widget_add_controller(UI("side"), GTK_EVENT_CONTROLLER(grip));
+    GtkEventController *hover = gtk_event_controller_motion_new();
+    g_signal_connect(hover, "motion", G_CALLBACK(on_grip_hover), NULL);
+    gtk_widget_add_controller(UI("side"), hover);
     GtkGesture *press = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(press), 0);
     gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(press), GTK_PHASE_CAPTURE);

@@ -14,6 +14,10 @@ pub struct Settings {
     pub previous_bar: u32 = 0
     /// The sidebar is on the right.
     pub right: bool = false
+    /// Address and buttons are in the sidebar, and there is no top bar.
+    pub together: bool = false
+    /// How wide the sidebar is, or 0 for the usual width.
+    pub width: u32 = 0
     /// Only the page: both bars wait past their edges.
     pub zen: bool = false
 }
@@ -23,6 +27,7 @@ pub fn decode(json: str) -> Settings {
     if s.sidebar > 2 { s.sidebar = 0 }
     if s.previous_bar > 1 { s.previous_bar = 0 }
     if s.theme > 3 { s.theme = 0 }
+    if s.width != 0 { s.width = std.num.clamp(s.width, 190, 480) }
     if s.night != 3 { s.night = 2 }
     if !valid_custom(s.custom) { s.custom = "" }
     if s.engine > 5 || (s.engine == 5 && s.custom.is_empty()) { s.engine = 0 }
@@ -72,6 +77,7 @@ test "settings fall back safely and distinguish normal dark from OLED" {
     assert search(s.engine).starts_with("https://search.brave.com/")
     assert decode(std.json.encode(s)).theme == 3
     assert decode(r#"{"theme":1000,"engine":23}"#).theme == 0
+    assert decode(r#"{"width":5}"#).width == 190 && decode("{}").width == 0
 }
 
 test "search stays local until Enter and accepts HTTPS templates with one substitution" {

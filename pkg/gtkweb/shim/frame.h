@@ -161,7 +161,12 @@ void ic_shield(uint32_t id) {
     gtk_button_set_label(GTK_BUTTON(UI("pause")), paused ? "Resume and reload" : "Pause on this site");
 }
 
+static struct { uint32_t id; int32_t loading, ephemeral; } whereabouts;
+
 void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
+    whereabouts.id = id;
+    whereabouts.loading = loading;
+    whereabouts.ephemeral = ephemeral;
     WebKitWebView *v = VIEW(id);
     const char *url = v ? webkit_web_view_get_uri(v) : NULL;
     g_autoptr(GUri) uri = url ? g_uri_parse(url, G_URI_FLAGS_PARSE_RELAXED | G_URI_FLAGS_ENCODED, NULL) : NULL;
@@ -172,15 +177,15 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     if (v && uri && g_strcmp0(g_uri_get_scheme(uri), "https") == 0)
         secure = webkit_web_view_get_tls_info(v, &cert, &errors) && cert && !errors;
     g_autofree char *origin = host && *host ? (g_uri_get_port(uri) < 0 ? g_strdup(host) :
-        g_strdup_printf("%s:%d", host, g_uri_get_port(uri))) : g_strdup(v ? "Local page" : "New tab");
+        g_strdup_printf("%s:%d", host, g_uri_get_port(uri))) : g_strdup(v ? "Local page" : "Search or type an address");
     g_autofree char *caption = ephemeral ? g_strdup_printf("Private   ·   %s", origin) : g_strdup(origin);
     gtk_label_set_text(GTK_LABEL(UI("origin")), caption);
     // Until the page is really there its address is only a wish.
     if (v && !webkit_web_view_is_loading(v)) show_sign(origin, secure);
     gtk_widget_set_tooltip_text(UI("address"), v ? (secure ? "Secure connection  ·  Edit address  ·  Ctrl+L" :
                                 "No verified HTTPS connection  ·  Edit address  ·  Ctrl+L") : "Search or enter an address");
-    set_icon(UI("connection"), secure ? "lock" : "triangle-exclamation-point");
-    gtk_widget_set_visible(UI("address"), v != NULL);
+    set_icon(UI("connection"), !v ? "search" : secure ? "lock" : "triangle-exclamation-point");
+    gtk_widget_set_visible(UI("address"), v != NULL || all_in_side());
     gtk_widget_set_visible(UI("page_commands"), v != NULL);
     gtk_widget_set_visible(UI("progress"), v && loading);
     if (v) {
@@ -189,13 +194,18 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(UI("progress")), webkit_web_view_get_estimated_load_progress(v));
     }
     ic_shield(id);
-    if (secure) gtk_widget_remove_css_class(UI("address"), "caution");
+    if (secure || !v) gtk_widget_remove_css_class(UI("address"), "caution");
     else gtk_widget_add_css_class(UI("address"), "caution");
     gtk_widget_set_sensitive(UI("back"), v && webkit_web_view_can_go_back(v));
     gtk_widget_set_sensitive(UI("forward"), v && webkit_web_view_can_go_forward(v));
     gtk_widget_set_sensitive(UI("reload"), v != NULL);
     set_icon(UI("reload"), loading ? "x" : "rotate-cw");
     gtk_widget_set_tooltip_text(UI("reload"), loading ? "Stop loading" : "Reload  ·  Ctrl+R");
+}
+
+// Shows it all again after the bars have moved.
+static void relocate(void) {
+    if (g_objects) ic_location(whereabouts.id, whereabouts.loading, whereabouts.ephemeral);
 }
 
 #include "tabs.h"
@@ -223,7 +233,7 @@ void ic_command(uint32_t id, int group, const uint8_t *title, size_t title_n, co
 }
 
 void ic_menu(void) {
-    call_bar(&top_bar);
+    call_bar(all_in_side() ? &side_bar : &top_bar);
     gtk_menu_button_popup(GTK_MENU_BUTTON(UI("menu")));
 }
 
