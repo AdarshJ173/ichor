@@ -6,7 +6,10 @@ static GtkBuilder *frame;
 static void on_click(GtkButton *b, gpointer id);
 static void on_text(GtkEditable *e, gpointer id);
 static void on_enter(GtkEntry *e, gpointer id);
+static void sync_shade(void);
 void ic_css(const uint8_t *s, size_t n);
+
+#include "icons.h"
 
 static void set_svg(GtkWidget *image, const uint8_t *data, size_t len) {
     g_autoptr(GBytes) bytes = g_bytes_new_static(data, len);
@@ -31,7 +34,8 @@ static void sync_theme(AdwStyleManager *m, GParamSpec *pspec, gpointer data) {
     if (gtk_picture_get_paintable(GTK_PICTURE(UI("landscape")))) set_landscape(dark);
     if (dark) gtk_widget_add_css_class(UI("window"), "dark");
     else gtk_widget_remove_css_class(UI("window"), "dark");
-    gtk_button_set_icon_name(GTK_BUTTON(UI("theme")), dark ? "weather-clear-symbolic" : "weather-clear-night-symbolic");
+    set_icon(UI("theme"), dark ? "sun" : "moon");
+    sync_shade();
 }
 
 int32_t ic_dark(void) {
@@ -45,9 +49,11 @@ void ic_theme(int32_t mode) {
     if (mode < 0) mode = adw_style_manager_get_dark(m) ? 1 : 2;
     adw_style_manager_set_color_scheme(m, mode == 1 ? ADW_COLOR_SCHEME_FORCE_LIGHT :
                                             mode >= 2 ? ADW_COLOR_SCHEME_FORCE_DARK : ADW_COLOR_SCHEME_DEFAULT);
+    sync_shade();
 }
 
 #include "sidebar.h"
+#include "build.h"
 
 static void activate_field(GtkButton *button, gpointer unused) {
     (void)button; (void)unused;
@@ -68,7 +74,9 @@ static GtkWidget *build_frame(void) {
 #embed "ui/io.github.AdarshJ173.Ichor.svg"
     };
     adw_init();
+    g_type_ensure(ic_shade_get_type());
     frame = gtk_builder_new_from_string((const char *)layout, sizeof layout);
+    use_icons(frame);
     ic_css(base, sizeof base);
     ic_css(style, sizeof style);
     set_svg(UI("symbol"), logo, sizeof logo);
@@ -86,15 +94,9 @@ void ic_bind(uint32_t id, const uint8_t *name, size_t n) {
     GtkWidget *w = UI(s);
     g_return_if_fail(w);
     put(id, w);
-    if (GTK_IS_BUTTON(w)) {
-        g_signal_connect(w, "clicked", G_CALLBACK(on_click), DATA(id));
-        GtkWidget *menu = gtk_widget_get_ancestor(w, GTK_TYPE_POPOVER);
-        if (menu && !gtk_widget_is_ancestor(w, UI("page_commands"))) g_signal_connect_swapped(w, "clicked", G_CALLBACK(gtk_popover_popdown), menu);
-    }
-    if (GTK_IS_ENTRY(w)) {
-        g_signal_connect(w, "changed", G_CALLBACK(on_text), DATA(id));
-        g_signal_connect(w, "activate", G_CALLBACK(on_enter), DATA(id));
-    }
+    wire(id, w);
+    GtkWidget *menu = GTK_IS_BUTTON(w) ? gtk_widget_get_ancestor(w, GTK_TYPE_POPOVER) : NULL;
+    if (menu && !gtk_widget_is_ancestor(w, UI("page_commands"))) g_signal_connect_swapped(w, "clicked", G_CALLBACK(gtk_popover_popdown), menu);
 }
 
 static void toast(const char *message) {
@@ -109,6 +111,22 @@ void ic_toast(const uint8_t *s, size_t n) {
     toast(message);
 }
 
+static void on_toast_button(AdwToast *t, gpointer id) {
+    (void)t;
+    push(EV_CLICK, ID(id), 0, 0, NULL);
+}
+
+// A toast that offers one thing to do about it, such as taking it back.
+void ic_offer(uint32_t id, const uint8_t *s, size_t n, const uint8_t *button, size_t button_n) {
+    g_autofree char *message = DUP(s, n), *label = DUP(button, button_n);
+    AdwToast *t = adw_toast_new(message);
+    adw_toast_set_use_markup(t, FALSE);
+    adw_toast_set_button_label(t, label);
+    adw_toast_set_timeout(t, 6);
+    g_signal_connect(t, "button-clicked", G_CALLBACK(on_toast_button), DATA(id));
+    adw_toast_overlay_add_toast(ADW_TOAST_OVERLAY(UI("toasts")), t);
+}
+
 void ic_palette(int32_t shown, int32_t home, int32_t ephemeral) {
     GtkWidget *clamp = UI("field_box");
     if (home) {
@@ -119,7 +137,7 @@ void ic_palette(int32_t shown, int32_t home, int32_t ephemeral) {
     } else gtk_widget_remove_css_class(clamp, "home");
     if (ephemeral) gtk_widget_add_css_class(UI("query"), "private");
     else gtk_widget_remove_css_class(UI("query"), "private");
-    gtk_image_set_from_icon_name(GTK_IMAGE(UI("search_icon")), ephemeral ? "changes-prevent-symbolic" : "system-search-symbolic");
+    set_icon(UI("search_icon"), ephemeral ? "hat-glasses" : "search");
     gtk_widget_set_valign(clamp, home ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
     gtk_widget_set_margin_top(clamp, home ? 0 : 48);
     gtk_widget_set_visible(UI("landscape"), home);
@@ -135,8 +153,7 @@ void ic_shield(uint32_t id) {
     if (!host) return;
     gboolean paused = g_object_get_data(G_OBJECT(web), "ic-paused") != NULL;
     int64_t count = ic_blocked(id);
-    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(UI("shield")), paused ? "security-low-symbolic" :
-                                   count < 0 ? "security-medium-symbolic" : "security-high-symbolic");
+    set_icon(UI("shield"), paused ? "shield-off" : count < 0 ? "shield" : "shield-check");
     gtk_label_set_text(GTK_LABEL(UI("shield_title")), paused ? "Protection paused" :
                        count < 0 ? "Basic protection" : "Protection on");
     g_autofree char *note = paused ? g_strdup_printf("Blocking is paused on %s in this tab until you leave the site.", host)
@@ -163,7 +180,7 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     gtk_label_set_text(GTK_LABEL(UI("origin")), caption);
     gtk_widget_set_tooltip_text(UI("address"), v ? (secure ? "Secure connection  ·  Edit address  ·  Ctrl+L" :
                                 "No verified HTTPS connection  ·  Edit address  ·  Ctrl+L") : "Search or enter an address");
-    gtk_image_set_from_icon_name(GTK_IMAGE(UI("connection")), secure ? "changes-prevent-symbolic" : "dialog-warning-symbolic");
+    set_icon(UI("connection"), secure ? "lock" : "triangle-exclamation-point");
     gtk_widget_set_visible(UI("address"), v != NULL);
     gtk_widget_set_visible(UI("page_commands"), v != NULL);
     gtk_widget_set_visible(UI("progress"), v && loading);
@@ -178,30 +195,11 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     gtk_widget_set_sensitive(UI("back"), v && webkit_web_view_can_go_back(v));
     gtk_widget_set_sensitive(UI("forward"), v && webkit_web_view_can_go_forward(v));
     gtk_widget_set_sensitive(UI("reload"), v != NULL);
-    gtk_button_set_icon_name(GTK_BUTTON(UI("reload")), loading ? "process-stop-symbolic" : "view-refresh-symbolic");
+    set_icon(UI("reload"), loading ? "x" : "rotate-cw");
     gtk_widget_set_tooltip_text(UI("reload"), loading ? "Stop loading" : "Reload  ·  Ctrl+R");
 }
 
-static void middle_click(GtkGestureClick *press, gint count, double x, double y, gpointer id) {
-    (void)press; (void)count; (void)x; (void)y;
-    push(EV_CLICK, ID(id), 0, 0, NULL);
-}
-
 #include "tabs.h"
-
-void ic_tab_controls(uint32_t row, uint32_t close, uint32_t line, uint32_t label, uint32_t view, const uint8_t *url, size_t n) {
-    GtkWidget *w = WIDGET(row), *shut = WIDGET(close);
-    if (!w || !GTK_IS_BUTTON(shut)) return;
-    g_autofree char *address = DUP(url, n);
-    setup_row(w, WIDGET(line), WIDGET(label), shut, view, address);
-    gtk_widget_set_halign(WIDGET(line), compact_rail() ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
-    gtk_button_set_icon_name(GTK_BUTTON(shut), "window-close-symbolic");
-    gtk_widget_set_tooltip_text(shut, "Close tab  ·  Ctrl+W");
-    GtkGesture *g = gtk_gesture_click_new();
-    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(g), GDK_BUTTON_MIDDLE);
-    g_signal_connect(g, "pressed", G_CALLBACK(middle_click), DATA(close));
-    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(g));
-}
 
 void ic_command(uint32_t id, int group, const uint8_t *title, size_t title_n, const uint8_t *symbol,
                 size_t symbol_n, const uint8_t *keys, size_t keys_n) {
@@ -212,7 +210,9 @@ void ic_command(uint32_t id, int group, const uint8_t *title, size_t title_n, co
     gtk_widget_set_hexpand(label, TRUE);
     gtk_widget_add_css_class(shortcut, "hint");
     gtk_widget_add_css_class(button, "command");
-    gtk_box_append(GTK_BOX(line), gtk_image_new_from_icon_name(icon));
+    GtkWidget *image = gtk_image_new();
+    set_icon(image, icon);
+    gtk_box_append(GTK_BOX(line), image);
     gtk_box_append(GTK_BOX(line), label);
     gtk_box_append(GTK_BOX(line), shortcut);
     gtk_button_set_child(GTK_BUTTON(button), line);

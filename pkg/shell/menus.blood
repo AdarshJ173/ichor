@@ -1,0 +1,63 @@
+/// The menus behind a right click. Blood says what is in them, GTK draws them.
+namespace shell.menus
+
+pub const PIN: u32 = 1
+pub const STAR: u32 = 2
+pub const DUPLICATE: u32 = 3
+pub const RENAME: u32 = 4
+pub const COPY: u32 = 5
+pub const HOME: u32 = 6
+pub const ADOPT: u32 = 7
+pub const SLEEP: u32 = 8
+pub const CLOSE: u32 = 9
+pub const CLOSE_OTHERS: u32 = 10
+pub const CLOSE_BELOW: u32 = 11
+pub const TO_NEW: u32 = 12
+
+pub const EDIT: u32 = 20
+pub const NEW_SPACE: u32 = 21
+pub const LEFT: u32 = 22
+pub const RIGHT: u32 = 23
+pub const SLEEP_ALL: u32 = 24
+pub const SLEEP_OTHERS: u32 = 25
+pub const DELETE: u32 = 26
+pub const NEW_TAB: u32 = 27
+pub const NEW_PRIVATE: u32 = 28
+
+/// Add a space's number to this to mean "move it there".
+pub const TO_SPACE: u32 = 1000
+
+/// Text as it must be written inside XML. Names come from people and pages, so they are never trusted to be harmless.
+pub fn escape(text: str) -> str {
+    let out = ""
+    for c in text.chars() {
+        if c == '&' { out.push("&amp;") }
+        else if c == '<' { out.push("&lt;") }
+        else if c == '>' { out.push("&gt;") }
+        else if c == '\'' { out.push("&#39;") }
+        else if c == '"' { out.push("&#34;") }
+        else if c >= 0x20 && c != 0xFFFE && c != 0xFFFF { std.text.push_scalar(mut out, c) }
+    }
+    out
+}
+
+pub fn item(label: str, action: u32) -> str { keyed(label, action, "") }
+
+/// An item that also shows its shortcut, written the GTK way: `<Control>w`.
+pub fn keyed(label: str, action: u32, keys: str) -> str {
+    let accel = if keys.is_empty() { "" } else { "<attribute name='accel'>${escape(keys)}</attribute>" }
+    // A single underscore would mark a shortcut letter.
+    "<item><attribute name='label'>${escape(label.replace("_", "__"))}</attribute><attribute name='action'>m.pick</attribute><attribute name='target' type='u'>$action</attribute>$accel</item>"
+}
+
+pub fn section(items: Vec<str>) -> str { if items.is_empty() { "" } else { "<section>${std.text.join(items, "")}</section>" } }
+
+pub fn submenu(label: str, items: Vec<str>) -> str { "<submenu><attribute name='label'>${escape(label)}</attribute>${std.text.join(items, "")}</submenu>" }
+
+pub fn menu(sections: Vec<str>) -> str { "<interface><menu id='menu'>${std.text.join(sections, "")}</menu></interface>" }
+
+test "names can't break out of a menu" {
+    assert escape("a<b>&'\"\u{1}c") == "a&lt;b&gt;&amp;&#39;&#34;c"
+    assert item("my_page", 5).contains(">my__page<")
+    assert menu([section([]), section([item("Pin", PIN)])]) == "<interface><menu id='menu'><section>${item("Pin", 1)}</section></menu></interface>"
+}

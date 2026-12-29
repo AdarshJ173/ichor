@@ -21,6 +21,15 @@ pub const EV_FD: u32 = 15
 pub const EV_RESULT: u32 = 16
 pub const EV_FILTER: u32 = 17
 pub const EV_PREF: u32 = 18
+/// A middle (2) or right (3) button; `b` holds the point, see `press_at`.
+pub const EV_PRESS: u32 = 19
+/// Something chosen from a menu.
+pub const EV_MENU: u32 = 20
+/// Another page of a carousel came to rest in front.
+pub const EV_PAGE: u32 = 21
+pub const EV_TOGGLE: u32 = 22
+/// A popover is gone.
+pub const EV_CLOSED: u32 = 23
 
 pub const LOAD_STARTED: i64 = 0
 pub const LOAD_REDIRECTED: i64 = 1
@@ -65,6 +74,21 @@ pub extern service Sys {
     fn unwatch(id: u32) = "ic_unwatch"
 
     fn bind(id: u32, name: [u8]) = "ic_bind"
+    fn build(xml: [u8]) = "ic_build"
+    fn icon(id: u32, name: [u8]) = "ic_icon"
+    fn sign(id: u32, text: [u8]) = "ic_sign"
+    fn presses(id: u32) = "ic_presses"
+    fn popup(anchor: u32, x: i32, y: i32, xml: [u8]) = "ic_popup"
+    fn popover(id: u32, anchor: u32, x: i32, y: i32) = "ic_popover"
+    fn popdown(id: u32) = "ic_popdown"
+    fn offer(id: u32, message: [u8], button: [u8]) = "ic_offer"
+    fn confirm(id: u32, title: [u8], body: [u8], button: [u8]) = "ic_confirm"
+    fn check(id: u32, on: i32) = "ic_check"
+    fn carousel(id: u32) = "ic_carousel"
+    fn page_insert(carousel: u32, page: u32, at: i32) = "ic_page_insert"
+    fn page_show(carousel: u32, page: u32, slide: i32) = "ic_page_show"
+    fn page_tint(page: u32, day: u32, night: u32) = "ic_page_tint"
+    fn grid_place(grid: u32, child: u32, column: i32, row: i32) = "ic_grid_place"
     fn command(id: u32, group: i32, label: [u8], icon: [u8], keys: [u8]) = "ic_command"
     fn menu() = "ic_menu"
     fn copy(text: [u8]) = "ic_copy"
@@ -84,13 +108,14 @@ pub extern service Sys {
     fn theme(mode: i32) = "ic_theme"
     fn location(id: u32, loading: i32, ephemeral: i32) = "ic_location"
     fn reveal_row(id: u32) = "ic_reveal_row"
-    fn tab_controls(row: u32, close: u32, line: u32, label: u32, view: u32, url: [u8]) = "ic_tab_controls"
+    fn site_icon(id: u32, view: u32, url: [u8], home: [u8]) = "ic_site_icon"
     fn window(id: u32, width: i32, height: i32) = "ic_window"
     fn window_chord(id: u32, key: u32, mods: u32, on: i32) = "ic_window_chord"
     fn window_present(id: u32) = "ic_window_present"
     fn window_watch_frame(id: u32) = "ic_window_watch_frame"
     fn window_title(id: u32, title: [u8]) = "ic_window_title"
     fn window_snapshot(id: u32, path: [u8]) -> i32 = "ic_window_snapshot"
+    fn spot(id: u32, mut out: [i32]) -> i32 = "ic_where"
 
     fn box_new(id: u32, vertical: i32, gap: i32) = "ic_box"
     fn stack(id: u32) = "ic_stack"
@@ -113,7 +138,8 @@ pub extern service Sys {
     fn shield(id: u32) = "ic_shield"
     fn pause(id: u32) = "ic_pause"
     fn blocked(id: u32) -> i64 = "ic_blocked"
-    fn view(id: u32, ephemeral: i32) = "ic_view"
+    fn view(id: u32, jar: i32) = "ic_view"
+    fn forget_jar(jar: u32) = "ic_forget_jar"
     fn view_load(id: u32, url: [u8]) = "ic_view_load"
     fn view_do(id: u32, what: i32) = "ic_view_do"
     fn view_eval(id: u32, world: [u8], js: [u8], token: i64) = "ic_view_eval"
@@ -125,3 +151,6 @@ pub fn event_text(ev: RawEvent, text: [u8]) -> str {
     let off = ev.text_off.to_u64()
     std.text.from_utf8_lossy(text[off..off + ev.text_len.to_u64()])
 }
+
+/// Where inside its widget an `EV_PRESS` happened.
+pub fn press_at(ev: RawEvent) -> (i32, i32) { ((ev.b >> 32).to_i32(), (ev.b & 0xFFFF_FFFF).to_i32()) }

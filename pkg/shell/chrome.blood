@@ -1,4 +1,4 @@
-/// The frame around the page: a quiet column of tabs, and one field that comes up when it is asked for.
+/// The frame around the page: a quiet column of spaces and tabs, and one field that comes up when it is asked for.
 namespace shell.chrome
 
 pub const ESCAPE: u32 = 0xFF1B
@@ -6,18 +6,26 @@ pub const TAB: u32 = 0xFF09
 pub const BACKTAB: u32 = 0xFE20
 pub const LEFT: u32 = 0xFF51
 pub const RIGHT: u32 = 0xFF53
+pub const PAGE_UP: u32 = 0xFF55
+pub const PAGE_DOWN: u32 = 0xFF56
+pub const F2: u32 = 0xFFBF
 pub const F5: u32 = 0xFFC2
 pub const F10: u32 = 0xFFC7
 pub const F11: u32 = 0xFFC8
 
 pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.window(shell.ids.WINDOW, 1280, 820)
-    gtkweb.Sys.bind(shell.ids.TABS, "tabs")
+    gtkweb.Sys.css(shell.tints.sheet())
+    gtkweb.Sys.bind(shell.ids.SIDE, "side")
+    gtkweb.Sys.bind(shell.ids.SPACES, "spaces")
+    gtkweb.Sys.bind(shell.ids.STARS, "stars")
+    gtkweb.Sys.bind(shell.ids.SWITCHER, "switcher")
+    gtkweb.Sys.bind(shell.ids.MAKE, "make")
+    gtkweb.Sys.carousel(shell.ids.SPACES)
     gtkweb.Sys.bind(shell.ids.PAGES, "pages")
     gtkweb.Sys.bind(shell.ids.BLANK, "blank")
     gtkweb.Sys.bind(shell.ids.FIELD, "field")
     gtkweb.Sys.bind(shell.ids.FIELD_BOX, "field_box")
-    gtkweb.Sys.bind(shell.ids.NEW_TAB, "new_tab")
     gtkweb.Sys.bind(shell.ids.FOLD, "fold")
     gtkweb.Sys.bind(shell.ids.UNFOLD, "unfold")
     gtkweb.Sys.bind(shell.ids.BACK, "back")
@@ -25,8 +33,6 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.RELOAD, "reload")
     gtkweb.Sys.bind(shell.ids.ADDRESS, "address")
     gtkweb.Sys.bind(shell.ids.PLUS, "plus")
-    gtkweb.Sys.bind(shell.ids.PRIVATE_TAB, "private_tab")
-    gtkweb.Sys.bind(shell.ids.UNDO_CLOSE, "undo_close")
     gtkweb.Sys.bind(shell.ids.THEME, "theme")
     gtkweb.Sys.bind(shell.ids.SCRIM, "scrim")
     gtkweb.Sys.bind(shell.ids.SUBMIT, "submit")
@@ -34,18 +40,26 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.ZOOM_IN, "larger")
     gtkweb.Sys.bind(shell.ids.ZOOM_OUT, "smaller")
     gtkweb.Sys.bind(shell.ids.ZOOM_RESET, "reset_zoom")
-    gtkweb.Sys.command(shell.ids.COPY, 1, "Copy clean link", "insert-link-symbolic", "Ctrl Shift C")
-    gtkweb.Sys.command(shell.ids.PRINT, 1, "Print…", "document-print-symbolic", "Ctrl P")
-    gtkweb.Sys.command(shell.ids.FULLSCREEN, 2, "Fullscreen", "view-fullscreen-symbolic", "F11")
-    gtkweb.Sys.command(shell.ids.SETTINGS, 2, "Settings", "preferences-system-symbolic", "Ctrl ,")
-    gtkweb.Sys.command(shell.ids.QUIT, 2, "Quit Ichor", "application-exit-symbolic", "Ctrl Q")
+    gtkweb.Sys.command(shell.ids.NEW_TAB, 0, "New tab", "plus", "Ctrl T")
+    gtkweb.Sys.command(shell.ids.PRIVATE_TAB, 0, "New private tab", "hat-glasses", "Ctrl Shift N")
+    gtkweb.Sys.command(shell.ids.UNDO_CLOSE, 0, "Reopen closed tab", "undo-2", "Ctrl Shift T")
+    gtkweb.Sys.command(shell.ids.COPY, 1, "Copy clean link", "link", "Ctrl Shift C")
+    gtkweb.Sys.command(shell.ids.PRINT, 1, "Print…", "printer", "Ctrl P")
+    gtkweb.Sys.command(shell.ids.FULLSCREEN, 2, "Fullscreen", "maximize", "F11")
+    gtkweb.Sys.command(shell.ids.SETTINGS, 2, "Settings", "settings", "Ctrl ,")
+    gtkweb.Sys.command(shell.ids.QUIT, 2, "Quit Ichor", "power", "Ctrl Q")
     gtkweb.Sys.location(0, 0, 0)
     gtkweb.Sys.class(shell.ids.SUBMIT, "ready", 0)
 
     let ctrl = gtkweb.CTRL
     let both = gtkweb.CTRL | gtkweb.SHIFT
     for c in "tlwrqsp,1234567890=-+".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
-    for c in "trnelcs+".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
+    for c in "trnelcs+dk".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
+    for c in "123456789".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, gtkweb.ALT, 1) }
+    // GNOME keeps Ctrl+Alt+arrows for its own workspaces, so the page keys do the same here.
+    for c in [LEFT, RIGHT, PAGE_UP, PAGE_DOWN] { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, gtkweb.CTRL | gtkweb.ALT, 1) }
+    for c in [PAGE_UP, PAGE_DOWN] { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
+    gtkweb.Sys.window_chord(shell.ids.WINDOW, F2, 0, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, TAB, ctrl, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, BACKTAB, both, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, F5, 0, 1)
@@ -64,33 +78,216 @@ pub fn field(open: bool, text: str) needs { gtkweb.Sys } {
 
 }
 
-pub fn add_row(key: u32, at: u64, title: str, url: str) needs { gtkweb.Sys } {
-    let row = shell.ids.of(key, shell.ids.PART_ROW)
-    let line = shell.ids.of(key, shell.ids.PART_LINE)
-    let label = shell.ids.of(key, shell.ids.PART_NAME)
-    let shut = shell.ids.of(key, shell.ids.PART_CLOSE)
-    gtkweb.Sys.button(row)
+/// A page of the sidebar for one space: its name, its pins, a line, and its open tabs.
+pub fn add_space(id: u32, at: u64) needs { gtkweb.Sys } {
+    let n = shell.ids.space(id, 0)
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkBox' id='n$n'>
+            <property name='orientation'>vertical</property>
+            <property name='hexpand'>1</property>
+            <child>
+              <object class='GtkBox' id='n${n + shell.ids.SPACE_HEAD}'>
+                <style><class name='space-head'/></style>
+                <child>
+                  <object class='GtkButton' id='n${n + shell.ids.SPACE_FACE}'>
+                    <property name='hexpand'>1</property>
+                    <property name='focus-on-click'>0</property>
+                    <style><class name='face'/></style>
+                    <child>
+                      <object class='GtkBox'>
+                        <property name='spacing'>8</property>
+                        <style><class name='mid'/></style>
+                        <child><object class='GtkBox' id='n${n + shell.ids.SPACE_SIGN}'><style><class name='sign'/></style></object></child>
+                        <child><object class='GtkLabel' id='n${n + shell.ids.SPACE_NAME}'><property name='xalign'>0</property><property name='ellipsize'>end</property><style><class name='wide'/></style></object></child>
+                        <child><object class='GtkImage' id='n${n + shell.ids.SPACE_FOLD}'><property name='icon-name'>ic-chevron-down</property><style><class name='fold'/><class name='wide'/></style></object></child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child><object class='GtkButton' id='n${n + shell.ids.SPACE_MORE}'><property name='icon-name'>ic-ellipsis</property><property name='valign'>center</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Space options</property><style><class name='shut'/><class name='wide'/></style></object></child>
+              </object>
+            </child>
+            <child>
+              <object class='GtkScrolledWindow'>
+                <property name='vexpand'>1</property>
+                <property name='hscrollbar-policy'>never</property>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='orientation'>vertical</property>
+                    <child><object class='GtkBox' id='n${n + shell.ids.SPACE_PINS}'><property name='orientation'>vertical</property><property name='spacing'>2</property><style><class name='rows'/></style></object></child>
+                    <child>
+                      <object class='GtkBox' id='n${n + shell.ids.SPACE_RULE}'>
+                        <property name='spacing'>6</property>
+                        <style><class name='rule'/></style>
+                        <child><object class='GtkSeparator'><property name='hexpand'>1</property><property name='valign'>center</property></object></child>
+                        <child>
+                          <object class='GtkButton' id='n${n + shell.ids.SPACE_CLEAR}'>
+                            <property name='focus-on-click'>0</property>
+                            <property name='tooltip-text'>Close the open tabs below  ·  Ctrl+Shift+K</property>
+                            <style><class name='clear'/><class name='wide'/></style>
+                            <child>
+                              <object class='GtkBox'>
+                                <property name='spacing'>3</property>
+                                <child><object class='GtkImage'><property name='icon-name'>ic-arrow-down</property><property name='pixel-size'>12</property></object></child>
+                                <child><object class='GtkLabel'><property name='label'>Clear</property></object></child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class='GtkButton' id='n${n + shell.ids.SPACE_NEW}'>
+                        <property name='focus-on-click'>0</property>
+                        <property name='tooltip-text'>New tab  ·  Ctrl+T</property>
+                        <style><class name='new-tab'/></style>
+                        <child>
+                          <object class='GtkBox'>
+                            <property name='spacing'>10</property>
+                            <style><class name='mid'/></style>
+                            <child><object class='GtkImage'><property name='icon-name'>ic-plus</property></object></child>
+                            <child><object class='GtkLabel'><property name='label'>New tab</property><property name='xalign'>0</property><property name='hexpand'>1</property><style><class name='wide'/></style></object></child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child><object class='GtkBox' id='n${n + shell.ids.SPACE_TABS}'><property name='orientation'>vertical</property><property name='spacing'>2</property><style><class name='rows'/></style></object></child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+          <object class='GtkButton' id='n${n + shell.ids.SPACE_DOT}'>
+            <property name='focus-on-click'>0</property>
+            <property name='valign'>center</property>
+            <style><class name='dot'/></style>
+            <child><object class='GtkBox' id='n${n + shell.ids.SPACE_DOT_SIGN}'><property name='halign'>center</property><style><class name='sign'/></style></object></child>
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.presses(n + shell.ids.SPACE_HEAD)
+    gtkweb.Sys.presses(n + shell.ids.SPACE_DOT)
+    gtkweb.Sys.page_insert(shell.ids.SPACES, n, at.to_i32())
+    gtkweb.Sys.insert(shell.ids.SWITCHER, n + shell.ids.SPACE_DOT, at.to_i32())
+}
+
+pub fn remove_space(id: u32) needs { gtkweb.Sys } {
+    for part in 0..shell.ids.TAB_BLOCK { gtkweb.Sys.drop_object(shell.ids.space(id, part)) }
+}
+
+/// A grid of favorites. Spaces with their own sign-ins have their own; `0` is the one the others share.
+pub fn add_grid(owner: u32) needs { gtkweb.Sys } {
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkGrid' id='n${shell.ids.space(owner, shell.ids.SPACE_GRID)}'>
+            <property name='column-homogeneous'>1</property>
+            <property name='column-spacing'>6</property>
+            <property name='row-spacing'>6</property>
+            <style><class name='stars'/></style>
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.add(shell.ids.STARS, shell.ids.space(owner, shell.ids.SPACE_GRID))
+}
+
+/// How a space looks: its name, its mark, its color.
+pub fn dress(s: shell.Space) needs { gtkweb.Sys } {
+    gtkweb.Sys.text(shell.ids.space(s.id, shell.ids.SPACE_NAME), s.name)
+    gtkweb.Sys.sign(shell.ids.space(s.id, shell.ids.SPACE_SIGN), s.icon)
+    gtkweb.Sys.sign(shell.ids.space(s.id, shell.ids.SPACE_DOT_SIGN), s.icon)
+    gtkweb.Sys.hint(shell.ids.space(s.id, shell.ids.SPACE_HEAD), s.name)
+    gtkweb.Sys.hint(shell.ids.space(s.id, shell.ids.SPACE_DOT), s.name)
+    let color = shell.tints.of(s.tint)
+    gtkweb.Sys.page_tint(shell.ids.space(s.id, shell.ids.SPACE_PAGE), color.day, color.night)
+}
+
+/// The list a tab sits in.
+pub fn list_of(kind: u32, owner: u32) -> u32 {
+    shell.ids.space(owner, if kind == core.session.STAR { shell.ids.SPACE_GRID } else if kind == core.session.PIN { shell.ids.SPACE_PINS } else { shell.ids.SPACE_TABS })
+}
+
+/// Builds what stands for a tab: a tile for a favorite, a row for anything else.
+pub fn add_row(t: shell.Tab, at: u64) needs { gtkweb.Sys } {
+    let row = shell.ids.of(t.key, shell.ids.PART_ROW)
+    let face = shell.ids.of(t.key, shell.ids.PART_FACE)
+    let icon = shell.ids.of(t.key, shell.ids.PART_ICON)
+    let title = t.label()
+    gtkweb.Sys.box_new(row, 0, 0)
+    gtkweb.Sys.presses(row)
+    gtkweb.Sys.hint(row, title)
+    gtkweb.Sys.button(face)
+    gtkweb.Sys.class(face, "face", 1)
+    gtkweb.Sys.expand(face, 1, 0)
+    gtkweb.Sys.site_icon(icon, shell.ids.of(t.key, shell.ids.PART_VIEW), t.url, t.home)
+    if t.ephemeral { gtkweb.Sys.class(row, "private", 1) }
+    if t.loading { gtkweb.Sys.class(row, "busy", 1) }
+    if t.kind == core.session.STAR {
+        gtkweb.Sys.class(row, "tile", 1)
+        gtkweb.Sys.add(face, icon)
+        gtkweb.Sys.add(row, face)
+        settle(t)
+        return
+    }
+    let line = shell.ids.of(t.key, shell.ids.PART_LINE)
+    let label = shell.ids.of(t.key, shell.ids.PART_NAME)
+    let tools = shell.ids.of(t.key, shell.ids.PART_TOOLS)
     gtkweb.Sys.class(row, "row", 1)
-    gtkweb.Sys.box_new(line, 0, 6)
+    gtkweb.Sys.box_new(line, 0, 8)
+    gtkweb.Sys.class(line, "mid", 1)
     gtkweb.Sys.label(label)
+    gtkweb.Sys.class(label, "wide", 1)
     gtkweb.Sys.expand(label, 1, 0)
     gtkweb.Sys.text(label, title)
-    gtkweb.Sys.button(shut)
-    gtkweb.Sys.class(shut, "shut", 1)
-    gtkweb.Sys.tab_controls(row, shut, line, label, shell.ids.of(key, shell.ids.PART_VIEW), url)
-    gtkweb.Sys.hint(row, title)
-    gtkweb.Sys.align(shut, gtkweb.CENTER, gtkweb.CENTER)
+    gtkweb.Sys.add(line, icon)
     gtkweb.Sys.add(line, label)
-    gtkweb.Sys.add(line, shut)
-    gtkweb.Sys.add(row, line)
-    gtkweb.Sys.insert(shell.ids.TABS, row, at.to_i32())
+    gtkweb.Sys.add(face, line)
+    gtkweb.Sys.box_new(tools, 0, 0)
+    gtkweb.Sys.class(tools, "wide", 1)
+    if t.kind == core.session.PIN {
+        let home = shell.ids.of(t.key, shell.ids.PART_HOME)
+        tool(tools, home, "undo-2", "Back to the pinned page")
+        gtkweb.Sys.class(home, "home", 1)
+    }
+    tool(tools, shell.ids.of(t.key, shell.ids.PART_CLOSE), "x", "Close tab  ·  Ctrl+W")
+    gtkweb.Sys.add(row, face)
+    gtkweb.Sys.add(row, tools)
+    settle(t)
+    gtkweb.Sys.insert(list_of(t.kind, t.space), row, at.to_i32())
+}
+
+priv fn tool(parent: u32, id: u32, icon: str, hint: str) needs { gtkweb.Sys } {
+    gtkweb.Sys.button(id)
+    gtkweb.Sys.icon(id, icon)
+    gtkweb.Sys.class(id, "shut", 1)
+    gtkweb.Sys.align(id, gtkweb.CENTER, gtkweb.CENTER)
+    gtkweb.Sys.hint(id, hint)
+    gtkweb.Sys.add(parent, id)
+}
+
+/// Shows whether a pin sleeps and whether it has wandered off its own page.
+pub fn settle(t: shell.Tab) needs { gtkweb.Sys } {
+    if t.kind == core.session.TAB { return }
+    let row = shell.ids.of(t.key, shell.ids.PART_ROW)
+    let shut = shell.ids.of(t.key, shell.ids.PART_CLOSE)
+    gtkweb.Sys.class(row, "asleep", if t.live { 0 } else { 1 })
+    gtkweb.Sys.class(row, "away", if t.live && t.url != t.home { 1 } else { 0 })
+    gtkweb.Sys.visible(shell.ids.of(t.key, shell.ids.PART_HOME), if t.live && t.url != t.home { 1 } else { 0 })
+    gtkweb.Sys.icon(shut, if t.live { "minus" } else { "x" })
+    gtkweb.Sys.hint(shut, if t.live { "Put to sleep  ·  Ctrl+W" } else { "Remove pin" })
+}
+
+/// Puts favorites in rows of up to four, or one under the other in the icon rail.
+pub fn arrange(owner: u32, keys: Vec<u32>, narrow: bool) needs { gtkweb.Sys } {
+    let n = keys.len()
+    let columns: u64 = if narrow || n == 0 { 1 } else if n <= 4 { n } else if n <= 6 { 3 } else { 4 }
+    for i in 0..n {
+        gtkweb.Sys.grid_place(shell.ids.space(owner, shell.ids.SPACE_GRID), shell.ids.of(keys[i], shell.ids.PART_ROW), (i % columns).to_i32(), (i / columns).to_i32())
+    }
 }
 
 pub fn remove_row(key: u32) needs { gtkweb.Sys } {
-    gtkweb.Sys.drop_object(shell.ids.of(key, shell.ids.PART_ROW))
-    gtkweb.Sys.drop_object(shell.ids.of(key, shell.ids.PART_LINE))
-    gtkweb.Sys.drop_object(shell.ids.of(key, shell.ids.PART_NAME))
-    gtkweb.Sys.drop_object(shell.ids.of(key, shell.ids.PART_CLOSE))
+    for part in shell.ids.PART_ROW..shell.ids.PART_FACE + 1 { gtkweb.Sys.drop_object(shell.ids.of(key, part)) }
 }
 
 pub fn mark(key: u32, on: bool) needs { gtkweb.Sys } {

@@ -45,6 +45,11 @@ enum {
     EV_RESULT = 16,
     EV_FILTER = 17,
     EV_PREF = 18,
+    EV_PRESS = 19,
+    EV_MENU = 20,
+    EV_PAGE = 21,
+    EV_TOGGLE = 22,
+    EV_CLOSED = 23,
 };
 
 static GArray *g_events;
@@ -138,18 +143,29 @@ int32_t ic_init(void) {
     return 1;
 }
 
+// Takes a widget out of whatever holds it, through that container's own function: one that isn't told keeps
+// a pointer to a widget that is gone. Inside anything not listed here, a widget stays until that goes too.
+static void leave(GtkWidget *w) {
+    GtkWidget *parent = gtk_widget_get_parent(w);
+    if (!parent) return;
+    if (GTK_IS_POPOVER(w)) gtk_widget_unparent(w);
+    else if (GTK_IS_BOX(parent)) gtk_box_remove(GTK_BOX(parent), w);
+    else if (GTK_IS_BUTTON(parent)) gtk_button_set_child(GTK_BUTTON(parent), NULL);
+    else if (GTK_IS_STACK(parent)) gtk_stack_remove(GTK_STACK(parent), w);
+    else if (GTK_IS_GRID(parent)) gtk_grid_remove(GTK_GRID(parent), w);
+    else if (ADW_IS_CAROUSEL(parent)) adw_carousel_remove(ADW_CAROUSEL(parent), w);
+    else if (GTK_IS_REVEALER(parent)) gtk_revealer_set_child(GTK_REVEALER(parent), NULL);
+    else if (GTK_IS_OVERLAY(parent)) {
+        if (gtk_overlay_get_child(GTK_OVERLAY(parent)) == w) gtk_overlay_set_child(GTK_OVERLAY(parent), NULL);
+        else gtk_overlay_remove_overlay(GTK_OVERLAY(parent), w);
+    }
+}
+
 // Forgets an object. A widget still inside a window leaves it first.
 void ic_drop(uint32_t id) {
     GtkWidget *w = WIDGET(id);
-    if (w && GTK_IS_WINDOW(w)) {
-        gtk_window_destroy(GTK_WINDOW(w));
-    } else if (w) {
-        GtkWidget *parent = gtk_widget_get_parent(w);
-        if (GTK_IS_BOX(parent)) gtk_box_remove(GTK_BOX(parent), w);
-        else if (GTK_IS_STACK(parent)) gtk_stack_remove(GTK_STACK(parent), w);
-        else if (GTK_IS_OVERLAY(parent)) gtk_overlay_remove_overlay(GTK_OVERLAY(parent), w);
-        else if (parent) gtk_widget_unparent(w);
-    }
+    if (w && GTK_IS_WINDOW(w)) gtk_window_destroy(GTK_WINDOW(w));
+    else if (w) leave(w);
     g_hash_table_remove(g_objects, DATA(id));
 }
 
@@ -288,6 +304,7 @@ void ic_add(uint32_t parent, uint32_t child) {
     if (GTK_IS_WINDOW(p)) gtk_window_set_child(GTK_WINDOW(p), c);
     else if (GTK_IS_BOX(p)) gtk_box_append(GTK_BOX(p), c);
     else if (GTK_IS_STACK(p)) gtk_stack_add_child(GTK_STACK(p), c);
+    else if (GTK_IS_REVEALER(p)) gtk_revealer_set_child(GTK_REVEALER(p), c);
     else if (GTK_IS_BUTTON(p)) gtk_button_set_child(GTK_BUTTON(p), c);
     else if (GTK_IS_OVERLAY(p)) {
         if (!gtk_overlay_get_child(GTK_OVERLAY(p))) gtk_overlay_set_child(GTK_OVERLAY(p), c);
@@ -295,13 +312,19 @@ void ic_add(uint32_t parent, uint32_t child) {
     }
 }
 
-// Puts a child at a position in a box; past the end means last.
+// Puts a child at a position in a box, or moves it there; past the end means last.
 void ic_insert(uint32_t box, uint32_t child, int32_t at) {
-    GtkWidget *p = WIDGET(box), *c = WIDGET(child);
-    if (!p || !c || !GTK_IS_BOX(p) || gtk_widget_get_parent(c)) return;
-    GtkWidget *before = NULL, *next = gtk_widget_get_first_child(p);
-    while (next && at-- > 0) { before = next; next = gtk_widget_get_next_sibling(next); }
+    GtkWidget *p = WIDGET(box), *c = WIDGET(child), *now = c ? gtk_widget_get_parent(c) : NULL;
+    if (!p || !c || !GTK_IS_BOX(p) || (now && now != p)) return;
+    GtkWidget *before = NULL;
+    for (GtkWidget *next = gtk_widget_get_first_child(p); next && at > 0; next = gtk_widget_get_next_sibling(next)) {
+        if (next == c) continue;
+        before = next;
+        at--;
+    }
+    if (now) { gtk_box_reorder_child_after(GTK_BOX(p), c, before); return; }
     gtk_box_insert_child_after(GTK_BOX(p), c, before);
+    sync_wide(c);
 }
 
 void ic_stack_show(uint32_t stack, uint32_t child) {
@@ -421,13 +444,14 @@ static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, 
     push(EV_CRASHED, ID(id), (int64_t)why, 0, NULL);
 }
 
-void ic_view(uint32_t id, int32_t ephemeral) {
+// `jar` says whose cookies it uses: 0 the shared ones, more than 0 those of one space, -1 none that last.
+void ic_view(uint32_t id, int32_t jar) {
     static gboolean first = TRUE;
     if (first) {
         first = FALSE;
         if (!configure_extension()) g_printerr("ichor: using built-in WebKit rules only. Run tools/filters.sh for extended blocking.\n");
     }
-    GtkWidget *v = protected_view(ephemeral != 0);
+    GtkWidget *v = protected_view(jar);
     connect_tab_icon(WEBKIT_WEB_VIEW(v), id);
     g_signal_connect(v, "user-message-received", G_CALLBACK(on_filter_message), DATA(id));
     g_signal_connect(v, "load-changed", G_CALLBACK(on_load), DATA(id));
@@ -501,7 +525,40 @@ void ic_view_snapshot(uint32_t id, const uint8_t *path, size_t n) {
     webkit_web_view_get_snapshot(v, WEBKIT_SNAPSHOT_REGION_VISIBLE, WEBKIT_SNAPSHOT_OPTIONS_NONE, NULL, on_snapshot, s);
 }
 
-// Draws a whole window, chrome included, into a PNG. For tests: it shows exactly what a person would see.
+// Where an object is inside the window: x, y, width, height. 0 when it can't be seen. For tests that click on it.
+int32_t ic_where(uint32_t id, int32_t *out, size_t n) {
+    GtkWidget *w = WIDGET(id);
+    graphene_rect_t r;
+    if (n < 4 || !w || !gtk_widget_get_mapped(w) || !gtk_widget_compute_bounds(w, UI("window"), &r)) return 0;
+    out[0] = (int32_t)r.origin.x;
+    out[1] = (int32_t)r.origin.y;
+    out[2] = (int32_t)r.size.width;
+    out[3] = (int32_t)r.size.height;
+    return 1;
+}
+
+// Open menus are surfaces of their own, above the window. Draws them where they are on screen.
+static void draw_popovers(GtkSnapshot *snap, GtkWidget *w, double x, double y) {
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+        double cx = x, cy = y;
+        if (GTK_IS_POPOVER(c)) {
+            GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(c));
+            if (!surface || !gdk_surface_get_mapped(surface)) continue;
+            double dx = 0, dy = 0;
+            gtk_native_get_surface_transform(GTK_NATIVE(c), &dx, &dy);
+            cx += gdk_popup_get_position_x(GDK_POPUP(surface));
+            cy += gdk_popup_get_position_y(GDK_POPUP(surface));
+            g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(c);
+            gtk_snapshot_save(snap);
+            gtk_snapshot_translate(snap, &GRAPHENE_POINT_INIT((float)(cx + dx), (float)(cy + dy)));
+            gdk_paintable_snapshot(paintable, snap, gtk_widget_get_width(c), gtk_widget_get_height(c));
+            gtk_snapshot_restore(snap);
+        }
+        draw_popovers(snap, c, cx, cy);
+    }
+}
+
+// Draws a whole window, chrome and open menus included, into a PNG. For tests: it shows what a person would see.
 int32_t ic_window_snapshot(uint32_t id, const uint8_t *path, size_t n) {
     GtkWidget *w = WIDGET(id);
     GtkNative *native = w ? gtk_widget_get_native(w) : NULL;
@@ -511,6 +568,9 @@ int32_t ic_window_snapshot(uint32_t id, const uint8_t *path, size_t n) {
     g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(w);
     GtkSnapshot *snap = gtk_snapshot_new();
     gdk_paintable_snapshot(paintable, snap, width, height);
+    double x = 0, y = 0;
+    gtk_native_get_surface_transform(native, &x, &y);
+    draw_popovers(snap, w, -x, -y);
     GskRenderNode *node = gtk_snapshot_free_to_node(snap);
     if (!node) return 0;
     g_autoptr(GdkTexture) t = gsk_renderer_render_texture(renderer, node, &GRAPHENE_RECT_INIT(0, 0, width, height));

@@ -1,0 +1,285 @@
+/// What the menus offer for a tab or a space, and what choosing something does.
+namespace shell
+
+pub fn Browser.tab_menu(b: Browser, at: u64, x: i32, y: i32) needs { gtkweb.Sys } {
+    let t = b.tabs[at]
+    let keep: Vec<str> = []
+    if !t.ephemeral {
+        if t.kind != core.session.STAR { keep.push(shell.menus.keyed(if t.kind == core.session.PIN { "Unpin" } else { "Pin" }, shell.menus.PIN, "<Control><Shift>d")) }
+        keep.push(shell.menus.item(if t.kind == core.session.STAR { "Remove from favorites" } else { "Add to favorites" }, shell.menus.STAR))
+    }
+    if t.kind != core.session.STAR && !b.private_window {
+        let spaces = [shell.menus.item(s.name, shell.menus.TO_SPACE + s.id) for s in b.spaces if s.id != t.space]
+        spaces.push(shell.menus.item("New space", shell.menus.TO_NEW))
+        keep.push(shell.menus.submenu("Move to", spaces))
+    }
+    let page: Vec<str> = []
+    if t.kind != core.session.TAB && t.live && t.url != t.home {
+        page.push(shell.menus.item("Back to its own page", shell.menus.HOME))
+        page.push(shell.menus.item("Keep this page instead", shell.menus.ADOPT))
+    }
+    page.push(shell.menus.item("Copy link", shell.menus.COPY))
+    page.push(shell.menus.item("Duplicate", shell.menus.DUPLICATE))
+    page.push(shell.menus.keyed("Rename…", shell.menus.RENAME, "F2"))
+    let end: Vec<str> = []
+    if t.live { end.push(shell.menus.item("Put to sleep", shell.menus.SLEEP)) }
+    if t.kind == core.session.TAB {
+        let near = b.section(core.session.TAB, t.space).len()
+        if near > 1 { end.push(shell.menus.item("Close other tabs", shell.menus.CLOSE_OTHERS)) }
+        if b.place_of(at) + 1 < near { end.push(shell.menus.item("Close tabs below", shell.menus.CLOSE_BELOW)) }
+        end.push(shell.menus.keyed("Close", shell.menus.CLOSE, "<Control>w"))
+    }
+    gtkweb.Sys.popup(shell.ids.of(t.key, shell.ids.PART_ROW), x, y, shell.menus.menu([shell.menus.section(keep), shell.menus.section(page), shell.menus.section(end)]))
+}
+
+pub fn Browser.space_menu(b: Browser, id: u32, anchor: u32, x: i32, y: i32) needs { gtkweb.Sys } {
+    let .Some(at) = b.find_space(id) else { return }
+    if b.private_window { return }
+    let order: Vec<str> = []
+    if at > 0 { order.push(shell.menus.item("Move left", shell.menus.LEFT)) }
+    if at + 1 < b.spaces.len() { order.push(shell.menus.item("Move right", shell.menus.RIGHT)) }
+    let rest: Vec<str> = [shell.menus.item("Put its tabs to sleep", shell.menus.SLEEP_ALL)]
+    if b.spaces.len() > 1 { rest.push(shell.menus.item("Put all other spaces to sleep", shell.menus.SLEEP_OTHERS)) }
+    let last: Vec<str> = []
+    if b.spaces.len() > 1 { last.push(shell.menus.item("Delete space…", shell.menus.DELETE)) }
+    gtkweb.Sys.popup(anchor, x, y, shell.menus.menu([
+        shell.menus.section([shell.menus.item("Edit space…", shell.menus.EDIT), shell.menus.item("New space", shell.menus.NEW_SPACE)]),
+        shell.menus.section(order), shell.menus.section(rest), shell.menus.section(last),
+    ]))
+}
+
+pub fn Browser.make_menu(b: Browser) needs { gtkweb.Sys } {
+    let items: Vec<str> = [shell.menus.keyed("New tab", shell.menus.NEW_TAB, "<Control>t"), shell.menus.keyed("New private tab", shell.menus.NEW_PRIVATE, "<Control><Shift>n")]
+    if !b.private_window { items.push(shell.menus.item("New space", shell.menus.NEW_SPACE)) }
+    gtkweb.Sys.popup(shell.ids.MAKE, -1, -1, shell.menus.menu([shell.menus.section(items)]))
+}
+
+/// Something was chosen from the menu of `anchor`.
+pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32) needs { gtkweb.Sys } {
+    if action == shell.menus.NEW_TAB { b.ask(true); return }
+    if action == shell.menus.NEW_PRIVATE { b.ask_private(); return }
+    if action == shell.menus.NEW_SPACE { b.new_space(); return }
+    if shell.ids.is_space(anchor) {
+        // The menu may belong to a space behind the one in front.
+        if b.find_space(shell.ids.space_of(anchor)) is .Some(at) { b.enter(at); b.choose_space(action) }
+        return
+    }
+    if !shell.ids.is_tab(anchor) { return }
+    let .Some(at) = b.index_of(shell.ids.tab(anchor)) else { return }
+    if action >= shell.menus.TO_SPACE { b.send(at, action - shell.menus.TO_SPACE); return }
+    match action {
+        shell.menus.PIN => b.toggle_pin(at)
+        shell.menus.STAR => b.toggle_star(at)
+        shell.menus.DUPLICATE => b.duplicate(at)
+        shell.menus.RENAME => b.ask_name(at)
+        shell.menus.COPY => copy_link(b.tabs[at].url)
+        shell.menus.HOME => b.go_home(at)
+        shell.menus.ADOPT => b.adopt(at)
+        shell.menus.SLEEP => b.rest(at)
+        shell.menus.CLOSE => b.close(at)
+        shell.menus.CLOSE_OTHERS => b.close_near(at, false)
+        shell.menus.CLOSE_BELOW => b.close_near(at, true)
+        shell.menus.TO_NEW => b.send_to_new(at)
+        _ => ()
+    }
+}
+
+priv fn Browser.choose_space(mut b: Browser, action: u32) needs { gtkweb.Sys } {
+    match action {
+        shell.menus.EDIT => b.edit_space()
+        shell.menus.LEFT => b.move_space(-1)
+        shell.menus.RIGHT => b.move_space(1)
+        shell.menus.SLEEP_ALL => b.sleep_space(b.here(), true)
+        shell.menus.SLEEP_OTHERS => b.sleep_space(b.here(), false)
+        shell.menus.DELETE => b.ask_delete()
+        _ => ()
+    }
+}
+
+/// Sends a tab to another space. The person stays where they are.
+pub fn Browser.send(mut b: Browser, at: u64, id: u32) needs { gtkweb.Sys } {
+    let .Some(to) = b.find_space(id) else { return }
+    let kind = if b.tabs[at].kind == core.session.STAR { core.session.TAB } else { b.tabs[at].kind }
+    let key = b.tabs[at].key
+    b.file(at, kind, id, 0)
+    if b.spaces[to].last == 0 { b.spaces[to].last = key }
+    gtkweb.Sys.toast("Moved to “${b.spaces[to].name}”")
+}
+
+priv fn Browser.send_to_new(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    let key = b.tabs[at].key
+    let before = b.spaces.len()
+    b.new_space()
+    if b.spaces.len() == before { return }
+    if b.index_of(key) is .Some(i) { b.file(i, b.tabs[i].kind, b.here(), 0) }
+    if b.index_of(key) is .Some(i) { b.show(i) }
+}
+
+/// Makes the page a pin is on now the one it keeps.
+priv fn Browser.adopt(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if b.tabs[at].kind == core.session.TAB || !core.session.restorable(b.tabs[at].url) { return }
+    b.tabs[at].home = b.tabs[at].url.clone()
+    b.tabs[at].home_title = b.tabs[at].title.clone()
+    shell.chrome.settle(b.tabs[at])
+    b.changed()
+}
+
+priv fn Browser.close_near(mut b: Browser, at: u64, below: bool) needs { gtkweb.Sys } {
+    let key = b.tabs[at].key
+    let near = b.section(core.session.TAB, b.tabs[at].space)
+    let from = b.place_of(at)
+    let gone = [b.tabs[near[i]].key for i in 0..near.len() if (if below { i > from } else { i != from })]
+    if gone.is_empty() { return }
+    b.batch += 1
+    let lost = false
+    for k in gone { if b.index_of(k) is .Some(i) { if k == b.shown { lost = true }; b.remove(i) } }
+    if lost { if b.index_of(key) is .Some(i) { b.show(i) } }
+    gtkweb.Sys.offer(shell.ids.UNDO, if gone.len() == 1 { "Closed 1 tab" } else { "Closed ${gone.len()} tabs" }, "Undo")
+}
+
+/// Puts the tabs of one space to sleep, or of all the others. The tab on screen stays awake.
+priv fn Browser.sleep_space(mut b: Browser, id: u32, only: bool) needs { gtkweb.Sys } {
+    let n: u64 = 0
+    for i in 0..b.tabs.len() {
+        let t = b.tabs[i]
+        if !t.live || t.key == b.shown || t.kind == core.session.STAR || (t.space == id) != only || t.ephemeral { continue }
+        n += 1
+        b.sleep(i)
+    }
+    gtkweb.Sys.toast(if n == 0 { "Nothing was awake there" } else if n == 1 { "1 tab sleeps now" } else { "$n tabs sleep now" })
+}
+
+priv fn Browser.ask_delete(b: Browser) needs { gtkweb.Sys } {
+    let id = b.here()
+    let n = b.section(core.session.TAB, id).len() + b.section(core.session.PIN, id).len()
+    let body = if n == 0 { "It is empty." } else { "Its ${if n == 1 { "tab closes" } else { "$n tabs close" }}. Ctrl+Shift+T brings them back into another space." }
+    gtkweb.Sys.confirm(shell.ids.EDIT_DELETE, "Delete “${b.spaces[b.space].name}”?", if b.spaces[b.space].apart { "$body Its separate sign-ins and site data are erased." } else { body }, "Delete")
+}
+
+// ---------------------------------------------------------------- little windows
+
+/// Asks for a tab's own name.
+pub fn Browser.ask_name(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    b.naming = b.tabs[at].key
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkPopover' id='n${shell.ids.RENAME}'>
+            <child><object class='GtkEntry' id='n${shell.ids.RENAME_TEXT}'><property name='width-chars'>26</property><property name='max-length'>128</property><style><class name='naming'/></style></object></child>
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.text(shell.ids.RENAME_TEXT, b.tabs[at].label())
+    gtkweb.Sys.hint(shell.ids.RENAME_TEXT, if b.tabs[at].title.is_empty() { b.tabs[at].url } else { b.tabs[at].title })
+    gtkweb.Sys.popover(shell.ids.RENAME, shell.ids.of(b.naming, shell.ids.PART_ROW), -1, -1)
+    gtkweb.Sys.focus(shell.ids.RENAME_TEXT)
+}
+
+pub fn Browser.named(mut b: Browser, name: str) needs { gtkweb.Sys } {
+    if b.index_of(b.naming) is .Some(i) {
+        // Its own title, typed or left as it was, means no special name.
+        b.rename(i, if name.trim() == b.tabs[i].title { "" } else { name })
+    }
+    gtkweb.Sys.popdown(shell.ids.RENAME)
+}
+
+/// Opens the little window with the name, mark, color and sign-ins of the space in front.
+pub fn Browser.edit_space(mut b: Browser) needs { gtkweb.Sys } {
+    let s = b.spaces[b.space]
+    let tints = ""
+    for i in 0..core.session.TINTS {
+        tints.push("<child><object class='GtkButton' id='n${shell.ids.EDIT_TINT + i}'><property name='tooltip-text'>${shell.tints.name(i)}</property><style><class name='tint'/><class name='tint-$i'/></style></object></child>")
+    }
+    let marks = ""
+    let icons = shell.tints.icons()
+    for i in 0..icons.len() {
+        marks.push("<child><object class='GtkButton' id='n${shell.ids.EDIT_ICON + i.to_u32()}'><property name='icon-name'>ic-${icons[i]}</property><style><class name='tool'/></style><layout><property name='column'>${i % 8}</property><property name='row'>${i / 8}</property></layout></object></child>")
+    }
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkPopover' id='n${shell.ids.EDITOR}'>
+            <child>
+              <object class='GtkBox'>
+                <property name='orientation'>vertical</property>
+                <property name='spacing'>12</property>
+                <style><class name='editor'/></style>
+                <child><object class='GtkEntry' id='n${shell.ids.EDIT_NAME}'><property name='max-length'>48</property><property name='placeholder-text'>Name</property></object></child>
+                <child><object class='GtkBox'><property name='halign'>center</property><property name='spacing'>5</property>$tints</object></child>
+                <child><object class='GtkGrid'><property name='halign'>center</property>$marks</object></child>
+                <child>
+                  <object class='GtkCheckButton' id='n${shell.ids.EDIT_APART}'>
+                    <property name='label'>Keep its own sign-ins</property>
+                    <property name='tooltip-text'>Separate cookies and site data, so you can be signed in to the same site twice</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.text(shell.ids.EDIT_NAME, s.name)
+    gtkweb.Sys.check(shell.ids.EDIT_APART, if s.apart { 1 } else { 0 })
+    b.mark_edit()
+    gtkweb.Sys.popover(shell.ids.EDITOR, shell.ids.space(b.here(), shell.ids.SPACE_HEAD), -1, -1)
+    gtkweb.Sys.focus(shell.ids.EDIT_NAME)
+}
+
+priv fn Browser.mark_edit(b: Browser) needs { gtkweb.Sys } {
+    let s = b.spaces[b.space]
+    for i in 0..core.session.TINTS { gtkweb.Sys.class(shell.ids.EDIT_TINT + i, "on", if i == s.tint { 1 } else { 0 }) }
+    let icons = shell.tints.icons()
+    for i in 0..icons.len() { gtkweb.Sys.class(shell.ids.EDIT_ICON + i.to_u32(), "on", if ":${icons[i]}" == s.icon { 1 } else { 0 }) }
+}
+
+/// A click on one of the colors or marks. Choosing the mark it already has takes it off.
+pub fn Browser.edit_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    let icons = shell.tints.icons()
+    if id >= shell.ids.EDIT_ICON && (id - shell.ids.EDIT_ICON).to_u64() < icons.len() {
+        let icon = ":${icons[(id - shell.ids.EDIT_ICON).to_u64()]}"
+        b.spaces[b.space].icon = if b.spaces[b.space].icon == icon { "" } else { icon }
+    } else if id >= shell.ids.EDIT_TINT && id < shell.ids.EDIT_TINT + core.session.TINTS {
+        gtkweb.Sys.class(shell.ids.WINDOW, "tint-${b.spaces[b.space].tint}", 0)
+        b.spaces[b.space].tint = id - shell.ids.EDIT_TINT
+        gtkweb.Sys.class(shell.ids.WINDOW, "tint-${b.spaces[b.space].tint}", 1)
+    } else { return }
+    shell.chrome.dress(b.spaces[b.space])
+    b.mark_edit()
+    b.changed()
+}
+
+pub fn Browser.edit_name(mut b: Browser, name: str) needs { gtkweb.Sys } {
+    b.spaces[b.space].name = core.session.named(name)
+    shell.chrome.dress(b.spaces[b.space])
+    b.changed()
+}
+
+/// Gives a space its own sign-ins, or lets it share the common ones again. Its open pages start over.
+pub fn Browser.edit_apart(mut b: Browser, on: bool) needs { gtkweb.Sys } {
+    if b.spaces[b.space].apart == on { return }
+    let id = b.here()
+    let shown = b.shown
+    if on { shell.chrome.add_grid(id) }
+    else {
+        // Its favorites can't stay behind in a grid that is going away.
+        for _ in 0..b.section(core.session.STAR, id).len() { b.file(b.section(core.session.STAR, id)[0], core.session.TAB, id, 0) }
+    }
+    b.spaces[b.space].apart = on
+    for i in 0..b.tabs.len() { if b.tabs[i].space == id { b.sleep(i) } }
+    if !on {
+        gtkweb.Sys.drop_object(shell.ids.space(id, shell.ids.SPACE_GRID))
+        gtkweb.Sys.forget_jar(id)
+    }
+    b.go_to(b.space)
+    if b.index_of(shown) is .Some(i) { if b.offers(i) { b.show(i) } else { b.nothing() } }
+    b.changed()
+}
+
+/// Forgets a little window that has closed.
+pub fn Browser.closed_window(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    if id == shell.ids.RENAME { b.naming = 0; gtkweb.Sys.drop_object(shell.ids.RENAME_TEXT) }
+    if id == shell.ids.EDITOR {
+        gtkweb.Sys.drop_object(shell.ids.EDIT_NAME)
+        gtkweb.Sys.drop_object(shell.ids.EDIT_APART)
+        for i in shell.ids.EDIT_TINT..shell.ids.EDIT_ICON + shell.tints.icons().len().to_u32() { gtkweb.Sys.drop_object(i) }
+    }
+    gtkweb.Sys.drop_object(id)
+}

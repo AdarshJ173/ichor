@@ -1,0 +1,152 @@
+/// Spaces: separate sets of pins and tabs, one beside the other, each with its own name, mark and color.
+namespace shell
+
+pub struct Space {
+    pub id: u32
+    pub name: str = ""
+    pub icon: str = ""
+    pub tint: u32 = 0
+    pub folded: bool = false
+    pub apart: bool = false
+    /// The tab it was showing, or 0.
+    pub last: u32 = 0
+}
+
+/// The number of the space in front.
+pub fn Browser.here(b: Browser) -> u32 { b.spaces[b.space].id }
+
+pub fn Browser.find_space(b: Browser, id: u32) -> Option<u64> {
+    for i in 0..b.spaces.len() { if b.spaces[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// Whose favorites and sign-ins a space uses: its own, or 0 for the ones spaces share.
+pub fn Browser.jar(b: Browser, at: u64) -> u32 { if b.spaces[at].apart { b.spaces[at].id } else { 0 } }
+
+/// Whose sign-ins a tab uses.
+pub fn Browser.cookies_of(b: Browser, at: u64) -> u32 {
+    let t = b.tabs[at]
+    if t.kind == core.session.STAR { return t.space }
+    if b.find_space(t.space) is .Some(i) { b.jar(i) } else { 0 }
+}
+
+/// The space to go to for a tab: its own, or for a favorite the first one that offers it.
+pub fn Browser.owner_of(b: Browser, at: u64) -> u64 {
+    for i in 0..b.spaces.len() {
+        if b.tabs[at].space == (if b.tabs[at].kind == core.session.STAR { b.jar(i) } else { b.spaces[i].id }) { return i }
+    }
+    b.space
+}
+
+/// Files a space in the sidebar without going there.
+pub fn Browser.put_space(mut b: Browser, move s: Space, at: u64) needs { gtkweb.Sys } {
+    let id = s.id
+    if s.apart { shell.chrome.add_grid(id) }
+    shell.chrome.add_space(id, at)
+    shell.chrome.dress(s)
+    if id >= b.next_space { b.next_space = id + 1 }
+    b.spaces.insert(at, move s) catch { NotFound { .. } => { return } }
+    b.tidy()
+}
+
+pub fn Browser.new_space(mut b: Browser) needs { gtkweb.Sys } {
+    if b.private_window { return }
+    if b.spaces.len() >= core.session.SPACES { gtkweb.Sys.toast("That’s ${core.session.SPACES} spaces, the most there can be."); return }
+    let id = b.next_space
+    // A new space starts in a color none of the others has, while there are any left.
+    let tint: u32 = 1
+    while tint < core.session.TINTS && [s.id for s in b.spaces if s.tint == tint].len() > 0 { tint += 1 }
+    let at = b.space + 1
+    b.put_space(Space { id, name: "New space", tint: if tint < core.session.TINTS { tint } else { id % core.session.TINTS } }, at)
+    b.enter(at)
+    b.edit_space()
+}
+
+/// Brings a space to the front, without choosing a tab.
+pub fn Browser.go_to(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if at >= b.spaces.len() { return }
+    gtkweb.Sys.class(shell.ids.WINDOW, "tint-${b.spaces[b.space].tint}", 0)
+    gtkweb.Sys.class(shell.ids.space(b.here(), shell.ids.SPACE_DOT), "on", 0)
+    b.space = at
+    gtkweb.Sys.class(shell.ids.WINDOW, "tint-${b.spaces[at].tint}", 1)
+    gtkweb.Sys.class(shell.ids.space(b.here(), shell.ids.SPACE_DOT), "on", 1)
+    gtkweb.Sys.reveal_row(shell.ids.space(b.here(), shell.ids.SPACE_DOT))
+    gtkweb.Sys.page_show(shell.ids.SPACES, shell.ids.space(b.here(), shell.ids.SPACE_PAGE), 1)
+    gtkweb.Sys.stack_show(shell.ids.STARS, shell.ids.space(b.jar(at), shell.ids.SPACE_GRID))
+    gtkweb.Sys.visible(shell.ids.STARS, if b.section(core.session.STAR, b.jar(at)).is_empty() { 0 } else { 1 })
+    b.changed()
+}
+
+/// Goes to a space and to the tab it was showing.
+pub fn Browser.enter(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if at >= b.spaces.len() || at == b.space { return }
+    let last = b.spaces[at].last
+    b.go_to(at)
+    if b.index_of(last) is .Some(i) { if b.offers(i) { b.show(i); return } }
+    b.nothing()
+}
+
+/// The space to the right or left, around the end.
+pub fn Browser.step_space(mut b: Browser, back: bool) needs { gtkweb.Sys } {
+    let n = b.spaces.len()
+    b.enter(if back { (b.space + n - 1) % n } else { (b.space + 1) % n })
+}
+
+pub fn Browser.move_space(mut b: Browser, by: i64) needs { gtkweb.Sys } {
+    let to = b.space.to_i64() + by
+    if to < 0 || to >= b.spaces.len().to_i64() { return }
+    let s = b.spaces.remove(b.space) catch { NotFound { .. } => { return } }
+    let id = s.id
+    b.spaces.insert(to.to_u64(), move s) catch { NotFound { .. } => { return } }
+    b.space = to.to_u64()
+    gtkweb.Sys.page_insert(shell.ids.SPACES, shell.ids.space(id, shell.ids.SPACE_PAGE), to.to_i32())
+    gtkweb.Sys.insert(shell.ids.SWITCHER, shell.ids.space(id, shell.ids.SPACE_DOT), to.to_i32())
+    b.changed()
+}
+
+/// Removes the space in front with everything in it. Its tabs can be brought back into another one.
+pub fn Browser.remove_space(mut b: Browser) needs { gtkweb.Sys } {
+    if b.spaces.len() < 2 { gtkweb.Sys.toast("The last space stays"); return }
+    let at = b.space
+    let id = b.here()
+    let apart = b.spaces[at].apart
+    let name = b.spaces[at].name.clone()
+    b.batch += 1
+    for key in [t.key for t in b.tabs if t.space == id] { if b.index_of(key) is .Some(i) { b.remove(i) } }
+    b.enter(if at > 0 { at - 1 } else { 1 })
+    let _gone = b.spaces.remove(at) catch { NotFound { .. } => { return } }
+    if at < b.space { b.space -= 1 }
+    shell.chrome.remove_space(id)
+    if apart { gtkweb.Sys.forget_jar(id) }
+    b.tidy()
+    b.changed()
+    gtkweb.Sys.toast("Removed “$name”")
+}
+
+/// Which lines and buttons there is any use for.
+pub fn Browser.tidy(b: Browser) needs { gtkweb.Sys } {
+    for s in b.spaces {
+        let pins = b.section(core.session.PIN, s.id).len()
+        let open = b.section(core.session.TAB, s.id).len()
+        gtkweb.Sys.class(shell.ids.space(s.id, shell.ids.SPACE_HEAD), "folds", if pins > 0 { 1 } else { 0 })
+        gtkweb.Sys.visible(shell.ids.space(s.id, shell.ids.SPACE_RULE), if pins > 0 || open > 0 { 1 } else { 0 })
+        gtkweb.Sys.class(shell.ids.space(s.id, shell.ids.SPACE_CLEAR), "idle", if open > 0 { 0 } else { 1 })
+    }
+}
+
+/// Folds the pins of a space away, except the one in use.
+pub fn Browser.fold(b: Browser, at: u64) needs { gtkweb.Sys } {
+    let folded = b.spaces[at].folded
+    let id = b.spaces[at].id
+    gtkweb.Sys.icon(shell.ids.space(id, shell.ids.SPACE_FOLD), if folded { "chevron-right" } else { "chevron-down" })
+    for i in b.section(core.session.PIN, id) {
+        gtkweb.Sys.visible(shell.ids.of(b.tabs[i].key, shell.ids.PART_ROW), if folded && b.tabs[i].key != b.shown { 0 } else { 1 })
+    }
+}
+
+pub fn Browser.toggle_fold(mut b: Browser) needs { gtkweb.Sys } {
+    if b.section(core.session.PIN, b.here()).is_empty() { return }
+    b.spaces[b.space].folded = !b.spaces[b.space].folded
+    b.fold(b.space)
+    b.changed()
+}

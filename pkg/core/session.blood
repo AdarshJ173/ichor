@@ -82,7 +82,7 @@ pub fn decode(text: str) -> Shape {
     }
     // A file from before there were spaces, or from Search.
     let old = result.spaces.is_empty()
-    if old { result.spaces.push(Space { id: 1, name: "Home", icon: ":home" }) }
+    if old { result.spaces.push(Space { id: 1, name: "Home", icon: ":house" }) }
 
     let active = Option<u64>.None
     for i in 0..saved.tabs.len() {

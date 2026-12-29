@@ -1,3 +1,4 @@
+/// Starting up where things were left, and keeping that up to date on disk.
 namespace shell
 
 pub const SAVE: u32 = 13
@@ -13,7 +14,7 @@ pub fn read_profile(which: u32) -> str needs { gtkweb.Sys } {
     std.text.from_utf8_slice(bytes.view_of()[0..n]) ?? ""
 }
 
-/// Command-line pages stay in order. Only the selected page acquires a view.
+/// Pages from the command line open below what was there. Only the tab in front gets a view.
 pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { gtkweb.Sys } {
     b.private_window = args.len() > skip && args[skip] == "--private"
     if !b.private_window && gtkweb.Sys.lock_profile() == 0 { return false }
@@ -21,17 +22,51 @@ pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { 
     b.prefs = core.preferences.decode(read_profile(2))
     gtkweb.Sys.theme(b.prefs.theme.to_i32())
     b.apply_sidebar()
-    let saved = if b.private_window || !b.prefs.restore { core.session.Shape {} } else { core.session.decode(read_profile(0)) }
-    for t in saved.tabs { b.add(t.url, t.title, b.tabs.len(), false) }
-    let first = b.tabs.len()
+    shell.chrome.add_grid(0)
+    let front = b.restore()
+    let first: Option<u64> = .None
     for i in skip..args.len() {
         if args[i].starts_with("--") { continue }
-        if core.address.parse(args[i]) is .Open(url) { b.add(url, url, b.tabs.len(), b.private_window) }
+        if core.address.parse(args[i]) is .Open(url) {
+            if b.is_full() { break }
+            let at = b.add(url, url, core.session.LIMIT, b.private_window)
+            if first.is_none() { first = .Some(at) }
+        }
     }
-    if !b.tabs.is_empty() { b.show(if b.tabs.len() > first { first } else { saved.active }) }
+    let show = if first.is_some() { first } else { b.index_of(front) }
+    if show is .Some(at) { b.show(at) }
     gtkweb.Sys.window_present(shell.ids.WINDOW)
-    if b.tabs.is_empty() { b.ask(true) }
+    if b.shown == 0 { b.nothing() }
     true
+}
+
+/// Builds the spaces and tabs of last time. Returns the key of the tab that was in front.
+priv fn Browser.restore(mut b: Browser) -> u32 needs { gtkweb.Sys } {
+    if b.private_window {
+        b.put_space(Space { id: 1, name: "Private", icon: ":hat-glasses" }, 0)
+        b.go_to(0)
+        return 0
+    }
+    let saved = core.session.decode(read_profile(0))
+    for s in saved.spaces {
+        b.put_space(Space { id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart }, b.spaces.len())
+    }
+    // Which key each saved tab got; 0 for those that stay behind.
+    let keys: Vec<u32> = []
+    for t in saved.tabs {
+        if t.kind == core.session.TAB && !b.prefs.restore { keys.push(0); continue }
+        let key = b.next_key
+        b.next_key += 1
+        b.put(Tab { key, kind: t.kind, space: t.space, url: t.url.clone(), title: t.title.clone(), home: t.home.clone(), name: t.name.clone() }, core.session.LIMIT)
+        keys.push(key)
+    }
+    for i in 0..b.spaces.len() {
+        let last = saved.spaces[i].last
+        if last >= 0 && last.to_u64() < keys.len() { b.spaces[i].last = keys[last.to_u64()] }
+    }
+    b.go_to(saved.space)
+    for i in 0..b.spaces.len() { b.fold(i) }
+    if saved.active < keys.len() { keys[saved.active] } else { 0 }
 }
 
 /// Coalesce bursts of title and navigation notifications into one atomic save.
@@ -41,15 +76,35 @@ pub fn Browser.changed(mut b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.timer(SAVE, 240)
 }
 
+/// What is worth keeping: spaces, pins and favorites always, open tabs when the person wants them back.
+pub fn Browser.shape(b: Browser) -> core.session.Shape {
+    let saved = core.session.Shape { space: b.space }
+    let keys: Vec<u32> = []
+    for t in b.tabs {
+        if t.ephemeral || (t.kind == core.session.TAB && !b.prefs.restore) { continue }
+        // A pin on its way through a login page or a local file is still that pin.
+        let url = if core.session.restorable(t.url) { t.url.clone() } else { t.home.clone() }
+        if !core.session.restorable(url) { continue }
+        keys.push(t.key)
+        saved.tabs.push(core.session.Entry { url, title: core.session.caption(t.title), kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone() })
+    }
+    saved.active = place_in(keys, b.shown)
+    for s in b.spaces {
+        let last = place_in(keys, s.last)
+        saved.spaces.push(core.session.Space {
+            id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart,
+            last: if last < keys.len() { last.to_i64() } else { -1 },
+        })
+    }
+    saved
+}
+
+priv fn place_in(keys: Vec<u32>, key: u32) -> u64 {
+    for i in 0..keys.len() { if keys[i] == key { return i } }
+    keys.len()
+}
+
 pub fn Browser.flush(mut b: Browser) needs { gtkweb.Sys } {
     if !b.dirty || b.private_window { return }
-    let saved = core.session.Shape {}
-    for i in 0..b.tabs.len() {
-        if !b.prefs.restore { break }
-        let tab = b.tabs[i]
-        if tab.ephemeral || !core.session.restorable(tab.url) { continue }
-        if i <= b.active { saved.active = saved.tabs.len() }
-        saved.tabs.push(core.session.Entry { url: tab.url.clone(), title: core.session.caption(tab.title) })
-    }
-    b.dirty = gtkweb.Sys.write_profile(0, std.json.encode(saved)) == 0
+    b.dirty = gtkweb.Sys.write_profile(0, std.json.encode(b.shape())) == 0
 }

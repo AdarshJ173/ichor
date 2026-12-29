@@ -20,6 +20,7 @@ int32_t ic_lock_profile(void) {
         return 0;
     }
     locked = fd;
+    sweep_jars();
     return 1;
 }
 

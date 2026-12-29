@@ -1,26 +1,21 @@
 /// The browser's state and what each event does to it. Everything visible follows from here.
 namespace shell
 
-pub struct Tab {
-    pub key: u32
-    pub url: str = ""
-    pub title: str = ""
-    pub loading: bool = false
-    pub ephemeral: bool = false
-    /// Only visible or previously visited tabs need an engine view.
-    pub live: bool = false
-    pub crashed: bool = false
-    pub zoom: i32 = 100
-}
-
-/// What it takes to bring a closed tab back where it was.
-pub struct Closed { pub url: str, pub title: str, pub at: u64 }
-
 pub struct Browser {
+    /// Every tab of every space, favorites and pins too. Within a section, the order here is the order on screen.
     pub tabs: Vec<Tab> = []
     pub closed: Vec<Closed> = []
-    pub active: u64 = 0
+    pub spaces: Vec<Space> = []
+    /// Which space is in front.
+    pub space: u64 = 0
+    /// The key of the tab on screen, or 0 when there is none.
+    pub shown: u32 = 0
     pub next_key: u32 = shell.ids.FIRST_TAB
+    pub next_space: u32 = 1
+    pub clock: u64 = 0
+    pub batch: u64 = 0
+    /// The tab whose name is being typed.
+    pub naming: u32 = 0
     /// The field is up to open a page in a new tab, not in the current one.
     pub field_new: bool = false
     pub field_open: bool = false
@@ -31,102 +26,38 @@ pub struct Browser {
     pub prefs: core.preferences.Settings = core.preferences.Settings {}
 }
 
-pub fn Browser.index_of(b: Browser, key: u32) -> Option<u64> {
-    for i in 0..b.tabs.len() { if b.tabs[i].key == key { return .Some(i) } }
-    .None
-}
-
-/// Adds a tab after the current one. It gets a web view when it is first shown.
-pub fn Browser.open(mut b: Browser, url: str, show: bool) needs { gtkweb.Sys } {
-    if b.tabs.len() >= core.session.LIMIT { return }
-    let at = if b.tabs.is_empty() { 0 } else { b.active + 1 }
-    b.add(url, url, at, b.private_window)
-    if show || b.tabs.len() == 1 { b.show(at) }
-}
-
-pub fn Browser.add(mut b: Browser, url: str, title: str, at: u64, ephemeral: bool) needs { gtkweb.Sys } {
-    if b.tabs.len() >= core.session.LIMIT { return }
-    let key = b.next_key
-    b.next_key += 1
-    let label = if title.is_empty() { url.clone() } else { title.clone() }
-    b.tabs.insert(at, Tab { key, url: url.clone(), title: label.clone(), ephemeral }) catch { NotFound { .. } => { return } }
-    shell.chrome.add_row(key, at, label, url)
-    if ephemeral { gtkweb.Sys.class(shell.ids.of(key, shell.ids.PART_ROW), "private", 1) }
-    if !ephemeral { b.changed() }
-}
-
-pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
-    if at >= b.tabs.len() { return }
-    b.dismiss()
-    if b.active < b.tabs.len() { shell.chrome.mark(b.tabs[b.active].key, false) }
-    b.active = at
-    b.changed()
-    let key = b.tabs[at].key
-    shell.chrome.mark(key, true)
-    if !b.tabs[at].live {
-        b.tabs[at].live = true
-        gtkweb.Sys.view(shell.ids.of(key, shell.ids.PART_VIEW), if b.tabs[at].ephemeral { 1 } else { 0 })
-        gtkweb.Sys.add(shell.ids.PAGES, shell.ids.of(key, shell.ids.PART_VIEW))
-        if !b.tabs[at].url.is_empty() {
-            b.tabs[at].loading = true
-            gtkweb.Sys.view_load(shell.ids.of(key, shell.ids.PART_VIEW), b.tabs[at].url)
+/// Brings up the address field: for a new tab, or to change where the one on screen goes.
+pub fn Browser.ask(mut b: Browser, fresh: bool) needs { gtkweb.Sys } {
+    let now = ""
+    b.private_field = b.private_window
+    b.field_new = true
+    if !fresh {
+        if b.front() is .Some(i) {
+            now = b.tabs[i].url.clone()
+            b.field_new = false
+            b.private_field = b.tabs[i].ephemeral
         }
     }
-    gtkweb.Sys.stack_show(shell.ids.PAGES, shell.ids.of(key, shell.ids.PART_VIEW))
-    gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].title)
-    gtkweb.Sys.sidebar(2)
-    b.location()
-    if !b.field_open { gtkweb.Sys.focus(shell.ids.of(key, shell.ids.PART_VIEW)) }
-}
-
-pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } {
-    if at >= b.tabs.len() { return }
-    let gone = b.tabs.remove(at) catch { NotFound { .. } => { return } }
-    if !gone.ephemeral { b.closed.push(Closed { url: gone.url.clone(), title: gone.title.clone(), at }) }
-    b.changed()
-    if b.closed.len() > 50 { b.closed = b.closed.slice(1, b.closed.len()) }
-    if gone.live { gtkweb.Sys.drop_object(shell.ids.of(gone.key, shell.ids.PART_VIEW)) }
-    shell.chrome.remove_row(gone.key)
-    if b.tabs.is_empty() {
-        b.active = 0
-        b.location()
-        b.ask(true)
-        return
-    }
-    if at < b.active { b.active -= 1 }
-    else if at == b.active {
-        let next = if at < b.tabs.len() { at } else { b.tabs.len() - 1 }
-        b.show(next)
-    }
-}
-
-pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
-    if b.tabs.len() >= core.session.LIMIT { return }
-    let last = b.closed.pop() catch { NotFound { .. } => { return } }
-    let at = std.num.min(last.at, b.tabs.len())
-    if at <= b.active && !b.tabs.is_empty() { b.active += 1 }
-    b.add(last.url, last.title, at, false)
-    b.show(at)
-}
-
-pub fn Browser.ask(mut b: Browser, fresh: bool) needs { gtkweb.Sys } {
-    b.field_new = fresh
-    b.private_field = b.private_window || (!fresh && b.active < b.tabs.len() && b.tabs[b.active].ephemeral)
     b.field_open = true
-    let now = if fresh || b.tabs.is_empty() { "" } else { b.tabs[b.active].url.clone() }
     shell.chrome.field(true, now)
     b.field_hint()
 }
 
+pub fn Browser.ask_private(mut b: Browser) needs { gtkweb.Sys } {
+    b.ask(true)
+    b.private_field = true
+    b.field_hint()
+}
+
 pub fn Browser.location(b: Browser) needs { gtkweb.Sys } {
-    if b.active >= b.tabs.len() { gtkweb.Sys.location(0, 0, 0); return }
-    let t = b.tabs[b.active]
-    gtkweb.Sys.location(shell.ids.of(t.key, shell.ids.PART_VIEW), if t.loading { 1 } else { 0 }, if t.ephemeral { 1 } else { 0 })
+    let .Some(i) = b.front() else { gtkweb.Sys.location(0, 0, 0); return }
+    let t = b.tabs[i]
+    gtkweb.Sys.location(t.view(), if t.loading { 1 } else { 0 }, if t.ephemeral { 1 } else { 0 })
 }
 
 pub fn Browser.field_hint(b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.sidebar(2)
-    gtkweb.Sys.palette(1, if b.tabs.is_empty() { 1 } else { 0 }, if b.private_field { 1 } else { 0 })
+    gtkweb.Sys.palette(1, if b.shown == 0 { 1 } else { 0 }, if b.private_field { 1 } else { 0 })
     gtkweb.Sys.focus(shell.ids.FIELD)
     gtkweb.Sys.hint(shell.ids.FIELD, if b.private_field { "Private tab · Search or type an address" } else { "Search or type an address" })
 }
@@ -135,7 +66,7 @@ pub fn Browser.dismiss(mut b: Browser) needs { gtkweb.Sys } {
     if !b.field_open { return }
     b.field_open = false
     shell.chrome.field(false, "")
-    if !b.tabs.is_empty() { gtkweb.Sys.focus(shell.ids.of(b.tabs[b.active].key, shell.ids.PART_VIEW)) }
+    if b.front() is .Some(i) { gtkweb.Sys.focus(b.tabs[i].view()) }
 }
 
 /// Goes where the typed text means.
@@ -148,46 +79,54 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
         .Open(url) => url
         .Search(words) => core.address.search_url(b.prefs.template(), words)
     }
-    let fresh = b.field_new || b.tabs.is_empty()
-    if fresh && b.tabs.len() >= core.session.LIMIT { return }
+    if !b.field_new {
+        if b.front() is .Some(i) {
+            b.dismiss()
+            b.tabs[i].url = url.clone()
+            gtkweb.Sys.view_load(b.tabs[i].view(), url)
+            return
+        }
+    }
+    if b.is_full() { return }
     b.dismiss()
-    if fresh {
-        let at = if b.tabs.is_empty() { 0 } else { b.active + 1 }
-        b.add(url, url, at, b.private_field)
-        b.show(at)
-    }
-    else {
-        b.tabs[b.active].url = url.clone()
-        gtkweb.Sys.view_load(shell.ids.of(b.tabs[b.active].key, shell.ids.PART_VIEW), url)
-    }
+    let at = b.add(url, url, 0, b.private_field)
+    b.show(at)
 }
 
 pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     let ctrl = mods & 4 != 0
     let shift = mods & 1 != 0
     let alt = mods & 8 != 0
-    let n = b.tabs.len()
-    if key == shell.chrome.ESCAPE { if !b.tabs.is_empty() { b.dismiss() } }
+    if key == shell.chrome.ESCAPE { if b.shown != 0 { b.dismiss() } }
     else if ctrl && key == ',' { b.settings() }
     else if key == shell.chrome.F10 { gtkweb.Sys.menu() }
     else if key == shell.chrome.F11 { gtkweb.Sys.fullscreen() }
+    else if key == shell.chrome.F2 { if b.front() is .Some(i) { b.ask_name(i) } }
+    else if ctrl && alt && (key == shell.chrome.LEFT || key == shell.chrome.PAGE_UP) { b.step_space(true) }
+    else if ctrl && alt && (key == shell.chrome.RIGHT || key == shell.chrome.PAGE_DOWN) { b.step_space(false) }
+    else if ctrl && (key == shell.chrome.PAGE_UP || key == shell.chrome.PAGE_DOWN) { b.step(key == shell.chrome.PAGE_UP) }
     else if ctrl && key == 'p' { b.page_action(shell.ids.PRINT) }
     else if ctrl && shift && key == 'c' { b.page_action(shell.ids.COPY) }
+    else if ctrl && shift && key == 'd' { if b.front() is .Some(i) { b.toggle_pin(i) } }
+    else if ctrl && shift && key == 'k' { b.clear() }
     else if ctrl && (key == '=' || key == '+') { b.page_action(shell.ids.ZOOM_IN) }
     else if ctrl && key == '-' { b.page_action(shell.ids.ZOOM_OUT) }
     else if ctrl && key == '0' { b.page_action(shell.ids.ZOOM_RESET) }
-    else if ctrl && key >= '1' && key <= '8' { b.show((key - '1').to_u64()) }
-    else if ctrl && key == '9' { if n > 0 { b.show(n - 1) } }
-    else if ctrl && (key == shell.chrome.TAB || key == shell.chrome.BACKTAB) {
-        if n > 1 { b.show(if shift { (b.active + n - 1) % n } else { (b.active + 1) % n }) }
+    else if ctrl && key >= '1' && key <= '9' {
+        let all = b.strip()
+        let n = (key - '1').to_u64()
+        // Nine is the last one, however many there are.
+        if key == '9' && !all.is_empty() { b.show(all[all.len() - 1]) } else if n < all.len() { b.show(all[n]) }
     }
-    else if ctrl && shift && key == 'e' && b.active < n { gtkweb.Sys.pause(shell.ids.of(b.tabs[b.active].key, shell.ids.PART_VIEW)) }
-    else if ctrl && shift && key == 'n' { b.ask(true); b.private_field = true; b.field_hint() }
+    else if alt && key >= '1' && key <= '9' { b.enter((key - '1').to_u64()) }
+    else if ctrl && (key == shell.chrome.TAB || key == shell.chrome.BACKTAB) { b.step(shift) }
+    else if ctrl && shift && key == 'e' { if b.front() is .Some(i) { gtkweb.Sys.pause(b.tabs[i].view()) } }
+    else if ctrl && shift && key == 'n' { b.ask_private() }
     else if ctrl && shift && key == 't' { b.reopen() }
     else if ctrl && key == 't' { b.ask(true) }
     else if ctrl && shift && key == 'l' { b.switch_theme() }
     else if ctrl && key == 'l' { b.ask(false) }
-    else if ctrl && key == 'w' { if n > 0 { b.close(b.active) } }
+    else if ctrl && key == 'w' { if b.front() is .Some(i) { b.shut(i) } }
     else if ctrl && key == 'r' { b.act(if shift { gtkweb.DO_RELOAD_FRESH } else { gtkweb.DO_RELOAD }) }
     else if key == shell.chrome.F5 { b.act(gtkweb.DO_RELOAD) }
     else if alt && key == shell.chrome.LEFT { b.act(gtkweb.DO_BACK) }
@@ -197,68 +136,133 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
 }
 
 pub fn Browser.act(b: Browser, what: i32) needs { gtkweb.Sys } {
-    if b.active < b.tabs.len() { gtkweb.Sys.view_do(shell.ids.of(b.tabs[b.active].key, shell.ids.PART_VIEW), what) }
+    if b.front() is .Some(i) { gtkweb.Sys.view_do(b.tabs[i].view(), what) }
 }
 
 /// One event from GTK or WebKit.
 pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
-    if ev.kind == gtkweb.EV_TIMER && ev.id == SAVE { b.flush(); return }
-    if ev.kind == gtkweb.EV_PREF {
-        if ev.a == 4 { b.custom_engine(text) } else { b.preference(ev.a.to_u32(), ev.b.to_u32()) }
-        return
+    match ev.kind {
+        gtkweb.EV_TIMER => { if ev.id == SAVE { b.flush() } }
+        gtkweb.EV_PREF => { if ev.a == 4 { b.custom_engine(text) } else { b.preference(ev.a.to_u32(), ev.b.to_u32()) } }
+        gtkweb.EV_CLOSE => { b.running = false }
+        gtkweb.EV_KEY => { b.key(ev.a.to_u32(), ev.b.to_u32()) }
+        gtkweb.EV_ENTER => {
+            if ev.id == shell.ids.FIELD { b.go(text) }
+            else if ev.id == shell.ids.RENAME_TEXT { b.named(text) }
+            else if ev.id == shell.ids.EDIT_NAME { gtkweb.Sys.popdown(shell.ids.EDITOR) }
+        }
+        gtkweb.EV_TEXT => {
+            if ev.id == shell.ids.FIELD { gtkweb.Sys.class(shell.ids.SUBMIT, "ready", if text.is_empty() { 0 } else { 1 }) }
+            else if ev.id == shell.ids.EDIT_NAME { b.edit_name(text) }
+        }
+        gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32()) }
+        gtkweb.EV_CLOSED => { b.closed_window(ev.id) }
+        gtkweb.EV_TOGGLE => { if ev.id == shell.ids.EDIT_APART { b.edit_apart(ev.a != 0) } }
+        gtkweb.EV_PAGE => { if ev.id == shell.ids.SPACES && ev.a >= 0 { b.enter(ev.a.to_u64()) } }
+        gtkweb.EV_PRESS => { b.press(ev) }
+        gtkweb.EV_CLICK => {
+            if shell.ids.is_space(ev.id) { b.space_click(ev.id) }
+            else if shell.ids.is_tab(ev.id) { b.tab_click(ev.id) }
+            else { b.click(ev.id) }
+        }
+        _ => { if shell.ids.is_tab(ev.id) { b.page_event(ev, text) } }
     }
-    if ev.kind == gtkweb.EV_CLOSE { b.running = false; return }
-    if ev.kind == gtkweb.EV_KEY { b.key(ev.a.to_u32(), ev.b.to_u32()); return }
-    if ev.kind == gtkweb.EV_ENTER && ev.id == shell.ids.FIELD { b.go(text); return }
-    if ev.kind == gtkweb.EV_TEXT && ev.id == shell.ids.FIELD {
-        gtkweb.Sys.class(shell.ids.SUBMIT, "ready", if text.is_empty() { 0 } else { 1 })
-        return
+}
+
+priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    match id {
+        shell.ids.NEW_TAB => b.ask(true)
+        shell.ids.PLUS => b.ask(true)
+        shell.ids.MAKE => b.make_menu()
+        shell.ids.ADDRESS => b.ask(false)
+        shell.ids.SCRIM => b.dismiss()
+        shell.ids.FOLD => b.toggle_sidebar(gtkweb.Sys.narrow() == 0 && b.prefs.sidebar != 2)
+        shell.ids.UNFOLD => b.toggle_sidebar(false)
+        shell.ids.BACK => b.act(gtkweb.DO_BACK)
+        shell.ids.FORWARD => b.act(gtkweb.DO_FORWARD)
+        shell.ids.RELOAD => { if b.front() is .Some(i) { b.act(if b.tabs[i].loading { gtkweb.DO_STOP } else { gtkweb.DO_RELOAD }) } }
+        shell.ids.PRIVATE_TAB => b.ask_private()
+        shell.ids.UNDO_CLOSE => b.reopen()
+        shell.ids.UNDO => b.reopen()
+        shell.ids.PAUSE => b.key('e', gtkweb.CTRL | gtkweb.SHIFT)
+        shell.ids.THEME => b.switch_theme()
+        shell.ids.FULLSCREEN => gtkweb.Sys.fullscreen()
+        shell.ids.SETTINGS => b.settings()
+        shell.ids.QUIT => { b.running = false }
+        shell.ids.EDIT_DELETE => b.remove_space()
+        _ => { if id >= shell.ids.EDIT_TINT { b.edit_click(id) } else { b.page_action(id) } }
     }
-    if ev.kind == gtkweb.EV_CLICK && !shell.ids.is_tab(ev.id) {
-        if ev.id == shell.ids.NEW_TAB || ev.id == shell.ids.PLUS { b.ask(true) }
-        else if ev.id == shell.ids.ADDRESS { b.ask(false) }
-        else if ev.id == shell.ids.SCRIM { b.dismiss() }
-        else if ev.id == shell.ids.FOLD { b.toggle_sidebar(gtkweb.Sys.narrow() == 0 && b.prefs.sidebar != 2) }
-        else if ev.id == shell.ids.UNFOLD { b.toggle_sidebar(false) }
-        else if ev.id == shell.ids.BACK { b.act(gtkweb.DO_BACK) }
-        else if ev.id == shell.ids.FORWARD { b.act(gtkweb.DO_FORWARD) }
-        else if ev.id == shell.ids.RELOAD && b.active < b.tabs.len() { b.act(if b.tabs[b.active].loading { gtkweb.DO_STOP } else { gtkweb.DO_RELOAD }) }
-        else if ev.id == shell.ids.PRIVATE_TAB { b.ask(true); b.private_field = true; b.field_hint() }
-        else if ev.id == shell.ids.UNDO_CLOSE { b.reopen() }
-        else if ev.id == shell.ids.PAUSE { b.key('e', gtkweb.CTRL | gtkweb.SHIFT) }
-        else if ev.id == shell.ids.THEME { b.switch_theme() }
-        else if ev.id == shell.ids.FULLSCREEN { gtkweb.Sys.fullscreen() }
-        else if ev.id == shell.ids.SETTINGS { b.settings() }
-        else if ev.id == shell.ids.QUIT { b.running = false }
-        else { b.page_action(ev.id) }
+}
+
+priv fn Browser.space_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    let space = shell.ids.space_of(id)
+    let .Some(at) = b.find_space(space) else { return }
+    match shell.ids.part(id) {
+        shell.ids.SPACE_FACE => b.toggle_fold()
+        shell.ids.SPACE_MORE => b.space_menu(space, id, -1, -1)
+        shell.ids.SPACE_CLEAR => b.clear()
+        shell.ids.SPACE_NEW => b.ask(true)
+        shell.ids.SPACE_DOT => b.enter(at)
+        _ => ()
+    }
+}
+
+priv fn Browser.tab_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    let .Some(at) = b.index_of(shell.ids.tab(id)) else { return }
+    match shell.ids.part(id) {
+        shell.ids.PART_CLOSE => b.shut(at)
+        shell.ids.PART_HOME => b.go_home(at)
+        _ => { if b.tabs[at].key == b.shown { b.ask(false) } else { b.show(at) } }
+    }
+}
+
+/// The middle button puts a tab away, the right one opens a menu.
+priv fn Browser.press(mut b: Browser, ev: gtkweb.RawEvent) needs { gtkweb.Sys } {
+    let (x, y) = gtkweb.press_at(ev)
+    if shell.ids.is_space(ev.id) {
+        if ev.a == 3 { b.space_menu(shell.ids.space_of(ev.id), ev.id, x, y) }
         return
     }
     if !shell.ids.is_tab(ev.id) { return }
     let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { return }
-    if ev.kind == gtkweb.EV_CLICK {
-        if shell.ids.part(ev.id) == shell.ids.PART_CLOSE { b.close(at) } else if at == b.active { b.ask(false) } else { b.show(at) }
-        return
-    }
+    if ev.a == 2 { b.shut(at) } else if ev.a == 3 { b.tab_menu(at, x, y) }
+}
+
+/// Something happened inside a page.
+priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
+    let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { return }
     let key = b.tabs[at].key
-    if ev.kind == gtkweb.EV_PROGRESS && at == b.active { gtkweb.Sys.progress(ev.a) }
-    if ev.kind == gtkweb.EV_FILTER && at == b.active { gtkweb.Sys.shield(ev.id) }
-    if ev.kind == gtkweb.EV_TITLE {
-        if text.is_empty() { return }
-        let title = core.session.caption(text)
-        b.tabs[at].title = title.clone()
-        shell.chrome.name(key, title)
-        if at == b.active { gtkweb.Sys.window_title(shell.ids.WINDOW, title) }
-        if !b.tabs[at].ephemeral { b.changed() }
-    } else if ev.kind == gtkweb.EV_URI {
-        if !text.is_empty() { b.tabs[at].url = text.clone(); if !b.tabs[at].ephemeral { b.changed() } }
-    } else if ev.kind == gtkweb.EV_LOAD {
-        b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
-        if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false }
-        shell.chrome.busy(key, b.tabs[at].loading)
-    } else if ev.kind == gtkweb.EV_CRASHED {
-        b.tabs[at].crashed = true
-        b.tabs[at].loading = false
-        shell.chrome.busy(key, false)
+    let front = key == b.shown
+    match ev.kind {
+        gtkweb.EV_PROGRESS => { if front { gtkweb.Sys.progress(ev.a) } }
+        gtkweb.EV_FILTER => { if front { gtkweb.Sys.shield(ev.id) } }
+        gtkweb.EV_TITLE => {
+            if text.is_empty() { return }
+            b.tabs[at].title = core.session.caption(text)
+            if b.tabs[at].url == b.tabs[at].home { b.tabs[at].home_title = b.tabs[at].title.clone() }
+            shell.chrome.name(key, b.tabs[at].label())
+            if front { gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].label()) }
+            if !b.tabs[at].ephemeral { b.changed() }
+        }
+        gtkweb.EV_URI => {
+            if text.is_empty() || !b.tabs[at].live { return }
+            b.tabs[at].url = text.clone()
+            shell.chrome.settle(b.tabs[at])
+            if front { b.location() }
+            if !b.tabs[at].ephemeral { b.changed() }
+        }
+        gtkweb.EV_LOAD => {
+            b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
+            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false }
+            shell.chrome.busy(key, b.tabs[at].loading)
+            if front { b.location() }
+        }
+        gtkweb.EV_CRASHED => {
+            b.tabs[at].crashed = true
+            b.tabs[at].loading = false
+            shell.chrome.busy(key, false)
+            if front { b.location() }
+        }
+        _ => ()
     }
-    if at == b.active && (ev.kind == gtkweb.EV_URI || ev.kind == gtkweb.EV_LOAD || ev.kind == gtkweb.EV_CRASHED) { b.location() }
 }

@@ -24,7 +24,7 @@ if __name__ == "__main__":
             b.until("private field", lambda s: s["field_open"])
             seat.type(url + "/secret")
             seat.press("enter")
-            b.until("private tab", lambda s: len(s["tabs"]) == 4 and s["tabs"][2]["title"] == "secret")
+            b.until("private tab", lambda s: len(s["tabs"]) == 4 and s["tabs"][0]["title"] == "secret" and s["active"] == 0)
             assert b.tab["ephemeral"]
             assert b.eval("innerWidth > 0 && document.documentElement.clientWidth > 0")
             assert b.eval("document.cookie") == ""

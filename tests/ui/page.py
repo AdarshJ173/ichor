@@ -22,6 +22,6 @@ if __name__ == "__main__":
         keys.press("ctrl+t")
         keys.press("ctrl+v")
         keys.press("enter")
-        b.until("pasted link", lambda s: len(s["tabs"]) == 3 and s["tabs"][1]["url"] == url + "/?keep=a%2Fb#here")
+        b.until("pasted link", lambda s: len(s["tabs"]) == 3 and s["tabs"][0]["url"] == url + "/?keep=a%2Fb#here")
         assert "/?utm_medium=mail&keep=a%2Fb" in log
         print("Real page zoom, per-tab state and round-trip through the Wayland clipboard passed")

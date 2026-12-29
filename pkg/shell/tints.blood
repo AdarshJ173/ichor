@@ -1,0 +1,76 @@
+/// The colors a space can have: a soft wash over the sidebar and an accent that goes with it.
+namespace shell.tints
+
+/// `day` and `night` wash the light and the dark sidebar. `ink` and `glow` are the accents that stay readable on them.
+@derive(Copy)
+pub struct Tint { pub day: u32, pub night: u32, pub ink: u32, pub glow: u32 }
+
+pub fn of(tint: u32) -> Tint {
+    match tint {
+        1 => Tint { day: 0xE9A98C, night: 0xD9774F, ink: 0xA7482D, glow: 0xFFAB84 }
+        2 => Tint { day: 0xEFC777, night: 0xC99A3C, ink: 0x865A00, glow: 0xF0C36A }
+        3 => Tint { day: 0xB3C78F, night: 0x86A35F, ink: 0x516B25, glow: 0xB9D48C }
+        4 => Tint { day: 0x93CBB2, night: 0x4FA183, ink: 0x1B6E54, glow: 0x86D6B7 }
+        5 => Tint { day: 0x98C5E8, night: 0x4F8FC4, ink: 0x1D659F, glow: 0x8FC9F5 }
+        6 => Tint { day: 0xADB5F2, night: 0x6C78D8, ink: 0x4A54BE, glow: 0xB1B9FF }
+        7 => Tint { day: 0xCFA8E3, night: 0x9A64B8, ink: 0x7B429A, glow: 0xDDB0F3 }
+        8 => Tint { day: 0xF0A9BC, night: 0xC8607E, ink: 0xAE3559, glow: 0xFFA9BF }
+        9 => Tint { day: 0xB4BDC4, night: 0x7C8894, ink: 0x525E69, glow: 0xBFC9D2 }
+        _ => Tint { day: 0, night: 0, ink: 0xA7482D, glow: 0xFFAB84 }
+    }
+}
+
+pub fn name(tint: u32) -> str {
+    match tint {
+        1 => "Clay"
+        2 => "Honey"
+        3 => "Moss"
+        4 => "Sage"
+        5 => "Sky"
+        6 => "Iris"
+        7 => "Plum"
+        8 => "Rose"
+        9 => "Stone"
+        _ => "Plain"
+    }
+}
+
+/// The styles that follow from the table above, so no color is written down twice.
+pub fn sheet() -> str {
+    let out = ""
+    for i in 1..core.session.TINTS {
+        let t = of(i)
+        out.push("window.ichor.tint-$i { --accent-color: ${hex(t.ink)}; --accent-bg-color: ${hex(t.ink)}; --accent-fg-color: #fff; }\n")
+        out.push("window.ichor.dark.tint-$i { --accent-color: ${hex(t.glow)}; --accent-bg-color: ${hex(t.glow)}; --accent-fg-color: #1c1a17; }\n")
+        out.push("window.ichor button.tint.tint-$i { background: ${hex(t.day)}; }\n")
+        out.push("window.ichor.dark button.tint.tint-$i { background: ${hex(t.night)}; }\n")
+    }
+    out
+}
+
+priv fn hex(rgb: u32) -> str {
+    let digits = "0123456789abcdef"
+    let out = "#"
+    for i in 0..6 {
+        let d = (rgb >> ((5 - i.to_u32()) * 4) & 15).to_u64()
+        out.push(digits[d..d + 1])
+    }
+    out
+}
+
+/// Marks a space can wear, as icon names. A person can also use any emoji.
+pub fn icons() -> Vec<str> {
+    [
+        "house", "briefcase", "book-open", "graduation-cap", "code", "terminal", "palette", "camera",
+        "clapperboard", "headphones", "gamepad-2", "message-circle", "mail", "calendar", "globe", "newspaper",
+        "shopping-bag", "wallet", "plane", "coffee", "heart", "star", "sparkles", "zap",
+        "flame", "leaf", "sprout", "mountain", "cloud", "moon", "sun", "cat",
+        "feather", "rocket", "flask-conical", "dumbbell", "key", "anchor", "pen-tool", "circle",
+    ]
+}
+
+test "every color has its styles" {
+    assert hex(0xA7482D) == "#a7482d" && hex(0x00000F) == "#00000f"
+    let css = sheet()
+    for i in 1..core.session.TINTS { assert css.contains("window.ichor.tint-$i {") }
+}

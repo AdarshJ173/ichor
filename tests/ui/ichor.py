@@ -18,8 +18,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 KEYS = {
     "ctrl": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9, "enter": 0xFF0D, "esc": 0xFF1B, "tab": 0xFF09,
     "left": 0xFF51, "up": 0xFF52, "right": 0xFF53, "down": 0xFF54, "backspace": 0xFF08, "delete": 0xFFFF,
-    "f5": 0xFFC2, "f10": 0xFFC7, "f11": 0xFFC8, "space": 0x20,
+    "f2": 0xFFBF, "f5": 0xFFC2, "f10": 0xFFC7, "f11": 0xFFC8, "space": 0x20, "pageup": 0xFF55, "pagedown": 0xFF56,
 }
+
+
+LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
+# The numbers the shell gives its parts, see pkg/shell/ids.blood.
+SPACE = 0x10000000
+PART = {"view": 0, "row": 1, "close": 3, "home": 7}
+SPACE_PART = {"head": 1, "more": 5, "clear": 8, "new": 9, "dot": 11}
+FRAME = {"field": 8, "make": 38, "stars": 36, "edit_name": 41, "edit_apart": 42, "edit_tint": 48, "edit_icon": 64, "rename": 45}
 
 
 class Seat:
@@ -35,8 +43,9 @@ class Seat:
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         self.path = self._call("/org/gnome/Mutter/RemoteDesktop", self.BUS, "CreateSession")[0]
         self._session("Start")
-        # Mutter creates its virtual keyboard on first input. Prime it before the app needs focus.
+        # Mutter creates its virtual keyboard and mouse on first use. Prime both before an app has to notice them.
         self.press("shift")
+        self.move(640, 790)
 
     def _call(self, path, iface, method, args=None):
         return self.bus.call_sync(self.BUS, path, iface, method, args, None, Gio.DBusCallFlags.NONE, 5000).unpack()
@@ -68,6 +77,7 @@ class Seat:
         time.sleep(0.05)
 
     def click(self, x, y, button=0x110):
+        """`button`: LEFT, RIGHT or MIDDLE."""
         self.move(x, y)
         self._session("NotifyPointerButton", "(ib)", button, True)
         self._session("NotifyPointerButton", "(ib)", button, False)
@@ -104,11 +114,38 @@ class Ichor:
                 self.process.wait()
 
     def ask(self, line):
-        self.wire.sendall((line + "\n").encode())
-        answer = self.reader.readline()
+        try:
+            self.wire.sendall((line + "\n").encode())
+            answer = self.reader.readline()
+        except ConnectionError:
+            answer = ""
         if not answer:
-            raise ValueError(f"Ichor went away while asked: {line}")
+            self.log.flush()
+            with open(self.log.name) as log:
+                raise ValueError(f"Ichor went away while asked: {line}\n{log.read()[-3000:]}")
         return json.loads(answer)
+
+    def where(self, thing, part=None):
+        """The middle of a widget: where("make"), where(tab, "row") or where(space, "dot"), as state lists them."""
+        if part is None:
+            number = FRAME[thing]
+        elif "key" in thing:
+            number = thing["key"] * 16 + PART[part]
+        else:
+            number = SPACE + thing["id"] * 16 + SPACE_PART[part]
+        # A click that arrives within a frame or two of a layout change still hits the old layout, so wait until it stands still.
+        end = time.monotonic() + 3
+        last, since = None, 0
+        while time.monotonic() < end:
+            answer = self.ask(f"where {number}")
+            now = answer["at"] if answer["ok"] and answer["at"][2] > 0 else None
+            if now != last:
+                last, since = now, time.monotonic()
+            elif now and time.monotonic() - since > .12:
+                x, y, width, height = now
+                return x + width / 2, y + height / 2
+            time.sleep(.02)
+        raise AssertionError(f"can't see {thing} {part or ''}")
 
     @property
     def state(self):

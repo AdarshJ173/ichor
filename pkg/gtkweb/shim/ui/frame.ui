@@ -34,7 +34,7 @@
                 <property name="sidebar-width-fraction">0.18</property>
                 <property name="sidebar-width-unit">px</property>
                 <property name="sidebar">
-                  <object class="GtkBox" id="side">
+                  <object class="IcShade" id="side">
                     <property name="orientation">vertical</property>
                     <style><class name="rail"/></style>
                     <child>
@@ -42,49 +42,50 @@
                         <property name="child">
                           <object class="GtkBox" id="brand_line">
                             <property name="spacing">8</property>
-                            <style><class name="brand"/></style>
-                            <child><object class="GtkImage" id="symbol"><property name="pixel-size">25</property><property name="valign">center</property></object></child>
-                            <child><object class="GtkLabel" id="brand_name"><property name="label">Ichor</property><property name="xalign">0</property><property name="hexpand">true</property></object></child>
-                            <child><object class="GtkButton" id="fold"><property name="icon-name">sidebar-show-symbolic</property><property name="tooltip-text">Switch sidebar mode  ·  Ctrl+Shift+S</property><style><class name="tool"/></style></object></child>
+                            <style><class name="brand"/><class name="mid"/></style>
+                            <child><object class="GtkImage" id="symbol"><property name="pixel-size">25</property><property name="valign">center</property><style><class name="wide"/></style></object></child>
+                            <child><object class="GtkLabel" id="brand_name"><property name="label">Ichor</property><property name="xalign">0</property><property name="hexpand">true</property><style><class name="wide"/></style></object></child>
+                            <child><object class="GtkButton" id="fold"><property name="icon-name">ic-panel-left</property><property name="tooltip-text">Switch sidebar mode  ·  Ctrl+Shift+S</property><style><class name="tool"/></style></object></child>
                           </object>
                         </property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton" id="new_tab">
-                        <property name="tooltip-text">Open a tab  ·  Ctrl+T</property>
-                        <style><class name="new-tab"/></style>
-                        <property name="child">
-                          <object class="GtkBox">
-                            <property name="spacing">9</property>
-                            <child><object class="GtkImage"><property name="icon-name">list-add-symbolic</property></object></child>
-                            <child><object class="GtkLabel" id="new_label"><property name="label">New tab</property><property name="xalign">0</property><property name="hexpand">true</property></object></child>
-                            <child><object class="GtkLabel" id="new_keys"><property name="label">Ctrl T</property><style><class name="hint"/></style></object></child>
-                          </object>
-                        </property>
+                      <object class="GtkStack" id="stars">
+                        <property name="visible">false</property>
+                        <property name="vhomogeneous">false</property>
+                        <property name="interpolate-size">true</property>
+                        <property name="transition-type">crossfade</property>
+                        <property name="transition-duration">160</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkScrolledWindow" id="tab_scroller">
+                      <object class="AdwCarousel" id="spaces">
                         <property name="vexpand">true</property>
-                        <property name="hscrollbar-policy">never</property>
-                        <property name="child">
-                          <object class="GtkBox" id="tabs">
-                            <property name="orientation">vertical</property>
-                            <property name="spacing">3</property>
-                            <style><class name="rows"/></style>
-                          </object>
-                        </property>
+                        <property name="allow-mouse-drag">false</property>
+                        <property name="allow-scroll-wheel">false</property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkBox" id="foot">
                         <property name="spacing">4</property>
                         <style><class name="foot"/></style>
-                        <child><object class="GtkButton" id="private_tab"><property name="icon-name">changes-prevent-symbolic</property><property name="tooltip-text">New private tab  ·  Ctrl+Shift+N</property><style><class name="tool"/></style></object></child>
-                        <child><object class="GtkButton" id="undo_close"><property name="icon-name">edit-undo-symbolic</property><property name="tooltip-text">Reopen closed tab  ·  Ctrl+Shift+T</property><style><class name="tool"/></style></object></child>
-                        <child><object class="GtkBox" id="foot_spacer"><property name="hexpand">true</property></object></child>
-                        <child><object class="GtkButton" id="theme"><property name="icon-name">weather-clear-night-symbolic</property><property name="tooltip-text">Switch colour scheme  ·  Ctrl+Shift+L</property><style><class name="tool"/></style></object></child>
+                        <child><object class="GtkButton" id="make"><property name="icon-name">ic-plus</property><property name="tooltip-text">New…</property><style><class name="tool"/></style></object></child>
+                        <child>
+                          <object class="GtkScrolledWindow">
+                            <property name="hexpand">true</property>
+                            <property name="hscrollbar-policy">external</property>
+                            <property name="vscrollbar-policy">never</property>
+                            <property name="child">
+                              <object class="GtkBox" id="switcher">
+                                <property name="halign">center</property>
+                                <property name="valign">center</property>
+                                <property name="spacing">2</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child><object class="GtkButton" id="theme"><property name="icon-name">ic-moon</property><property name="tooltip-text">Switch color scheme  ·  Ctrl+Shift+L</property><style><class name="tool"/></style></object></child>
                       </object>
                     </child>
                   </object>
@@ -97,10 +98,10 @@
                         <property name="child">
                           <object class="GtkBox" id="bar">
                             <style><class name="bar"/></style>
-                            <child><object class="GtkButton" id="unfold"><property name="icon-name">sidebar-show-symbolic</property><property name="tooltip-text">Show tabs  ·  Ctrl+S</property><style><class name="tool"/></style></object></child>
-                            <child><object class="GtkButton" id="back"><property name="icon-name">go-previous-symbolic</property><property name="tooltip-text">Back  ·  Alt+Left</property><style><class name="tool"/></style></object></child>
-                            <child><object class="GtkButton" id="forward"><property name="icon-name">go-next-symbolic</property><property name="tooltip-text">Forward  ·  Alt+Right</property><style><class name="tool"/></style></object></child>
-                            <child><object class="GtkButton" id="reload"><property name="icon-name">view-refresh-symbolic</property><property name="tooltip-text">Reload  ·  Ctrl+R</property><style><class name="tool"/></style></object></child>
+                            <child><object class="GtkButton" id="unfold"><property name="icon-name">ic-panel-left</property><property name="tooltip-text">Show tabs  ·  Ctrl+S</property><style><class name="tool"/></style></object></child>
+                            <child><object class="GtkButton" id="back"><property name="icon-name">ic-arrow-left</property><property name="tooltip-text">Back  ·  Alt+Left</property><style><class name="tool"/></style></object></child>
+                            <child><object class="GtkButton" id="forward"><property name="icon-name">ic-arrow-right</property><property name="tooltip-text">Forward  ·  Alt+Right</property><style><class name="tool"/></style></object></child>
+                            <child><object class="GtkButton" id="reload"><property name="icon-name">ic-rotate-cw</property><property name="tooltip-text">Reload  ·  Ctrl+R</property><style><class name="tool"/></style></object></child>
                             <child>
                               <object class="GtkBox" id="address_space">
                                 <property name="hexpand">true</property>
@@ -121,7 +122,7 @@
                             </child>
                             <child>
                               <object class="GtkMenuButton" id="shield">
-                                <property name="icon-name">security-high-symbolic</property>
+                                <property name="icon-name">ic-shield-check</property>
                                 <property name="tooltip-text">Site protection</property>
                                 <property name="valign">center</property>
                                 <style><class name="tool"/></style>
@@ -142,10 +143,10 @@
                                 </property>
                               </object>
                             </child>
-                            <child><object class="GtkButton" id="plus"><property name="icon-name">list-add-symbolic</property><property name="tooltip-text">New tab  ·  Ctrl+T</property><style><class name="tool"/></style></object></child>
+                            <child><object class="GtkButton" id="plus"><property name="icon-name">ic-plus</property><property name="tooltip-text">New tab  ·  Ctrl+T</property><style><class name="tool"/></style></object></child>
                             <child>
                               <object class="GtkMenuButton" id="menu">
-                                <property name="icon-name">open-menu-symbolic</property>
+                                <property name="icon-name">ic-menu</property>
                                 <property name="tooltip-text">Ichor menu  ·  F10</property>
                                 <property name="valign">center</property>
                                 <style><class name="tool"/></style>
@@ -170,9 +171,9 @@
                                                   <object class="GtkBox">
                                                     <style><class name="zoom"/></style>
                                                     <property name="spacing">6</property>
-                                                    <child><object class="GtkButton" id="smaller"><property name="icon-name">zoom-out-symbolic</property><property name="tooltip-text">Zoom out  ·  Ctrl+−</property><style><class name="tool"/></style></object></child>
+                                                    <child><object class="GtkButton" id="smaller"><property name="icon-name">ic-minus</property><property name="tooltip-text">Zoom out  ·  Ctrl+−</property><style><class name="tool"/></style></object></child>
                                                     <child><object class="GtkButton" id="reset_zoom"><property name="label">100%</property><property name="hexpand">true</property><property name="tooltip-text">Actual size  ·  Ctrl+0</property><style><class name="tool"/></style></object></child>
-                                                    <child><object class="GtkButton" id="larger"><property name="icon-name">zoom-in-symbolic</property><property name="tooltip-text">Zoom in  ·  Ctrl++</property><style><class name="tool"/></style></object></child>
+                                                    <child><object class="GtkButton" id="larger"><property name="icon-name">ic-plus</property><property name="tooltip-text">Zoom in  ·  Ctrl++</property><style><class name="tool"/></style></object></child>
                                                   </object>
                                                 </child>
                                               </object>
@@ -238,9 +239,9 @@
                                       <object class="GtkBox" id="query">
                                         <property name="spacing">10</property>
                                         <style><class name="query"/></style>
-                                        <child><object class="GtkImage" id="search_icon"><property name="icon-name">system-search-symbolic</property><property name="pixel-size">18</property></object></child>
+                                        <child><object class="GtkImage" id="search_icon"><property name="icon-name">ic-search</property><property name="pixel-size">18</property></object></child>
                                         <child><object class="GtkEntry" id="field"><property name="hexpand">true</property><property name="width-chars">4</property><property name="max-length">8192</property><property name="placeholder-text">Search or type an address</property></object></child>
-                                        <child><object class="GtkButton" id="submit"><property name="icon-name">go-next-symbolic</property><property name="tooltip-text">Go  ·  Enter</property><style><class name="go"/></style></object></child>
+                                        <child><object class="GtkButton" id="submit"><property name="icon-name">ic-arrow-right</property><property name="tooltip-text">Go  ·  Enter</property><style><class name="go"/></style></object></child>
                                       </object>
                                     </child>
                                   </object>

@@ -36,6 +36,23 @@ pub const FULLSCREEN: u32 = 32
 pub const QUIT: u32 = 33
 pub const SETTINGS: u32 = 34
 
+pub const SPACES: u32 = 35
+pub const STARS: u32 = 36
+pub const SWITCHER: u32 = 37
+pub const MAKE: u32 = 38
+pub const UNDO: u32 = 39
+
+/// The little window that edits a space. Colors and icons are numbered from these up.
+pub const EDITOR: u32 = 40
+pub const EDIT_NAME: u32 = 41
+pub const EDIT_APART: u32 = 42
+pub const EDIT_DELETE: u32 = 43
+pub const EDIT_TINT: u32 = 48
+pub const EDIT_ICON: u32 = 64
+/// The one that renames a tab.
+pub const RENAME: u32 = 44
+pub const RENAME_TEXT: u32 = 45
+
 pub const TAB_BLOCK: u32 = 16
 pub const FIRST_TAB: u32 = 16
 
@@ -44,8 +61,37 @@ pub const PART_ROW: u32 = 1
 pub const PART_NAME: u32 = 2
 pub const PART_CLOSE: u32 = 3
 pub const PART_LINE: u32 = 4
+pub const PART_ICON: u32 = 5
+pub const PART_TOOLS: u32 = 6
+pub const PART_HOME: u32 = 7
+/// The button that brings the tab to the front. It lies beside the small ones, never around them: a button inside
+/// a button gets no clicks.
+pub const PART_FACE: u32 = 8
 
 pub fn of(tab: u32, part: u32) -> u32 { tab * TAB_BLOCK + part }
-pub fn is_tab(id: u32) -> bool { id >= FIRST_TAB * TAB_BLOCK }
+pub fn is_tab(id: u32) -> bool { id >= FIRST_TAB * TAB_BLOCK && id < SPACE_BASE }
 pub fn tab(id: u32) -> u32 { id / TAB_BLOCK }
 pub fn part(id: u32) -> u32 { id % TAB_BLOCK }
+
+/// A space owns a block of sixteen too, far above the tabs. Block 0 is for what all spaces share.
+pub const SPACE_BASE: u32 = 0x1000_0000
+
+pub const SPACE_PAGE: u32 = 0
+pub const SPACE_HEAD: u32 = 1
+pub const SPACE_SIGN: u32 = 2
+pub const SPACE_NAME: u32 = 3
+pub const SPACE_FOLD: u32 = 4
+pub const SPACE_MORE: u32 = 5
+pub const SPACE_PINS: u32 = 6
+pub const SPACE_RULE: u32 = 7
+pub const SPACE_CLEAR: u32 = 8
+pub const SPACE_NEW: u32 = 9
+pub const SPACE_TABS: u32 = 10
+pub const SPACE_DOT: u32 = 11
+pub const SPACE_DOT_SIGN: u32 = 12
+pub const SPACE_GRID: u32 = 13
+pub const SPACE_FACE: u32 = 14
+
+pub fn space(id: u32, part: u32) -> u32 { SPACE_BASE + id * TAB_BLOCK + part }
+pub fn is_space(id: u32) -> bool { id >= SPACE_BASE }
+pub fn space_of(id: u32) -> u32 { (id - SPACE_BASE) / TAB_BLOCK }

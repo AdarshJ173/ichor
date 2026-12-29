@@ -19,13 +19,12 @@ static void sync_sidebar(AdwOverlaySplitView *s, GParamSpec *pspec, gpointer dat
     gtk_widget_set_visible(UI("plus"), folded);
 }
 
-static void sync_row_width(GtkWidget *row) {
-    GtkWidget *label = g_object_get_data(G_OBJECT(row), "ic-label");
-    GtkWidget *close = g_object_get_data(G_OBJECT(row), "ic-close");
-    if (label) gtk_widget_set_visible(label, !compact_rail());
-    if (close) gtk_widget_set_visible(close, !compact_rail());
-    GtkWidget *line = gtk_button_get_child(GTK_BUTTON(row));
-    if (line) gtk_widget_set_halign(line, compact_rail() ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
+// In the icon rail everything marked "wide" is hidden and everything marked "mid" sits in the middle.
+static void sync_wide(GtkWidget *w) {
+    gboolean mini = compact_rail();
+    if (gtk_widget_has_css_class(w, "wide")) gtk_widget_set_visible(w, !mini);
+    if (gtk_widget_has_css_class(w, "mid")) gtk_widget_set_halign(w, mini ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) sync_wide(c);
 }
 
 static void rail_layout(void) {
@@ -35,17 +34,13 @@ static void rail_layout(void) {
     gboolean overlay = rail_mode == 2 || (ic_narrow() && !mini);
     if (mini) gtk_widget_add_css_class(UI("side"), "compact");
     else gtk_widget_remove_css_class(UI("side"), "compact");
-    const char *labels[] = {"symbol", "brand_name", "new_label", "new_keys", "foot_spacer"};
-    for (guint i = 0; i < G_N_ELEMENTS(labels); i++) gtk_widget_set_visible(UI(labels[i]), !mini);
-    gtk_widget_set_halign(UI("brand_line"), mini ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
-    gtk_widget_set_halign(gtk_button_get_child(GTK_BUTTON(UI("new_tab"))), mini ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
-    gtk_orientable_set_orientation(GTK_ORIENTABLE(UI("foot")), mini ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
-    gtk_button_set_icon_name(GTK_BUTTON(UI("fold")), mini ? "view-conceal-symbolic" : "sidebar-show-symbolic");
+    sync_wide(UI("side"));
+    GtkOrientation along = mini ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL;
+    gtk_orientable_set_orientation(GTK_ORIENTABLE(UI("foot")), along);
+    gtk_orientable_set_orientation(GTK_ORIENTABLE(UI("switcher")), along);
     gtk_widget_set_tooltip_text(UI("fold"), mini || overlay ? "Hide tabs  ·  Ctrl+S" : "Compact tabs  ·  Ctrl+Shift+S");
     adw_overlay_split_view_set_min_sidebar_width(SPLIT, mini ? 56 : 200);
     adw_overlay_split_view_set_max_sidebar_width(SPLIT, mini ? 56 : 240);
-    for (GtkWidget *row = gtk_widget_get_first_child(UI("tabs")); row; row = gtk_widget_get_next_sibling(row))
-        sync_row_width(row);
     adw_overlay_split_view_set_collapsed(SPLIT, overlay);
     adw_overlay_split_view_set_show_sidebar(SPLIT, !overlay);
     sync_sidebar(SPLIT, NULL, NULL);

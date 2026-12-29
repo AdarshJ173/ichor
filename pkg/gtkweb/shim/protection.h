@@ -36,9 +36,16 @@ static gboolean prepare_filter(void) {
     return base_filter != NULL;
 }
 
-static WebKitNetworkSession *new_session(gboolean ephemeral) {
-    g_autofree char *sites = g_build_filename(data_dir, "websites", NULL);
-    g_autofree char *cache = g_build_filename(cache_dir, "websites", NULL);
+// A jar holds the cookies and site data of one set of sign-ins. 0 is the one spaces share, -1 a new private one.
+static char *jar_path(const char *root, int32_t jar, const char *name) {
+    g_autofree char *number = g_strdup_printf("%d", jar);
+    return jar > 0 ? g_build_filename(root, "spaces", number, name, NULL) : g_build_filename(root, name, NULL);
+}
+
+static WebKitNetworkSession *new_session(int32_t jar) {
+    gboolean ephemeral = jar < 0;
+    g_autofree char *sites = jar_path(data_dir, jar, "websites");
+    g_autofree char *cache = jar_path(cache_dir, jar, "websites");
     WebKitNetworkSession *session = ephemeral ? webkit_network_session_new_ephemeral()
                                              : webkit_network_session_new(sites, cache);
     webkit_website_data_manager_set_favicons_enabled(webkit_network_session_get_website_data_manager(session), TRUE);
@@ -48,7 +55,7 @@ static WebKitNetworkSession *new_session(gboolean ephemeral) {
     WebKitCookieManager *cookies = webkit_network_session_get_cookie_manager(session);
     webkit_cookie_manager_set_accept_policy(cookies, WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);
     if (!ephemeral) {
-        g_autofree char *db = g_build_filename(data_dir, "cookies.sqlite", NULL);
+        g_autofree char *db = jar_path(data_dir, jar, "cookies.sqlite");
         webkit_cookie_manager_set_persistent_storage(cookies, db, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
     }
     return session;
@@ -76,9 +83,69 @@ static void configure_view(WebKitWebView *v) {
     g_signal_connect(v, "permission-request", G_CALLBACK(deny_request), NULL);
 }
 
-static GtkWidget *protected_view(gboolean ephemeral) {
-    if (!ephemeral && !regular) regular = new_session(FALSE);
-    g_autoptr(WebKitNetworkSession) session = ephemeral ? new_session(TRUE) : g_object_ref(regular);
+static GHashTable *jars;  // number -> its session, for spaces that keep their own
+
+static WebKitNetworkSession *open_jar(int32_t jar) {
+    if (jar < 0) return new_session(jar);
+    if (jar == 0) {
+        if (!regular) regular = new_session(0);
+        return g_object_ref(regular);
+    }
+    if (!jars) jars = g_hash_table_new_full(NULL, NULL, NULL, g_object_unref);
+    WebKitNetworkSession *session = g_hash_table_lookup(jars, GINT_TO_POINTER(jar));
+    if (!session) {
+        session = new_session(jar);
+        g_hash_table_insert(jars, GINT_TO_POINTER(jar), session);
+    }
+    g_autofree char *gone = jar_path(data_dir, jar, ".gone");
+    g_unlink(gone);
+    return g_object_ref(session);
+}
+
+static void erase(GFile *f) {
+    if (g_file_query_file_type(f, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, NULL) == G_FILE_TYPE_DIRECTORY) {
+        g_autoptr(GFileEnumerator) all = g_file_enumerate_children(f, "standard::name", G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, NULL, NULL);
+        GFile *child = NULL;
+        while (all && g_file_enumerator_iterate(all, NULL, &child, NULL, NULL) && child) erase(child);
+    }
+    g_file_delete(f, NULL, NULL);
+}
+
+static void erase_jar(int32_t jar) {
+    const char *const roots[] = { data_dir, cache_dir };
+    for (guint i = 0; i < G_N_ELEMENTS(roots); i++) {
+        g_autofree char *path = jar_path(roots[i], jar, NULL);
+        g_autoptr(GFile) dir = g_file_new_for_path(path);
+        erase(dir);
+    }
+}
+
+// Deletes the sign-ins and site data of one space. The engine may still hold the files, so the folder is marked
+// and goes at the next start. Only marked folders are ever deleted: a damaged session file costs no sign-ins.
+void ic_forget_jar(uint32_t jar) {
+    if (!jar || jar > G_MAXINT32) return;
+    WebKitNetworkSession *session = jars ? g_hash_table_lookup(jars, GUINT_TO_POINTER(jar)) : NULL;
+    if (!session) { erase_jar((int32_t)jar); return; }
+    g_autofree char *gone = jar_path(data_dir, (int32_t)jar, ".gone");
+    g_file_set_contents(gone, "", 0, NULL);
+    webkit_website_data_manager_clear(webkit_network_session_get_website_data_manager(session), WEBKIT_WEBSITE_DATA_ALL,
+                                      0, NULL, NULL, NULL);
+}
+
+static void sweep_jars(void) {
+    g_autofree char *path = g_build_filename(data_dir, "spaces", NULL);
+    g_autoptr(GDir) dir = g_dir_open(path, 0, NULL);
+    const char *name;
+    while (dir && (name = g_dir_read_name(dir))) {
+        guint64 jar = g_ascii_strtoull(name, NULL, 10);
+        if (!jar || jar > G_MAXINT32) continue;
+        g_autofree char *gone = jar_path(data_dir, (int32_t)jar, ".gone");
+        if (g_file_test(gone, G_FILE_TEST_EXISTS)) erase_jar((int32_t)jar);
+    }
+}
+
+static GtkWidget *protected_view(int32_t jar) {
+    g_autoptr(WebKitNetworkSession) session = open_jar(jar);
     g_autoptr(WebKitUserContentManager) content = webkit_user_content_manager_new();
     webkit_user_content_manager_add_filter(content, base_filter);
     static const char cosmetic[] = {
