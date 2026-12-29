@@ -83,3 +83,7 @@ window.ichor .field entry, window.ichor .field entry:focus-within {
 window.ichor .field entry placeholder { color: var(--dim); }
 window.ichor .query button.go { min-width: 32px; min-height: 32px; padding: 0; margin: 12px 0; border-radius: 10px; background: var(--hover); color: var(--dim); box-shadow: none; }
 window.ichor .query button.go:hover, window.ichor .query button.go.ready { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+window.ichor menubutton.tool > button { min-width: 30px; min-height: 30px; padding: 0; margin: 0 2px; border-radius: 8px; background: none; box-shadow: none; color: var(--dim); }
+window.ichor menubutton.tool > button:hover, window.ichor menubutton.tool > button:checked { background: var(--hover); color: var(--ink); }
+window.ichor .protect { padding: 10px; min-width: 230px; }
+window.ichor .protect .heading { font-size: 15px; font-weight: 650; }

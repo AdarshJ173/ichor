@@ -113,6 +113,29 @@
                                 </child>
                               </object>
                             </child>
+                            <child>
+                              <object class="GtkMenuButton" id="shield">
+                                <property name="icon-name">security-high-symbolic</property>
+                                <property name="tooltip-text">Site protection</property>
+                                <property name="valign">center</property>
+                                <style><class name="tool"/></style>
+                                <property name="popover">
+                                  <object class="GtkPopover" id="protection">
+                                    <property name="has-arrow">false</property>
+                                    <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property>
+                                        <property name="spacing">10</property>
+                                        <style><class name="protect"/></style>
+                                        <child><object class="GtkLabel" id="shield_title"><property name="xalign">0</property><style><class name="heading"/></style></object></child>
+                                        <child><object class="GtkLabel" id="shield_note"><property name="xalign">0</property><property name="max-width-chars">34</property><property name="wrap">true</property><style><class name="dim-label"/></style></object></child>
+                                        <child><object class="GtkButton" id="pause"><property name="tooltip-text">This tab only, until you leave the site</property></object></child>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
                             <child><object class="GtkButton" id="plus"><property name="icon-name">list-add-symbolic</property><property name="tooltip-text">New tab  ·  Ctrl+T</property><style><class name="tool"/></style></object></child>
                             <child><object class="GtkWindowControls"><property name="side">end</property></object></child>
                           </object>

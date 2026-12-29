@@ -169,6 +169,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && (key == shell.chrome.TAB || key == shell.chrome.BACKTAB) {
         if n > 1 { b.show(if shift { (b.active + n - 1) % n } else { (b.active + 1) % n }) }
     }
+    else if ctrl && shift && key == 'e' && b.active < n { gtkweb.Sys.pause(shell.ids.of(b.tabs[b.active].key, shell.ids.PART_VIEW)) }
     else if ctrl && shift && key == 'n' { b.ask(true); b.private_field = true; b.field_hint() }
     else if ctrl && shift && key == 't' { b.reopen() }
     else if ctrl && key == 't' { b.ask(true) }
@@ -206,6 +207,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         else if ev.id == shell.ids.RELOAD && b.active < b.tabs.len() { b.act(if b.tabs[b.active].loading { gtkweb.DO_STOP } else { gtkweb.DO_RELOAD }) }
         else if ev.id == shell.ids.PRIVATE_TAB { b.ask(true); b.private_field = true; b.field_hint() }
         else if ev.id == shell.ids.UNDO_CLOSE { b.reopen() }
+        else if ev.id == shell.ids.PAUSE { b.key('e', gtkweb.CTRL | gtkweb.SHIFT) }
         else if ev.id == shell.ids.THEME { gtkweb.Sys.theme(-1) }
         return
     }
@@ -216,6 +218,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         return
     }
     let key = b.tabs[at].key
+    if ev.kind == gtkweb.EV_FILTER && at == b.active { gtkweb.Sys.shield(ev.id) }
     if ev.kind == gtkweb.EV_TITLE {
         if text.is_empty() { return }
         let title = core.session.caption(text)

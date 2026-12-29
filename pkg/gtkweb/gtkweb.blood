@@ -94,6 +94,8 @@ pub extern service Sys {
     fn size(id: u32, width: i32, height: i32) = "ic_size"
     fn focus(id: u32) = "ic_focus"
 
+    fn shield(id: u32) = "ic_shield"
+    fn pause(id: u32) = "ic_pause"
     fn blocked(id: u32) -> i64 = "ic_blocked"
     fn view(id: u32, ephemeral: i32) = "ic_view"
     fn view_load(id: u32, url: [u8]) = "ic_view_load"

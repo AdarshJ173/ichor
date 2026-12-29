@@ -83,7 +83,11 @@ void ic_bind(uint32_t id, const uint8_t *name, size_t n) {
     GtkWidget *w = UI(s);
     g_return_if_fail(w);
     put(id, w);
-    if (GTK_IS_BUTTON(w)) g_signal_connect(w, "clicked", G_CALLBACK(on_click), DATA(id));
+    if (GTK_IS_BUTTON(w)) {
+        g_signal_connect(w, "clicked", G_CALLBACK(on_click), DATA(id));
+        GtkWidget *menu = gtk_widget_get_ancestor(w, GTK_TYPE_POPOVER);
+        if (menu) g_signal_connect_swapped(w, "clicked", G_CALLBACK(gtk_popover_popdown), menu);
+    }
     if (GTK_IS_ENTRY(w)) {
         g_signal_connect(w, "changed", G_CALLBACK(on_text), DATA(id));
         g_signal_connect(w, "activate", G_CALLBACK(on_enter), DATA(id));
@@ -112,6 +116,25 @@ void ic_palette(int32_t shown, int32_t home, int32_t ephemeral) {
     sync_sidebar(SPLIT, NULL, NULL);
 }
 
+void ic_shield(uint32_t id) {
+    WebKitWebView *web = VIEW(id);
+    g_autofree char *host = web ? top_host(web) : NULL;
+    gtk_widget_set_visible(UI("shield"), host != NULL);
+    if (!host) return;
+    gboolean paused = g_object_get_data(G_OBJECT(web), "ic-paused") != NULL;
+    int64_t count = ic_blocked(id);
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(UI("shield")), paused ? "security-low-symbolic" :
+                                   count < 0 ? "security-medium-symbolic" : "security-high-symbolic");
+    gtk_label_set_text(GTK_LABEL(UI("shield_title")), paused ? "Protection paused" :
+                       count < 0 ? "Basic protection" : "Protection on");
+    g_autofree char *note = paused ? g_strdup_printf("Blocking is paused on %s in this tab until you leave the site.", host)
+        : count < 0 ? g_strdup("Built-in WebKit rules are active. The additional filter lists are unavailable.")
+        : g_strdup_printf("EasyList and EasyPrivacy blocked %ld request%s. Built-in WebKit rules are also active.",
+                          (long)count, count == 1 ? "" : "s");
+    gtk_label_set_text(GTK_LABEL(UI("shield_note")), note);
+    gtk_button_set_label(GTK_BUTTON(UI("pause")), paused ? "Resume and reload" : "Pause on this site");
+}
+
 void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     WebKitWebView *v = VIEW(id);
     const char *url = v ? webkit_web_view_get_uri(v) : NULL;
@@ -130,6 +153,7 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
                                 "No verified HTTPS connection  ·  Edit address  ·  Ctrl+L") : "Search or enter an address");
     gtk_image_set_from_icon_name(GTK_IMAGE(UI("connection")), secure ? "changes-prevent-symbolic" : "dialog-warning-symbolic");
     gtk_widget_set_visible(UI("address"), v != NULL);
+    ic_shield(id);
     if (secure) gtk_widget_remove_css_class(UI("address"), "caution");
     else gtk_widget_add_css_class(UI("address"), "caution");
     gtk_widget_set_sensitive(UI("back"), v && webkit_web_view_can_go_back(v));

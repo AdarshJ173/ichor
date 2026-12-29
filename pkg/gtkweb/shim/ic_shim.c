@@ -397,6 +397,7 @@ static void on_title(WebKitWebView *v, GParamSpec *p, gpointer id) {
 
 static void on_uri(WebKitWebView *v, GParamSpec *p, gpointer id) {
     (void)p;
+    protect_new_host(v, webkit_web_view_get_uri(v));
     push(EV_URI, ID(id), 0, 0, webkit_web_view_get_uri(v));
 }
 
@@ -430,7 +431,7 @@ void ic_view(uint32_t id, int32_t ephemeral) {
 void ic_view_load(uint32_t id, const uint8_t *url, size_t n) {
     WebKitWebView *v = VIEW(id);
     g_autofree char *s = DUP(url, n);
-    if (v) webkit_web_view_load_uri(v, s);
+    if (v) { protect_new_host(v, s); webkit_web_view_load_uri(v, s); }
 }
 
 // 0 stop, 1 reload, 2 reload bypassing the cache, 3 back, 4 forward
