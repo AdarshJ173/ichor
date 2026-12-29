@@ -21,7 +21,7 @@ pub struct TabState { pub key: u32, pub kind: u32, pub space: u32, pub home: str
 
 /// `active` and `strip` are places in `tabs`. With nothing on screen `active` is the number of tabs.
 @derive(std.Json)
-pub struct State { pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub marks: Marks }
+pub struct State { pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub marks: Marks }
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
@@ -123,5 +123,5 @@ priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
         key: t.key, kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone(), zoom: t.zoom, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, crashed: t.crashed, ephemeral: t.ephemeral, blocked: gtkweb.Sys.blocked(shell.ids.of(t.key, shell.ids.PART_VIEW)),
     } for t in b.tabs]
     let spaces = [SpaceState { id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart } for s in b.spaces]
-    State { tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, marks }
+    State { tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, marks }
 }

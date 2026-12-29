@@ -101,6 +101,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && key == ',' { b.settings() }
     else if key == shell.chrome.F10 { gtkweb.Sys.menu() }
     else if key == shell.chrome.F11 { gtkweb.Sys.fullscreen() }
+    else if ctrl && alt && key == 'z' { b.toggle_zen() }
     else if key == shell.chrome.F2 { if b.front() is .Some(i) { b.ask_name(i) } }
     else if ctrl && alt && (key == shell.chrome.LEFT || key == shell.chrome.PAGE_UP) { b.step_space(true) }
     else if ctrl && alt && (key == shell.chrome.RIGHT || key == shell.chrome.PAGE_DOWN) { b.step_space(false) }
@@ -187,6 +188,7 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.PAUSE => b.key('e', gtkweb.CTRL | gtkweb.SHIFT)
         shell.ids.THEME => b.switch_theme()
         shell.ids.FULLSCREEN => gtkweb.Sys.fullscreen()
+        shell.ids.ZEN => b.toggle_zen()
         shell.ids.SETTINGS => b.settings()
         shell.ids.QUIT => { b.running = false }
         shell.ids.EDIT_DELETE => b.remove_space()
@@ -223,6 +225,7 @@ priv fn Browser.press(mut b: Browser, ev: gtkweb.RawEvent) needs { gtkweb.Sys } 
         if ev.a == 3 { b.space_menu(shell.ids.space_of(ev.id), ev.id, x, y) }
         return
     }
+    if ev.id == shell.ids.FOLD || ev.id == shell.ids.UNFOLD { if ev.a == 3 { b.layout_menu(ev.id, x, y) }; return }
     if !shell.ids.is_tab(ev.id) { return }
     let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { return }
     if ev.a == 2 { b.shut(at) } else if ev.a == 3 { b.tab_menu(at, x, y) }

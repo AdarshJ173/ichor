@@ -25,9 +25,9 @@ void ic_custom_feedback(int32_t ok) {
     else gtk_widget_add_css_class(GTK_WIDGET(note), "error");
 }
 
-static void choose_sidebar(AdwComboRow *row, GParamSpec *spec, gpointer data) {
-    (void)spec; (void)data;
-    push(EV_PREF, 0, 5, adw_combo_row_get_selected(row), NULL);
+static void choose_row(AdwComboRow *row, GParamSpec *spec, gpointer key) {
+    (void)spec;
+    push(EV_PREF, 0, ID(key), adw_combo_row_get_selected(row), NULL);
 }
 
 static void choose_switch(AdwSwitchRow *row, GParamSpec *spec, gpointer key) {
@@ -51,16 +51,27 @@ static GtkWidget *settings_list(GtkBox *box) {
     return list;
 }
 
-static void settings_switch(GtkWidget *list, const char *name, guint code, gboolean active) {
+static void settings_choice(GtkWidget *list, const char *name, const char *const *options, guint code, guint now) {
+    g_autoptr(GtkStringList) model = gtk_string_list_new(options);
+    GtkWidget *row = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), name);
+    adw_combo_row_set_model(ADW_COMBO_ROW(row), G_LIST_MODEL(model));
+    adw_combo_row_set_selected(ADW_COMBO_ROW(row), now);
+    g_signal_connect(row, "notify::selected", G_CALLBACK(choose_row), DATA(code));
+    gtk_list_box_append(GTK_LIST_BOX(list), row);
+}
+
+static void settings_switch(GtkWidget *list, const char *name, const char *note, guint code, gboolean active) {
     GtkWidget *row = adw_switch_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), name);
+    if (note) adw_action_row_set_subtitle(ADW_ACTION_ROW(row), note);
     adw_switch_row_set_active(ADW_SWITCH_ROW(row), active);
     g_signal_connect(row, "notify::active", G_CALLBACK(choose_switch), DATA(code));
     gtk_list_box_append(GTK_LIST_BOX(list), row);
 }
 
 void ic_settings(uint32_t theme, uint32_t engine, const uint8_t *url, size_t len,
-                 uint32_t sidebar, int32_t reveal, int32_t restore, int32_t history, int32_t ephemeral) {
+                 uint32_t sidebar, int32_t right, int32_t alone, int32_t reveal, int32_t restore, int32_t history, int32_t ephemeral) {
     AdwDialog *dialog = adw_dialog_new();
     adw_dialog_set_title(dialog, "Settings");
     adw_dialog_set_content_width(dialog, 490);
@@ -135,22 +146,18 @@ void ic_settings(uint32_t theme, uint32_t engine, const uint8_t *url, size_t len
     g_signal_connect(field, "activate", G_CALLBACK(custom_apply), field);
     g_signal_connect(apply, "clicked", G_CALLBACK(custom_apply), field);
     gtk_box_append(body, settings_label("Searches are sent only when you submit them.", "caption"));
-    gtk_box_append(body, settings_label("Sidebar", "heading"));
+    gtk_box_append(body, settings_label("Layout", "heading"));
     GtkWidget *bar = settings_list(body);
-    const char *const modes[] = {"Full", "Icons only", "Hidden", NULL};
-    g_autoptr(GtkStringList) options = gtk_string_list_new(modes);
-    GtkWidget *layout = adw_combo_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(layout), "Tab layout");
-    adw_combo_row_set_model(ADW_COMBO_ROW(layout), G_LIST_MODEL(options));
-    adw_combo_row_set_selected(ADW_COMBO_ROW(layout), sidebar);
-    gtk_list_box_append(GTK_LIST_BOX(bar), layout);
-    g_signal_connect(layout, "notify::selected", G_CALLBACK(choose_sidebar), NULL);
-    settings_switch(bar, "Reveal hidden tabs at the left edge", 6, reveal);
-    gtk_box_append(body, settings_label("Press Ctrl+Shift+S to cycle layouts.", "caption"));
+    const char *const modes[] = {"Full", "Icons only", "Hidden", NULL}, *const sides[] = {"Left", "Right", NULL};
+    settings_choice(bar, "Sidebar", modes, 5, sidebar);
+    settings_choice(bar, "Side", sides, 8, right != 0);
+    settings_switch(bar, "Zen mode", "Only the page. Both bars come back at their edge.", 7, alone);
+    settings_switch(bar, "Reveal a hidden sidebar at its edge", NULL, 6, reveal);
+    gtk_box_append(body, settings_label("Ctrl+Shift+S changes the sidebar, Ctrl+Alt+Z is Zen mode.", "caption"));
     if (!ephemeral) {
         gtk_box_append(body, settings_label("On this device", "heading"));
         GtkWidget *local = settings_list(body);
-        settings_switch(local, "Restore tabs at startup", 2, restore);
+        settings_switch(local, "Restore tabs at startup", NULL, 2, restore);
         (void)history;
         gtk_box_append(body, settings_label("Private tabs always stay out of history and saved sessions.", "caption"));
     }

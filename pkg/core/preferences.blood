@@ -12,6 +12,10 @@ pub struct Settings {
     pub sidebar: u32 = 0
     pub reveal: bool = true
     pub previous_bar: u32 = 0
+    /// The sidebar is on the right.
+    pub right: bool = false
+    /// Only the page: both bars wait past their edges.
+    pub zen: bool = false
 }
 
 pub fn decode(json: str) -> Settings {

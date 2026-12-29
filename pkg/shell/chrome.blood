@@ -28,6 +28,8 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.FIELD_BOX, "field_box")
     gtkweb.Sys.bind(shell.ids.FOLD, "fold")
     gtkweb.Sys.bind(shell.ids.UNFOLD, "unfold")
+    gtkweb.Sys.presses(shell.ids.FOLD)
+    gtkweb.Sys.presses(shell.ids.UNFOLD)
     gtkweb.Sys.bind(shell.ids.BACK, "back")
     gtkweb.Sys.bind(shell.ids.FORWARD, "forward")
     gtkweb.Sys.bind(shell.ids.RELOAD, "reload")
@@ -45,6 +47,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.command(shell.ids.UNDO_CLOSE, 0, "Reopen closed tab", "undo-2", "Ctrl Shift T")
     gtkweb.Sys.command(shell.ids.COPY, 1, "Copy clean link", "link", "Ctrl Shift C")
     gtkweb.Sys.command(shell.ids.PRINT, 1, "Print…", "printer", "Ctrl P")
+    gtkweb.Sys.command(shell.ids.ZEN, 2, "Zen mode", "leaf", "Ctrl Alt Z")
     gtkweb.Sys.command(shell.ids.FULLSCREEN, 2, "Fullscreen", "maximize", "F11")
     gtkweb.Sys.command(shell.ids.SETTINGS, 2, "Settings", "settings", "Ctrl ,")
     gtkweb.Sys.command(shell.ids.QUIT, 2, "Quit Ichor", "power", "Ctrl Q")
@@ -55,6 +58,7 @@ pub fn build() needs { gtkweb.Sys } {
     let both = gtkweb.CTRL | gtkweb.SHIFT
     for c in "tlwrqsp,1234567890=-+".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
     for c in "trnelcs+dk".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
+    gtkweb.Sys.window_chord(shell.ids.WINDOW, 'z', gtkweb.CTRL | gtkweb.ALT, 1)
     for c in "123456789".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, gtkweb.ALT, 1) }
     // GNOME keeps Ctrl+Alt+arrows for its own workspaces, so the page keys do the same here.
     for c in [LEFT, RIGHT, PAGE_UP, PAGE_DOWN] { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, gtkweb.CTRL | gtkweb.ALT, 1) }

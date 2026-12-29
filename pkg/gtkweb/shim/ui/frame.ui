@@ -28,76 +28,17 @@
         <property name="child">
           <object class="GtkOverlay" id="layers">
             <property name="child">
-              <object class="AdwOverlaySplitView" id="split">
-                <property name="min-sidebar-width">200</property>
-                <property name="max-sidebar-width">240</property>
-                <property name="sidebar-width-fraction">0.18</property>
-                <property name="sidebar-width-unit">px</property>
-                <property name="sidebar">
-                  <object class="IcShade" id="side">
-                    <property name="orientation">vertical</property>
-                    <style><class name="rail"/></style>
-                    <child>
-                      <object class="GtkWindowHandle">
-                        <property name="child">
-                          <object class="GtkBox" id="brand_line">
-                            <property name="spacing">8</property>
-                            <style><class name="brand"/><class name="mid"/></style>
-                            <child><object class="GtkImage" id="symbol"><property name="pixel-size">25</property><property name="valign">center</property><style><class name="wide"/></style></object></child>
-                            <child><object class="GtkLabel" id="brand_name"><property name="label">Ichor</property><property name="xalign">0</property><property name="hexpand">true</property><style><class name="wide"/></style></object></child>
-                            <child><object class="GtkButton" id="fold"><property name="icon-name">ic-panel-left</property><property name="tooltip-text">Switch sidebar mode  ·  Ctrl+Shift+S</property><style><class name="tool"/></style></object></child>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkStack" id="stars">
-                        <property name="visible">false</property>
-                        <property name="vhomogeneous">false</property>
-                        <property name="interpolate-size">true</property>
-                        <property name="transition-type">crossfade</property>
-                        <property name="transition-duration">160</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AdwCarousel" id="spaces">
-                        <property name="vexpand">true</property>
-                        <property name="allow-mouse-drag">false</property>
-                        <property name="allow-scroll-wheel">false</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkBox" id="foot">
-                        <property name="spacing">4</property>
-                        <style><class name="foot"/></style>
-                        <child><object class="GtkButton" id="make"><property name="icon-name">ic-plus</property><property name="tooltip-text">New…</property><style><class name="tool"/></style></object></child>
-                        <child>
-                          <object class="GtkScrolledWindow">
-                            <property name="hexpand">true</property>
-                            <property name="hscrollbar-policy">external</property>
-                            <property name="vscrollbar-policy">never</property>
-                            <property name="child">
-                              <object class="GtkBox" id="switcher">
-                                <property name="halign">center</property>
-                                <property name="valign">center</property>
-                                <property name="spacing">2</property>
-                              </object>
-                            </property>
-                          </object>
-                        </child>
-                        <child><object class="GtkButton" id="theme"><property name="icon-name">ic-moon</property><property name="tooltip-text">Switch color scheme  ·  Ctrl+Shift+L</property><style><class name="tool"/></style></object></child>
-                      </object>
-                    </child>
-                  </object>
-                </property>
-                <property name="content">
-                  <object class="GtkBox">
-                    <property name="orientation">vertical</property>
-                    <child>
+              <object class="GtkBox" id="split">
+                <child><object class="GtkBox" id="berth"/></child>
+                <child>
+                  <object class="AdwToolbarView" id="frame">
+                    <property name="hexpand">true</property>
+                    <child type="top">
                       <object class="GtkWindowHandle">
                         <property name="child">
                           <object class="GtkBox" id="bar">
                             <style><class name="bar"/></style>
+                            <child><object class="GtkWindowControls" id="bar_start"><property name="side">start</property></object></child>
                             <child><object class="GtkButton" id="unfold"><property name="icon-name">ic-panel-left</property><property name="tooltip-text">Show tabs  ·  Ctrl+S</property><style><class name="tool"/></style></object></child>
                             <child><object class="GtkButton" id="back"><property name="icon-name">ic-arrow-left</property><property name="tooltip-text">Back  ·  Alt+Left</property><style><class name="tool"/></style></object></child>
                             <child><object class="GtkButton" id="forward"><property name="icon-name">ic-arrow-right</property><property name="tooltip-text">Forward  ·  Alt+Right</property><style><class name="tool"/></style></object></child>
@@ -188,12 +129,12 @@
                                 </property>
                               </object>
                             </child>
-                            <child><object class="GtkWindowControls"><property name="side">end</property></object></child>
+                            <child><object class="GtkWindowControls" id="bar_end"><property name="side">end</property></object></child>
                           </object>
                         </property>
                       </object>
                     </child>
-                    <child>
+                    <property name="content">
                       <object class="GtkOverlay" id="stage">
                         <property name="child">
                           <object class="GtkStack" id="pages">
@@ -211,6 +152,22 @@
                             <property name="valign">start</property>
                             <property name="visible">false</property>
                             <property name="can-target">false</property>
+                          </object>
+                        </child>
+                        <child type="overlay">
+                          <object class="GtkRevealer" id="site_sign">
+                            <property name="halign">center</property>
+                            <property name="valign">start</property>
+                            <property name="can-target">false</property>
+                            <property name="transition-type">slide-down</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="spacing">6</property>
+                                <style><class name="site-sign"/></style>
+                                <child><object class="GtkImage" id="site_lock"><property name="pixel-size">13</property></object></child>
+                                <child><object class="GtkLabel" id="site_name"><property name="ellipsize">middle</property><property name="max-width-chars">48</property></object></child>
+                              </object>
+                            </property>
                           </object>
                         </child>
                         <child type="overlay">
@@ -251,14 +208,79 @@
                           </object>
                         </child>
                       </object>
-                    </child>
+                    </property>
                   </object>
-                </property>
+                </child>
               </object>
             </property>
+            <child type="overlay">
+              <object class="IcShade" id="side">
+                <property name="halign">start</property>
+                <property name="orientation">vertical</property>
+                <style><class name="rail"/></style>
+                <child>
+                  <object class="GtkWindowHandle">
+                    <property name="child">
+                      <object class="GtkBox" id="brand_line">
+                        <property name="spacing">8</property>
+                        <style><class name="brand"/><class name="mid"/></style>
+                        <child><object class="GtkWindowControls" id="side_start"><property name="side">start</property></object></child>
+                        <child><object class="GtkImage" id="symbol"><property name="pixel-size">25</property><property name="valign">center</property><style><class name="wide"/></style></object></child>
+                        <child><object class="GtkLabel" id="brand_name"><property name="label">Ichor</property><property name="xalign">0</property><property name="hexpand">true</property><style><class name="wide"/></style></object></child>
+                        <child><object class="GtkButton" id="fold"><property name="icon-name">ic-panel-left</property><property name="tooltip-text">Switch sidebar mode  ·  Ctrl+Shift+S</property><style><class name="tool"/></style></object></child>
+                        <child><object class="GtkWindowControls" id="side_end"><property name="side">end</property></object></child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStack" id="stars">
+                    <property name="visible">false</property>
+                    <property name="vhomogeneous">false</property>
+                    <property name="interpolate-size">true</property>
+                    <property name="transition-type">crossfade</property>
+                    <property name="transition-duration">160</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwCarousel" id="spaces">
+                    <property name="vexpand">true</property>
+                    <property name="allow-mouse-drag">false</property>
+                    <property name="allow-scroll-wheel">false</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="foot">
+                    <property name="spacing">4</property>
+                    <style><class name="foot"/></style>
+                    <child><object class="GtkButton" id="make"><property name="icon-name">ic-plus</property><property name="tooltip-text">New…</property><style><class name="tool"/></style></object></child>
+                    <child>
+                      <object class="GtkScrolledWindow">
+                        <property name="hexpand">true</property>
+                        <property name="hscrollbar-policy">external</property>
+                        <property name="vscrollbar-policy">never</property>
+                        <property name="child">
+                          <object class="GtkBox" id="switcher">
+                            <property name="halign">center</property>
+                            <property name="valign">center</property>
+                            <property name="spacing">2</property>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                    <child><object class="GtkButton" id="theme"><property name="icon-name">ic-moon</property><property name="tooltip-text">Switch color scheme  ·  Ctrl+Shift+L</property><style><class name="tool"/></style></object></child>
+                  </object>
+                </child>
+              </object>
+            </child>
           </object>
         </property>
       </object>
     </property>
+  </object>
+  <!-- The sidebar always lies over the page. Docked, it lies over a berth of its own width that pushes the page aside. -->
+  <object class="GtkSizeGroup">
+    <property name="mode">horizontal</property>
+    <widgets><widget name="side"/><widget name="berth"/></widgets>
   </object>
 </interface>

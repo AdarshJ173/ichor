@@ -203,3 +203,14 @@ window.ichor .compact .rows { padding: 2px 10px; }
 window.ichor .compact .rule { padding: 0 16px; min-height: 13px; }
 window.ichor .compact .new-tab { margin: 2px 10px; }
 window.ichor .compact .foot { padding: 6px 0; }
+
+/* Bars that float: a card over the page, with nothing dimmed behind it. */
+window.ichor .rail.float { margin: 8px; border-radius: 14px; box-shadow: var(--card-shadow); transform: translateX(-300px); opacity: 0; transition: transform 170ms cubic-bezier(.3, 0, .8, .4), opacity 90ms 80ms; }
+window.ichor .rail.float.right { transform: translateX(300px); }
+window.ichor .rail.float.out { transform: none; opacity: 1; transition: transform 210ms cubic-bezier(.16, .84, .3, 1), opacity 90ms; }
+window.ichor .bar.float { margin: 8px; border-radius: 14px; box-shadow: var(--card-shadow); }
+window.ichor .site-sign { margin: 10px; padding: 0 13px; min-height: 30px; border-radius: 99px; background: var(--surface); color: var(--ink); box-shadow: var(--card-shadow); font-size: 12px; font-weight: 550; }
+window.ichor .caution .site-sign image { color: #c67f30; }
+window.ichor { --card-shadow: 0 0 0 1px rgba(51, 34, 17, .07), 0 2px 6px rgba(51, 34, 17, .08), 0 14px 40px rgba(51, 34, 17, .2); }
+window.ichor.dark { --card-shadow: 0 0 0 1px rgba(255, 246, 219, .09), 0 3px 8px rgba(0, 0, 0, .3), 0 16px 44px rgba(0, 0, 0, .5); }
+window.ichor .rail windowcontrols { margin: 0; }

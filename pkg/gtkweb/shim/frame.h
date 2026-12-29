@@ -1,7 +1,6 @@
 // GTK owns the adaptive layout. Blood binds its controls and handles input.
 static GtkBuilder *frame;
 #define UI(name) GTK_WIDGET(gtk_builder_get_object(frame, name))
-#define SPLIT ADW_OVERLAY_SPLIT_VIEW(UI("split"))
 
 static void on_click(GtkButton *b, gpointer id);
 static void on_text(GtkEditable *e, gpointer id);
@@ -52,7 +51,7 @@ void ic_theme(int32_t mode) {
     sync_shade();
 }
 
-#include "sidebar.h"
+#include "bars.h"
 #include "build.h"
 
 static void activate_field(GtkButton *button, gpointer unused) {
@@ -83,8 +82,7 @@ static GtkWidget *build_frame(void) {
     AdwStyleManager *m = adw_style_manager_get_default();
     g_signal_connect(m, "notify::dark", G_CALLBACK(sync_theme), NULL);
     sync_theme(m, NULL, NULL);
-    setup_sidebar();
-    sync_sidebar(SPLIT, NULL, NULL);
+    setup_bars();
     g_signal_connect(UI("submit"), "clicked", G_CALLBACK(activate_field), NULL);
     return UI("window");
 }
@@ -143,7 +141,6 @@ void ic_palette(int32_t shown, int32_t home, int32_t ephemeral) {
     gtk_widget_set_visible(UI("landscape"), home);
     gtk_widget_set_visible(UI("scrim"), shown && !home);
     gtk_widget_set_visible(clamp, shown);
-    sync_sidebar(SPLIT, NULL, NULL);
 }
 
 void ic_shield(uint32_t id) {
@@ -178,6 +175,8 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
         g_strdup_printf("%s:%d", host, g_uri_get_port(uri))) : g_strdup(v ? "Local page" : "New tab");
     g_autofree char *caption = ephemeral ? g_strdup_printf("Private   ·   %s", origin) : g_strdup(origin);
     gtk_label_set_text(GTK_LABEL(UI("origin")), caption);
+    // Until the page is really there its address is only a wish.
+    if (v && !webkit_web_view_is_loading(v)) show_sign(origin, secure);
     gtk_widget_set_tooltip_text(UI("address"), v ? (secure ? "Secure connection  ·  Edit address  ·  Ctrl+L" :
                                 "No verified HTTPS connection  ·  Edit address  ·  Ctrl+L") : "Search or enter an address");
     set_icon(UI("connection"), secure ? "lock" : "triangle-exclamation-point");
@@ -223,7 +222,10 @@ void ic_command(uint32_t id, int group, const uint8_t *title, size_t title_n, co
     put(id, button);
 }
 
-void ic_menu(void) { gtk_menu_button_popup(GTK_MENU_BUTTON(UI("menu"))); }
+void ic_menu(void) {
+    call_bar(&top_bar);
+    gtk_menu_button_popup(GTK_MENU_BUTTON(UI("menu")));
+}
 
 void ic_copy(const uint8_t *s, size_t n) {
     g_autofree char *text = DUP(s, n);

@@ -460,6 +460,8 @@ void ic_view(uint32_t id, int32_t jar) {
     g_signal_connect(v, "notify::uri", G_CALLBACK(on_uri), DATA(id));
     g_signal_connect(v, "notify::estimated-load-progress", G_CALLBACK(on_progress), DATA(id));
     g_signal_connect(v, "web-process-terminated", G_CALLBACK(on_crashed), DATA(id));
+    g_signal_connect(v, "enter-fullscreen", G_CALLBACK(on_cinema), GINT_TO_POINTER(1));
+    g_signal_connect(v, "leave-fullscreen", G_CALLBACK(on_cinema), NULL);
     put(id, v);
 }
 

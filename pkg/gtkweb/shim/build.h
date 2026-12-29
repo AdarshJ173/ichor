@@ -83,6 +83,7 @@ static gboolean let_go(gpointer popover) {
 }
 
 static void on_popover_closed(GtkPopover *p, gpointer id) {
+    open_menus--;
     if (id) push(EV_CLOSED, ID(id), 0, 0, NULL);
     // A menu closes just before it runs the chosen action, so it has to outlive this signal.
     g_idle_add_full(G_PRIORITY_LOW, let_go, g_object_ref(p), g_object_unref);
@@ -101,6 +102,7 @@ static void pop_at(GtkPopover *p, uint32_t anchor, int32_t x, int32_t y, uint32_
     gtk_popover_set_has_arrow(p, FALSE);
     if (x >= 0) gtk_widget_set_halign(GTK_WIDGET(p), GTK_ALIGN_START);
     g_signal_connect(p, "closed", G_CALLBACK(on_popover_closed), DATA(id));
+    open_menus++;
     gtk_popover_popup(p);
 }
 
@@ -110,7 +112,8 @@ static void on_pick(GSimpleAction *a, GVariant *choice, gpointer anchor) {
 }
 
 // A native menu from a <menu id="menu"> whose items carry the action "m.pick" and a number.
-void ic_popup(uint32_t anchor, int32_t x, int32_t y, const uint8_t *xml, size_t n) {
+// Items with "m.one" and "m.two" are choices: those whose number is `one` or `two` are marked as the current ones.
+void ic_popup(uint32_t anchor, int32_t x, int32_t y, const uint8_t *xml, size_t n, uint32_t one, uint32_t two) {
     g_autoptr(GtkBuilder) b = gtk_builder_new();
     g_autoptr(GError) error = NULL;
     if (!gtk_builder_add_from_string(b, (const char *)xml, (gssize)n, &error)) {
@@ -120,9 +123,16 @@ void ic_popup(uint32_t anchor, int32_t x, int32_t y, const uint8_t *xml, size_t 
     GObject *model = gtk_builder_get_object(b, "menu");
     if (!G_IS_MENU_MODEL(model) || !WIDGET(anchor)) return;
     g_autoptr(GSimpleActionGroup) group = g_simple_action_group_new();
-    g_autoptr(GSimpleAction) pick = g_simple_action_new("pick", G_VARIANT_TYPE_UINT32);
-    g_signal_connect(pick, "activate", G_CALLBACK(on_pick), DATA(anchor));
-    g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(pick));
+    GSimpleAction *actions[] = {
+        g_simple_action_new("pick", G_VARIANT_TYPE_UINT32),
+        g_simple_action_new_stateful("one", G_VARIANT_TYPE_UINT32, g_variant_new_uint32(one)),
+        g_simple_action_new_stateful("two", G_VARIANT_TYPE_UINT32, g_variant_new_uint32(two)),
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(actions); i++) {
+        g_signal_connect(actions[i], "activate", G_CALLBACK(on_pick), DATA(anchor));
+        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(actions[i]));
+        g_object_unref(actions[i]);
+    }
     GtkWidget *p = gtk_popover_menu_new_from_model_full(G_MENU_MODEL(model), GTK_POPOVER_MENU_NESTED);
     gtk_widget_insert_action_group(p, "m", G_ACTION_GROUP(group));
     pop_at(GTK_POPOVER(p), anchor, x, y, 0);

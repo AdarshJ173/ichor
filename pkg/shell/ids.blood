@@ -41,6 +41,7 @@ pub const STARS: u32 = 36
 pub const SWITCHER: u32 = 37
 pub const MAKE: u32 = 38
 pub const UNDO: u32 = 39
+pub const ZEN: u32 = 46
 
 /// The little window that edits a space. Colors and icons are numbered from these up.
 pub const EDITOR: u32 = 40
