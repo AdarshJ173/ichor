@@ -47,7 +47,7 @@ typedef struct {
     GtkLabel *warning;
 } ReminderPicker;
 
-enum { IN_TEN = 220, IN_HOUR, TOMORROW, REMOVE_TIME, SAVE_TIME, PICK_HOUR, PICK_MINUTE, PICK_PERIOD };
+enum { IN_TEN = 240, IN_HOUR, TOMORROW, REMOVE_TIME, SAVE_TIME, PICK_HOUR, PICK_MINUTE, PICK_PERIOD };
 static GtkPopover *open_picker;
 
 static void picker_closed(GtkPopover *p, gpointer data) {
