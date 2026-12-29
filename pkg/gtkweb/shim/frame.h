@@ -15,9 +15,20 @@ static void set_svg(GtkWidget *image, const uint8_t *data, size_t len) {
     else gtk_picture_set_paintable(GTK_PICTURE(image), GDK_PAINTABLE(svg));
 }
 
+static void set_landscape(gboolean dark) {
+    static const uint8_t day[] = {
+#embed "ui/quiet.svg"
+    };
+    static const uint8_t night[] = {
+#embed "ui/moonrise.svg"
+    };
+    set_svg(UI("landscape"), dark ? night : day, dark ? sizeof night : sizeof day);
+}
+
 static void sync_theme(AdwStyleManager *m, GParamSpec *pspec, gpointer data) {
     (void)pspec; (void)data;
     gboolean dark = adw_style_manager_get_dark(m);
+    if (gtk_picture_get_paintable(GTK_PICTURE(UI("landscape")))) set_landscape(dark);
     if (dark) gtk_widget_add_css_class(UI("window"), "dark");
     else gtk_widget_remove_css_class(UI("window"), "dark");
     gtk_button_set_icon_name(GTK_BUTTON(UI("theme")), dark ? "weather-clear-symbolic" : "weather-clear-night-symbolic");
@@ -109,11 +120,8 @@ void ic_toast(const uint8_t *s, size_t n) {
 void ic_palette(int32_t shown, int32_t home, int32_t ephemeral) {
     GtkWidget *clamp = UI("field_box");
     if (home) {
-        static const uint8_t art[] = {
-#embed "ui/quiet.svg"
-        };
         if (!gtk_picture_get_paintable(GTK_PICTURE(UI("landscape"))))
-            set_svg(UI("landscape"), art, sizeof art);
+            set_landscape(adw_style_manager_get_dark(adw_style_manager_get_default()));
         gtk_widget_add_css_class(clamp, "home");
         gtk_window_set_title(GTK_WINDOW(UI("window")), "Ichor");
     } else gtk_widget_remove_css_class(clamp, "home");

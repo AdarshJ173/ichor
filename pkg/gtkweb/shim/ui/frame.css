@@ -80,7 +80,7 @@ window.ichor .field entry, window.ichor .field entry:focus-within {
   min-width: 0; min-height: 36px; color: var(--ink); background: none; padding: 0;
   border: none; outline: none; box-shadow: none; font-size: 15px; font-weight: 430;
 }
-window.ichor .field entry placeholder { color: var(--dim); }
+window.ichor .field entry > text > placeholder, window.ichor .field entry text > placeholder { color: var(--dim); opacity: 1; }
 window.ichor .query button.go { min-width: 32px; min-height: 32px; padding: 0; margin: 12px 0; border-radius: 10px; background: var(--hover); color: var(--dim); box-shadow: none; }
 window.ichor .query button.go:hover, window.ichor .query button.go.ready { background: var(--accent-bg-color); color: var(--accent-fg-color); }
 window.ichor menubutton.tool > button { min-width: 30px; min-height: 30px; padding: 0; margin: 0 2px; border-radius: 8px; background: none; box-shadow: none; color: var(--dim); }

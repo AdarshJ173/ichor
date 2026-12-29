@@ -35,7 +35,7 @@ pub fn build() needs { gtkweb.Sys } {
     let ctrl = gtkweb.CTRL
     let both = gtkweb.CTRL | gtkweb.SHIFT
     for c in "tlwrqs123456789".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
-    for c in "trne".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
+    for c in "trnel".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
     gtkweb.Sys.window_chord(shell.ids.WINDOW, TAB, ctrl, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, BACKTAB, both, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, F5, 0, 1)

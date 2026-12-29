@@ -176,6 +176,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && shift && key == 'n' { b.ask(true); b.private_field = true; b.field_hint() }
     else if ctrl && shift && key == 't' { b.reopen() }
     else if ctrl && key == 't' { b.ask(true) }
+    else if ctrl && shift && key == 'l' { gtkweb.Sys.theme(-1) }
     else if ctrl && key == 'l' { b.ask(false) }
     else if ctrl && key == 'w' { if n > 0 { b.close(b.active) } }
     else if ctrl && key == 'r' { b.act(if shift { gtkweb.DO_RELOAD_FRESH } else { gtkweb.DO_RELOAD }) }

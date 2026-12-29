@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="ember" x1=".12" y1="0" x2=".85" y2="1">
-      <stop stop-color="#ffb372"/><stop offset=".56" stop-color="#ef7547"/><stop offset="1" stop-color="#be492e"/>
+    <linearGradient id="sky" x2=".15" y2="1">
+      <stop stop-color="#ffce7b"/><stop offset=".5" stop-color="#ff8355"/><stop offset="1" stop-color="#e5372d"/>
     </linearGradient>
   </defs>
-  <path fill="url(#ember)" d="M63 5C45 24 17 54 17 78a47 47 0 0 0 94 0C111 54 83 24 66 5c-1-1-2-1-3 0Z"/>
-  <circle cx="67" cy="61" r="16" fill="#fff1c4"/>
-  <path d="M30 84c14-6 26-5 39 1s21 6 30 3M37 97c9-2 18-1 25 2s15 4 23 3" fill="none" stroke="#fff5df" stroke-linecap="round" stroke-width="7"/>
+  <circle cx="64" cy="64" r="58" fill="url(#sky)"/>
+  <path fill="#103638" d="M3 68Q36 53 67 59Q87 31 124 16 94 38 89 65Q84 83 68 90L19 106l26-28Q26 65 3 68Z"/>
+  <path fill="#fff7da" d="M3 68C32 46 56 48 66 55 75 36 95 20 124 16 104 26 87 44 80 65c-4 12-11 15-24 22l-37 19 31-37Q32 60 3 68Z"/>
 </svg>
