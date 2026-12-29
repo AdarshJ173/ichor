@@ -1,0 +1,236 @@
+/// Where the person has been: one entry for each address, the one seen last at the end. Kept on this computer as one
+/// line per visit, so writing one down never means writing them all.
+namespace core.history
+
+/// With more than this, the oldest go.
+pub const MOST: u64 = 5000
+
+pub struct Visit {
+    pub url: str
+    pub title: str = ""
+    /// Seconds since 1970.
+    pub last: i64 = 0
+    pub times: u32 = 1
+    /// How often it was asked for by name, and not just walked through.
+    pub typed: u32 = 0
+    /// What gets searched: the bare address, a blank and the title, in small letters.
+    pub words: str = ""
+}
+
+pub struct Past {
+    pub all: Vec<Visit> = []
+    /// How many lines the file has. Newer lines for the same address replace older ones.
+    pub lines: u64 = 0
+}
+
+/// An address the way people say it: without https:// and www.
+pub fn bare(url: str) -> str {
+    let start: u64 = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { 0 }
+    let rest = url[start..]
+    let bare = if rest.starts_with("www.") { rest[4..].clone() } else { rest.clone() }
+    // A slash after nothing but a name says nothing.
+    let slash = bare.find("/") ?? 0
+    if slash > 0 && slash == bare.len() - 1 { bare[0..bare.len() - 1].clone() } else { bare }
+}
+
+/// The page an address stands for. A spot on a page is no page of its own, but some apps keep their paths behind the #.
+pub fn page_of(url: str) -> str {
+    let at = url.find("#") catch { NotFound { .. } => { return url.clone() } }
+    if url[at..].contains("/") { url.clone() } else { url[0..at].clone() }
+}
+
+/// Whether an address belongs in here at all.
+pub fn worth(url: str) -> bool { url.len() <= 2048 && core.address.site_of(url) != "" && core.session.restorable(url) }
+
+priv fn words_of(url: str, title: str) -> str { std.text.ascii_lower_str("${bare(url)} $title") }
+
+pub fn decode(text: str) -> Past {
+    let p = Past {}
+    let there = Map.new<str, u64>()
+    for line in text.split("\n") {
+        let parts = line.split("\t")
+        if parts.len() != 5 || !worth(parts[3]) { continue }
+        p.lines += 1
+        let title = core.session.caption(parts[4])
+        let v = Visit { url: parts[3].clone(), words: words_of(parts[3], title), title, last: std.num.parse_i64(parts[0]) ?? 0, times: std.num.parse_u32(parts[1]) ?? 1, typed: std.num.parse_u32(parts[2]) ?? 0 }
+        if there.lookup_str(parts[3]) is .Some(i) { p.all[i] = v } else {
+            there.insert(parts[3].clone(), p.all.len())
+            p.all.push(v)
+        }
+    }
+    p.all.sort_by_key(|v| v.last)
+    p.trim()
+    p
+}
+
+/// One visit as a line of the file.
+pub fn Visit.line(v: Visit) -> str { "${v.last}\t${v.times}\t${v.typed}\t${v.url}\t${v.title}\n" }
+
+/// The whole file, with nothing in it twice.
+pub fn Past.encode(mut p: Past) -> str {
+    p.lines = p.all.len()
+    std.text.join([v.line() for v in p.all], "")
+}
+
+/// Most of the file is about visits that newer lines replace.
+pub fn Past.is_wordy(p: Past) -> bool { p.lines > p.all.len() * 2 + 500 }
+
+priv fn Past.trim(mut p: Past) {
+    if p.all.len() <= MOST { return }
+    let extra = p.all.len() - MOST
+    p.all = [v.clone() for v in p.all.view_of()[extra..]]
+}
+
+pub fn Past.place(p: Past, url: str) -> Option<u64> {
+    let i = p.all.len()
+    while i > 0 { i -= 1; if p.all[i].url == url { return .Some(i) } }
+    .None
+}
+
+/// Somebody opened a page. What it is called may only be known later.
+pub fn Past.note(mut p: Past, url: str, title: str, now: i64, typed: bool) {
+    let v = Visit { url: url.clone(), title: core.session.caption(title), times: 0 }
+    if p.place(url) is .Some(i) {
+        let old = p.all.remove(i) catch { NotFound { .. } => { return } }
+        v.times = old.times
+        v.typed = old.typed
+        if v.title.is_empty() { v.title = old.title.clone() }
+    }
+    v.last = now
+    v.times += 1
+    if typed { v.typed += 1 }
+    v.words = words_of(url, v.title)
+    p.all.push(v)
+    if p.all.len() > MOST + 200 { p.trim() }
+}
+
+pub fn Past.name(mut p: Past, url: str, title: str) {
+    let .Some(i) = p.place(url) else { return }
+    p.all[i].title = core.session.caption(title)
+    p.all[i].words = words_of(url, p.all[i].title)
+}
+
+/// How well somebody knows a page: often is good, lately is better.
+priv fn Visit.weight(v: Visit, now: i64) -> u64 {
+    let days = std.num.max(now - v.last, 0) / 86_400
+    let fresh: u64 = if days < 1 { 100 } else if days < 4 { 90 } else if days < 14 { 70 } else if days < 31 { 50 } else if days < 90 { 30 } else { 10 }
+    fresh * std.num.min(v.times.to_u64() + v.typed.to_u64() * 4, 40)
+}
+
+/// Typed letters, ready to be compared.
+pub struct Asked { pub text: str, pub words: Vec<str>, pub starts: Vec<str> }
+
+pub fn asked(typed: str) -> Asked {
+    let text = std.text.ascii_lower_str(bare(typed.trim()))
+    let words = [w.clone() for w in text.split(" ") if !w.is_empty()]
+    let starts: Vec<str> = []
+    for w in words { for c in [" ", "/", ".", "-"] { starts.push("$c$w") } }
+    Asked { text, words, starts }
+}
+
+/// How well words fit: 0 for not at all, more when they begin one, most when the address begins that way.
+pub fn Asked.fit(a: Asked, words: str) -> u64 {
+    if a.words.is_empty() { return 0 }
+    for w in a.words { if !words.contains(w) { return 0 } }
+    if words.starts_with(a.text) { return 30 }
+    for i in 0..a.words.len() {
+        if words.starts_with(a.words[i]) { continue }
+        let begins = for k in i * 4..i * 4 + 4 { if words.contains(a.starts[k]) { break true } } else { false }
+        if !begins { return 1 }
+    }
+    6
+}
+
+/// The pages those letters most likely mean, the best first.
+pub fn Past.find(p: Past, a: Asked, now: i64, most: u64) -> Vec<u64> {
+    let best: Vec<(u64, u64)> = []
+    for i in 0..p.all.len() {
+        let fit = a.fit(p.all[i].words)
+        if fit == 0 { continue }
+        let score = fit * p.all[i].weight(now)
+        if best.len() == most && score <= best[most - 1].0 { continue }
+        let at = best.len()
+        while at > 0 && best[at - 1].0 < score { at -= 1 }
+        best.insert(at, (score, i)) catch { NotFound { .. } => { continue } }
+        if best.len() > most { let _last = best.pop() catch { NotFound { .. } => { continue } } }
+    }
+    [i for (_, i) in best]
+}
+
+/// The site that the first letters of its name mean, when somebody asked for it before: "git" is github.com.
+pub fn Past.site(p: Past, a: Asked, now: i64) -> str {
+    if a.text.len() < 2 || a.words.len() != 1 || a.text.contains("/") { return "" }
+    let best: u64 = 0
+    let found = ""
+    for v in p.all {
+        if !v.words.starts_with(a.text) { continue }
+        let root = !v.words[0..v.words.find(" ") ?? 0].contains("/")
+        if v.typed == 0 && !(root && v.times > 1) { continue }
+        let score = v.weight(now) * (if root { 2 } else { 1 })
+        if score <= best { continue }
+        best = score
+        found = "${v.url[0..(v.url.find("://") ?? 0) + 3]}${core.address.site_of(v.url)}/"
+    }
+    found
+}
+
+pub fn Past.forget(mut p: Past, url: str) {
+    if p.place(url) is .Some(i) { let _gone = p.all.remove(i) catch { NotFound { .. } => { return } } }
+}
+
+/// Everything since a moment, or all of it with 0.
+pub fn Past.forget_since(mut p: Past, moment: i64) { p.all = [v.clone() for v in p.all if v.last < moment] }
+
+priv fn walked() -> Past {
+    let p = Past {}
+    p.note("https://www.github.com/", "GitHub", 100, true)
+    p.note("https://github.com/anomalyco/blood", "The Blood language", 200, false)
+    p.note("https://news.example/today", "Bloody weather", 300, false)
+    p.note("https://github.com/anomalyco/blood", "", 400, false)
+    p.note("http://gitlab.example/", "Forge", 500, false)
+    p
+}
+
+test "a page keeps its name and counts its visits" {
+    let p = walked()
+    assert p.all.len() == 4 && p.all[2].times == 2 && p.all[2].title == "The Blood language"
+    p.name("http://gitlab.example/", "A forge")
+    assert p.all[3].words == "gitlab.example a forge"
+    assert page_of("https://a.example/x#part") == "https://a.example/x" && page_of("https://a.example/#/inbox") == "https://a.example/#/inbox"
+    assert !worth("about:blank") && !worth("file:///home") && !worth("ichor:todo") && worth("https://a.example/")
+}
+
+priv fn found(typed: str) -> Vec<str> {
+    let p = walked()
+    [p.all[i].url.clone() for i in p.find(asked(typed), 1000, 5)]
+}
+
+test "letters find pages, the well known ones first" {
+    let blood = found("blood")
+    assert blood.len() == 2 && blood[0] == "https://github.com/anomalyco/blood" && blood[1] == "https://news.example/today"
+    assert found("lang blood").len() == 1 && found("https://www.git")[0] == "https://www.github.com/"
+    assert found("weather bloo").len() == 1 && found("nothing").is_empty() && found(" ").is_empty()
+    assert found("eathe").len() == 1
+}
+
+test "a site comes back by its first letters only when it was asked for" {
+    let p = walked()
+    assert p.site(asked("git"), 1000) == "https://www.github.com/"
+    assert p.site(asked("gitl"), 1000).is_empty() && p.site(asked("news"), 1000).is_empty() && p.site(asked("g"), 1000).is_empty()
+    p.note("http://gitlab.example/", "Forge", 600, false)
+    assert p.site(asked("gitl"), 1000) == "http://gitlab.example/"
+}
+
+test "the file survives damage, and newer lines win" {
+    let p = walked()
+    let text = p.encode()
+    let again = decode("$text\nnonsense\n1\t2\t3\tjavascript:alert(1)\tx\n900\t7\t1\thttps://news.example/today\tSun\n")
+    assert again.all.len() == 4 && again.lines == 5 && again.all[3].title == "Sun" && again.all[3].times == 7
+    assert decode("").all.is_empty() && !again.is_wordy()
+    again.forget("https://news.example/today")
+    assert again.all.len() == 3
+    again.forget_since(400)
+    assert again.all.len() == 1
+    again.forget_since(0)
+    assert again.all.is_empty()
+}

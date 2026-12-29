@@ -114,6 +114,7 @@ pub fn Browser.settings_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     if id >= shell.ids.SET_TURN && id < shell.ids.SET_NAME { b.settings_at((id - shell.ids.SET_TURN).to_u64()); return }
     if id == shell.ids.SET_RESET { b.reset_settings(); return }
     if id == shell.ids.SET_CLEAR { b.clear_data(1); return }
+    if id == shell.ids.SET_FORGET { b.forget_past(0); return }
     let .Some(at) = b.option_at(id) else { return }
     let it = b.pane.items[at]
     let part = shell.ids.part(id)
@@ -194,6 +195,7 @@ priv fn Browser.settings_act(mut b: Browser, key: core.options.Key) needs { gtkw
         .LetThrough => { b.prefs.open = []; b.preference(key, 0); b.arrange_settings() }
         .Cached => b.clear_data(0)
         .Signed => gtkweb.Sys.confirm(shell.ids.SET_CLEAR, "Clear cookies and site data?", "You will be signed out of every site, in all spaces.", "Clear", 1)
+        .Forget => gtkweb.Sys.confirm(shell.ids.SET_FORGET, "Forget where you were?", "The address field won’t know any page anymore. Your tabs, pins and favorites stay.", "Forget", 1)
         .Folder => gtkweb.Sys.ask_folder(shell.ids.SET_PAGE, b.folder())
         .Main => { let _done = gtkweb.Sys.default_browser(1); b.show_setting(.Main) }
         _ => ()

@@ -488,9 +488,14 @@ void ic_watch(uint32_t id, int32_t fd) {
 // ---------------------------------------------------------------- web views
 
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
-    if (e == WEBKIT_LOAD_COMMITTED) g_object_set_data(G_OBJECT(v), "ic-acted", NULL);
+    if (e == WEBKIT_LOAD_COMMITTED) {
+        g_object_set_data(G_OBJECT(v), "ic-acted", NULL);
+        g_object_set_data(G_OBJECT(v), "ic-trouble", DATA(g_object_get_data(G_OBJECT(v), "ic-trouble") == DATA(2)));
+    }
     push(EV_LOAD, ID(id), (int64_t)e, g_get_monotonic_time(), webkit_web_view_get_uri(v));
 }
+
+#include "trouble.h"
 
 // Some old sites have no https at all. A site that has it and shows a wrong certificate is not one of them.
 static gboolean no_https(WebKitWebView *v, const char *uri, GError *err) {
@@ -499,15 +504,15 @@ static gboolean no_https(WebKitWebView *v, const char *uri, GError *err) {
            err->domain != G_RESOLVER_ERROR && !g_error_matches(err, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED);
 }
 
-static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent e, const char *uri, GError *err, gpointer id) {
+static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent e, const char *uri, GError *err, gpointer unused) {
+    (void)e; (void)unused;
     if (no_https(v, uri, err)) {
         g_autofree char *plain = g_strconcat("http", uri + strlen("https"), NULL);
         g_object_set_data(G_OBJECT(v), "ic-guess", NULL);
         webkit_web_view_load_uri(v, plain);
         return TRUE;
     }
-    push(EV_FAILED, ID(id), (int64_t)e, err ? err->code : 0, err ? err->message : NULL);
-    return FALSE;
+    return explain(v, uri, err);
 }
 
 static void on_title(WebKitWebView *v, GParamSpec *p, gpointer id) {
@@ -518,17 +523,12 @@ static void on_title(WebKitWebView *v, GParamSpec *p, gpointer id) {
 static void on_uri(WebKitWebView *v, GParamSpec *p, gpointer id) {
     (void)p;
     guard(v, webkit_web_view_get_uri(v));
-    push(EV_URI, ID(id), 0, 0, webkit_web_view_get_uri(v));
+    push(EV_URI, ID(id), webkit_web_view_is_loading(v) || g_object_get_data(G_OBJECT(v), "ic-trouble"), 0, webkit_web_view_get_uri(v));
 }
 
 static void on_progress(WebKitWebView *v, GParamSpec *p, gpointer id) {
     (void)p;
     push(EV_PROGRESS, ID(id), (int64_t)(webkit_web_view_get_estimated_load_progress(v) * 1000), 0, NULL);
-}
-
-static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, gpointer id) {
-    (void)v;
-    push(EV_CRASHED, ID(id), (int64_t)why, 0, NULL);
 }
 
 #include "links.h"

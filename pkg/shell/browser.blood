@@ -75,6 +75,10 @@ pub struct Browser {
     pub dropped: Dropped = Dropped {}
     /// The page that changes them.
     pub pane: Pane = Pane {}
+    /// Where the person has been, once somebody asked, and what of it isn't on disk yet.
+    pub past: core.history.Past = core.history.Past {}
+    pub past_read: bool = false
+    pub unsaved: Vec<str> = []
     /// The bar that finds words in the page, and the words in it.
     pub finding: bool = false
     pub find_words: str = ""
@@ -139,7 +143,9 @@ pub fn Browser.dismiss(mut b: Browser) needs { gtkweb.Sys } {
 
 /// Goes where the typed text means.
 pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
-    let url = match core.address.parse(typed) {
+    let means = core.address.parse(typed)
+    let asked = means is .Open(_)
+    let url = match means {
         .Nothing => {
             if !typed.trim().is_empty() { gtkweb.Sys.toast("This address can’t be opened. Nothing was sent.") }
             return
@@ -153,6 +159,7 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
         if b.front() is .Some(i) {
             b.dismiss()
             b.tabs[i].url = url.clone()
+            b.tabs[i].typed = asked
             gtkweb.Sys.view_load(b.tabs[i].view(), url)
             if guessed { gtkweb.Sys.view_guessed(b.tabs[i].view()) }
             return
@@ -161,6 +168,7 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
     if b.is_full() { return }
     b.dismiss()
     let at = b.add(url, url, b.fresh_place(), b.private_field)
+    b.tabs[at].typed = asked
     b.show(at)
     if guessed { gtkweb.Sys.view_guessed(b.tabs[at].view()) }
 }
@@ -232,7 +240,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_PULL => { b.pull_event(ev) }
         gtkweb.EV_KEY => { b.key(ev.a.to_u32(), ev.b.to_u32()) }
         gtkweb.EV_ENTER => {
-            if ev.id == shell.ids.FIELD { if core.commands.is_command(text) { b.take_hit(b.hit) } else { b.go(text) } }
+            if ev.id == shell.ids.FIELD { if core.commands.is_command(text) || !b.hits.is_empty() { b.take_hit(b.hit) } else { b.go(text) } }
             else if shell.ids.is_todo(ev.id) { b.todo_enter(ev.id, text) }
             else if shell.ids.is_setting(ev.id) { b.settings_enter(ev.id, text) }
             else if ev.id == shell.ids.AI_FIELD { b.ai_enter(text) }
@@ -296,6 +304,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
         TODO_DAY => b.todo_next_day()
         NAPS => b.take_naps()
         LATE => b.ai_late()
+        VISITS => b.save_visits()
         _ => ()
     }
 }
@@ -305,6 +314,7 @@ pub fn Browser.finish(mut b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.voice_cancel()
     b.stop_files()
     b.flush()
+    b.save_visits()
     b.todo_flush()
 }
 
@@ -400,6 +410,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
             if text.is_empty() { return }
             b.tabs[at].title = core.session.caption(text)
             if b.tabs[at].url == b.tabs[at].home { b.tabs[at].home_title = b.tabs[at].title.clone() }
+            b.titled(at)
             shell.chrome.name(key, b.tabs[at].label())
             if front { gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].label()) }
             if !b.tabs[at].ephemeral { b.changed() }
@@ -410,10 +421,13 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
             shell.chrome.settle(b.tabs[at])
             if front { b.location() }
             if !b.tabs[at].ephemeral { b.changed() }
+            // No load belongs to it: an app moved on by itself.
+            if ev.a == 0 && b.tabs[at].arrived { let title = b.tabs[at].title.clone(); b.visited(at, title) }
         }
+        gtkweb.EV_FAILED => { b.tabs[at].failed = true }
         gtkweb.EV_LOAD => {
             b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
-            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut() } }
+            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut() }; b.landed(at) }
             shell.chrome.busy(key, b.tabs[at].loading)
             if front { b.location() }
             b.ai_load(key, ev.a)

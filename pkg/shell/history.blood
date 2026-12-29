@@ -1,0 +1,105 @@
+/// Remembering where the person has been, and offering it while they type an address.
+namespace shell
+
+/// The timer that writes down new visits, a few at a time.
+pub const VISITS: u32 = 20
+priv const PAST: u32 = 7
+
+/// Reads the file when it is first of use.
+pub fn Browser.recall(mut b: Browser) needs { gtkweb.Sys } {
+    if b.past_read || b.private_window { return }
+    b.past_read = true
+    b.past = core.history.decode(read_profile(PAST))
+    if b.past.is_wordy() { b.rewrite_past() }
+}
+
+/// Writes the whole file again: after something was forgotten, or when most of its lines are old.
+pub fn Browser.rewrite_past(mut b: Browser) needs { gtkweb.Sys } {
+    b.unsaved = []
+    if gtkweb.Sys.write_profile(PAST, "${b.past.encode()}\n") == 0 { gtkweb.Sys.toast("Couldn’t save your history") }
+}
+
+/// Forgets everything since a moment, or all of it with 0.
+pub fn Browser.forget_past(mut b: Browser, moment: i64) needs { gtkweb.Sys } {
+    b.recall()
+    b.past.forget_since(moment)
+    b.rewrite_past()
+}
+
+/// The page of a tab is there: after a load, or because an app changed its own address.
+pub fn Browser.visited(mut b: Browser, at: u64, title: str) needs { gtkweb.Sys } {
+    let typed = b.tabs[at].typed
+    let page = core.history.page_of(b.tabs[at].url)
+    b.tabs[at].typed = false
+    if page == b.tabs[at].noted { return }
+    b.tabs[at].noted = page.clone()
+    if !b.prefs.history || b.private_window || b.tabs[at].ephemeral || !core.history.worth(page) { return }
+    b.recall()
+    b.past.note(page, title, gtkweb.Sys.now(), typed)
+    if b.unsaved.is_empty() { gtkweb.Sys.timer(VISITS, 2000) }
+    if !b.unsaved.contains(page) { b.unsaved.push(page) }
+}
+
+/// A load brought a page, or the sorry about one that couldn't come.
+pub fn Browser.landed(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if b.tabs[at].failed { b.tabs[at].failed = false } else { b.visited(at, "") }
+}
+
+/// The page said what it is called.
+pub fn Browser.titled(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if b.tabs[at].ephemeral || b.tabs[at].noted.is_empty() || b.tabs[at].noted != core.history.page_of(b.tabs[at].url) { return }
+    b.past.name(b.tabs[at].noted, b.tabs[at].title)
+}
+
+pub fn Browser.save_visits(mut b: Browser) needs { gtkweb.Sys } {
+    if b.unsaved.is_empty() { return }
+    let lines = ""
+    for page in b.unsaved { if b.past.place(page) is .Some(i) { lines.push(b.past.all[i].line()); b.past.lines += 1 } }
+    b.unsaved = []
+    if gtkweb.Sys.append_profile(PAST, lines) == 0 { gtkweb.Sys.toast("Couldn’t save your history") }
+}
+
+/// What plain letters in the address field can mean: tabs that are open, a site asked for before, pages seen before.
+/// Nothing when they only mean themselves.
+pub fn Browser.places_for(mut b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys } {
+    let out: Vec<Hit> = []
+    let asked = core.history.asked(text)
+    if asked.words.is_empty() { return out }
+    b.recall()
+    let now = gtkweb.Sys.now()
+    let typed = text.trim()
+    let means = core.address.parse(typed)
+    let search = means is .Search(_)
+    // A site that was asked for by name before needs only its first letters.
+    let site = if search { b.past.site(asked, now) } else { "" }
+    let taken: Vec<str> = [site.clone()]
+    for t in b.tabs {
+        if out.len() == 3 { break }
+        if t.key == b.shown || (t.ephemeral && !b.private_field) { continue }
+        let bare = core.history.bare(t.url)
+        // One letter in the middle of a name is no reason to name it.
+        if asked.fit(std.text.ascii_lower_str("$bare ${t.label()}")) < 6 { continue }
+        taken.push(core.history.page_of(t.url))
+        out.push(Hit { icon: if t.own() { own_page(t.url).icon } else { "globe" }, title: t.label(), more: if t.own() { "" } else { bare }, note: "Switch to tab", line: "", tab: t.key, place: if t.own() { "" } else { t.url.clone() } })
+    }
+    for i in b.past.find(asked, now, 9) {
+        let v = b.past.all[i]
+        if out.len() == 7 { break }
+        if taken.contains(v.url) { continue }
+        let bare = core.history.bare(v.url)
+        out.push(Hit { icon: "globe", title: if v.title.is_empty() { bare.clone() } else { v.title.clone() }, more: if v.title.is_empty() { "" } else { bare.clone() }, note: "", line: bare, place: v.url.clone() })
+    }
+    if out.is_empty() && site.is_empty() { return out }
+    if means is .Nothing { return out }
+    let same = Hit { icon: if search { "search" } else { "globe" }, title: typed.clone(), note: if search { b.engine_name() } else { "Open" }, line: typed.clone(), place: typed }
+    out.insert(0, move same) catch { NotFound { .. } => { return out } }
+    if site.is_empty() { return out }
+    let name = core.history.bare(site)
+    out.insert(0, Hit { icon: "globe", title: name.clone(), note: "Open", line: name, place: site }) catch { NotFound { .. } => { return out } }
+    out
+}
+
+priv fn Browser.engine_name(b: Browser) -> str {
+    for it in core.options.all() { if it.key == .Engine { return if b.prefs.engine == 5 { "Search" } else { it.name(b.prefs.engine) } } }
+    ""
+}

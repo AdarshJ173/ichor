@@ -58,7 +58,7 @@ priv fn Browser.restore(mut b: Browser) -> u32 needs { gtkweb.Sys } {
         if t.kind == core.session.TAB && !b.prefs.restore { keys.push(0); continue }
         let key = b.next_key
         b.next_key += 1
-        b.put(Tab { key, kind: t.kind, space: t.space, url: t.url.clone(), title: t.title.clone(), home: t.home.clone(), name: t.name.clone() }, core.session.LIMIT)
+        b.put(Tab { key, kind: t.kind, space: t.space, url: t.url.clone(), title: t.title.clone(), home: t.home.clone(), name: t.name.clone(), noted: core.history.page_of(t.url) }, core.session.LIMIT)
         keys.push(key)
     }
     for i in 0..b.spaces.len() {

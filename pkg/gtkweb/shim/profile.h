@@ -4,7 +4,7 @@
 #include <unistd.h>
 
 static char *profile_file(uint32_t which) {
-    static const char *const names[] = {"session.json", "library.json", "preferences.json", "hidden.json", "downloads.json", "todo.json", "reminders.json"};
+    static const char *const names[] = {"session.json", "library.json", "preferences.json", "hidden.json", "downloads.json", "todo.json", "reminders.json", "history.tsv"};
     return which < G_N_ELEMENTS(names) ? g_build_filename(data_dir, names[which], NULL) : NULL;
 }
 
@@ -55,6 +55,15 @@ int32_t ic_write_profile(uint32_t which, const uint8_t *json, size_t n) {
     if (g_file_set_contents_full(path, (const char *)json, (gssize)n, G_FILE_SET_CONTENTS_CONSISTENT, 0600, &error)) return 1;
     g_printerr("ichor: couldn't save profile: %s\n", error->message);
     return 0;
+}
+
+// Adds lines at the end. What a crash cuts off is only the last of them.
+int32_t ic_append_profile(uint32_t which, const uint8_t *lines, size_t n) {
+    g_autofree char *path = profile_file(which);
+    int fd = path && n && n <= 1024 * 1024 ? open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600) : -1;
+    if (fd < 0) return n == 0;
+    ssize_t done = write(fd, lines, n);
+    return close(fd) == 0 && done == (ssize_t)n;
 }
 
 // Puts a file nobody could read aside, so that nothing writes over it. Returns whether there was one.

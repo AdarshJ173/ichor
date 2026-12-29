@@ -33,6 +33,11 @@ pub struct Tab {
     pub scripted: bool = false
     /// It has shown a page. One that never did, because its address was a file, goes away again.
     pub arrived: bool = false
+    /// The page that was last written into the history, whether its address was asked for by name, and that a page
+    /// couldn't load, so what comes next is only the sorry about it.
+    pub noted: str = ""
+    pub typed: bool = false
+    pub failed: bool = false
 }
 
 /// What it takes to bring a closed tab back where it was. Tabs closed in one go share a `batch`.

@@ -16,11 +16,14 @@ pub struct Hit {
     /// The setting it changes, and to what.
     pub key: core.options.Key = .None
     pub value: u32 = 0
+    /// The open tab it goes to, or else the address or words it goes to like something typed.
+    pub tab: u32 = 0
+    pub place: str = ""
 }
 
 /// Shows what the text in the field can become.
 pub fn Browser.suggest(mut b: Browser, text: str) needs { gtkweb.Sys } {
-    let found = b.hits_for(text)
+    let found = if core.commands.is_command(text) { b.hits_for(text) } else { b.places_for(text) }
     if found.is_empty() && b.hits.is_empty() { return }
     if !b.hits_built { b.hits_built = true; build_hits() }
     // Tab and the arrows are only taken from the field while there is a choice.
@@ -28,7 +31,7 @@ pub fn Browser.suggest(mut b: Browser, text: str) needs { gtkweb.Sys } {
     for key in [shell.chrome.UP, shell.chrome.DOWN, shell.chrome.TAB] { gtkweb.Sys.window_chord(key, 0, on) }
     gtkweb.Sys.set(shell.ids.HITS_PORT, "max-content-height", std.num.clamp(gtkweb.Sys.hold_field(on), 90, 420))
     gtkweb.Sys.visible(shell.ids.HITS, on)
-    gtkweb.Sys.icon(shell.ids.FIELD_ICON, if on == 1 { "slash" } else if b.private_field { "hat-glasses" } else { "search" })
+    gtkweb.Sys.icon(shell.ids.FIELD_ICON, if on == 1 && core.commands.is_command(text) { "slash" } else if b.private_field { "hat-glasses" } else { "search" })
     b.hits = found
     for i in 0..shell.ids.HIT_ROWS {
         let row = shell.ids.HIT + i * shell.ids.HIT_BLOCK
@@ -36,6 +39,7 @@ pub fn Browser.suggest(mut b: Browser, text: str) needs { gtkweb.Sys } {
         gtkweb.Sys.visible(row, if there { 1 } else { 0 })
         if !there { continue }
         gtkweb.Sys.icon(row + shell.ids.HIT_ICON, b.hits[i.to_u64()].icon)
+        if b.hits[i.to_u64()].place.starts_with("http") { gtkweb.Sys.page_icon(row + shell.ids.HIT_ICON, b.hits[i.to_u64()].place) }
         gtkweb.Sys.text(row + shell.ids.HIT_TITLE, b.hits[i.to_u64()].title)
         gtkweb.Sys.text(row + shell.ids.HIT_MORE, b.hits[i.to_u64()].more)
         gtkweb.Sys.text(row + shell.ids.HIT_NOTE, b.hits[i.to_u64()].note)
@@ -57,8 +61,8 @@ pub fn Browser.step_hit(mut b: Browser, up: bool) needs { gtkweb.Sys } {
 
 /// Writes the chosen command into the field, ready for what may follow.
 pub fn Browser.complete(mut b: Browser) needs { gtkweb.Sys } {
-    if b.hit >= b.hits.len() { return }
-    let line = "${b.hits[b.hit].line} "
+    if b.hit >= b.hits.len() || b.hits[b.hit].line.is_empty() { return }
+    let line = if b.hits[b.hit].place.is_empty() { "${b.hits[b.hit].line} " } else { b.hits[b.hit].line.clone() }
     gtkweb.Sys.text(shell.ids.FIELD, line)
     gtkweb.Sys.caret(shell.ids.FIELD)
     b.suggest(line)
@@ -106,6 +110,8 @@ pub fn marks_of(d: core.todo.Draft, today: i64) -> str {
 /// Enter: does what the chosen line says.
 pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.hits.len() { gtkweb.Sys.toast("There is no such command. Type / to see them all."); return }
+    if b.index_of(b.hits[at].tab) is .Some(i) { b.show(i); return }
+    if !b.hits[at].place.is_empty() { let place = b.hits[at].place.clone(); b.go(place); return }
     if b.hits[at].open { b.hit = at; b.complete(); return }
     let line = b.hits[at].line.clone()
     let space = b.hits[at].space

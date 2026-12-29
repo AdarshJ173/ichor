@@ -98,6 +98,22 @@ void ic_site_icon(uint32_t id, uint32_t view, const uint8_t *url, size_t n, cons
                                         found_icon, g_object_ref(box));
 }
 
+static void found_page_icon(GObject *db, GAsyncResult *result, gpointer data) {
+    g_autoptr(GtkImage) image = data;
+    g_autoptr(GdkTexture) icon = webkit_favicon_database_get_favicon_finish(WEBKIT_FAVICON_DATABASE(db), result, NULL);
+    if (icon && g_object_get_data(G_OBJECT(image), "ic-wants") == result) gtk_image_set_from_paintable(image, GDK_PAINTABLE(icon));
+}
+
+// The icon this computer has of a page, for an image that shows something else until it is found.
+void ic_page_icon(uint32_t id, const uint8_t *url, size_t n) {
+    GtkWidget *image = WIDGET(id);
+    if (!image || !GTK_IS_IMAGE(image) || !regular || !n) return;
+    g_autofree char *address = DUP(url, n);
+    WebKitWebsiteDataManager *data = webkit_network_session_get_website_data_manager(regular);
+    webkit_favicon_database_get_favicon(webkit_website_data_manager_get_favicon_database(data), address, NULL,
+                                        found_page_icon, g_object_ref(image));
+}
+
 // A tab that shows one of Ichor's own pages gets one of its icons.
 void ic_own_icon(uint32_t id, const uint8_t *name, size_t n) {
     GtkWidget *box = WIDGET(id);

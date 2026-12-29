@@ -44,7 +44,9 @@ static void set_icon(GtkWidget *w, const char *name) {
 void ic_icon(uint32_t id, const uint8_t *name, size_t n) {
     GtkWidget *w = WIDGET(id);
     g_autofree char *s = DUP(name, n);
-    if (w) set_icon(w, s);
+    if (!w) return;
+    g_object_set_data(G_OBJECT(w), "ic-wants", NULL);
+    set_icon(w, s);
 }
 
 // Interface files ask for one of ours as icon-name "ic-something".
