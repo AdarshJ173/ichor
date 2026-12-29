@@ -13,16 +13,6 @@ priv const DAY_MS: u32 = 300_000
 /// A deleted task and the place it had.
 pub struct Gone { pub task: core.todo.Task, pub at: u64 }
 
-/// Shows the tasks: in the tab of this space that has them already, or in a new one.
-pub fn Browser.open_todo(mut b: Browser) needs { gtkweb.Sys } {
-    if b.private_window { gtkweb.Sys.toast("Your tasks are in the normal window"); return }
-    gtkweb.Sys.hush(shell.ids.TODO_SAID)
-    for i in b.strip() { if b.tabs[i].own() { b.show(i); return } }
-    if b.is_full() { return }
-    let at = b.add(core.address.TODO, "To-do", 0, false)
-    b.show(at)
-}
-
 /// Builds the page when it is first looked at.
 pub fn Browser.todo_wake(mut b: Browser) needs { gtkweb.Sys } {
     b.todo_load()
@@ -39,7 +29,7 @@ pub fn Browser.todo_wake(mut b: Browser) needs { gtkweb.Sys } {
 
 /// Today's tasks are others after midnight. Nobody has to look while the page is not on screen.
 pub fn Browser.todo_next_day(mut b: Browser) needs { gtkweb.Sys } {
-    b.todo_watching = b.front() is .Some(i) && b.tabs[i].own()
+    b.todo_watching = b.front() is .Some(i) && b.tabs[i].url == core.address.TODO
     if !b.todo_watching { return }
     if gtkweb.Sys.today() != b.todo_day { b.todo_draw(true) }
     gtkweb.Sys.timer(TODO_DAY, DAY_MS)

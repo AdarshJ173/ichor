@@ -1,0 +1,202 @@
+/// The settings page: what a switch, a choice and a searched word do.
+namespace shell
+
+pub struct Pane {
+    pub items: Vec<core.options.Item> = []
+    pub sections: u64 = 0
+    /// Which sections have their rows.
+    pub drawn: Vec<bool> = []
+    pub at: u64 = 0
+    pub words: str = ""
+    /// The page is narrower than this, or 0.
+    pub limit: i64 = 0
+    /// Another search engine is wanted, but nobody has said yet where it is.
+    pub asking: bool = false
+}
+
+/// Builds the page when it is first looked at, and shows how things are.
+pub fn Browser.wake_settings(mut b: Browser) needs { gtkweb.Sys } {
+    if b.pane.items.is_empty() {
+        let sections = core.options.sections()
+        b.pane.items = core.options.all()
+        b.pane.sections = sections.len()
+        b.pane.drawn = Vec.filled<bool>(sections.len(), false)
+        shell.pane.build(sections, b.private_window)
+        gtkweb.Sys.add(shell.ids.PAGES, shell.ids.SET_PAGE)
+        b.settings_at(0)
+        return
+    }
+    for i in 0..b.pane.items.len() { b.show_option(i) }
+}
+
+/// Goes to a section.
+pub fn Browser.settings_at(mut b: Browser, section: u64) needs { gtkweb.Sys } {
+    b.pane.at = section
+    b.pane.words = ""
+    gtkweb.Sys.text(shell.ids.SET_FIND, "")
+    b.arrange_settings()
+    gtkweb.Sys.to_top(shell.ids.SET_BODY)
+}
+
+priv fn Browser.draw_section(mut b: Browser, section: u64) needs { gtkweb.Sys } {
+    if b.pane.drawn[section] { return }
+    b.pane.drawn[section] = true
+    shell.pane.fill(section, b.pane.items)
+    if b.pane.limit != 0 { shell.pane.squeeze(b.pane.sections, b.pane.items, b.pane.limit) }
+    for i in 0..b.pane.items.len() { if b.pane.items[i].section == section { b.show_option(i) } }
+}
+
+/// Whether an option has any meaning right now.
+priv fn Browser.applies(b: Browser, it: core.options.Item) -> bool {
+    if it.lasting && b.private_window { return false }
+    if it.key == .Custom { return b.pane.asking || b.prefs.engine == 5 }
+    true
+}
+
+/// Shows the section in front, or everything that has the searched words.
+priv fn Browser.arrange_settings(mut b: Browser) needs { gtkweb.Sys } {
+    let words = b.pane.words.trim()
+    let searching = !words.is_empty()
+    let any = false
+    for s in 0..b.pane.sections {
+        let there = false
+        let card: u64 = 0
+        let card_there = false
+        for i in 0..b.pane.items.len() {
+            let it = b.pane.items[i]
+            if it.section != s { continue }
+            let hit = b.applies(it) && (if searching { it.found(words) } else { s == b.pane.at })
+            if hit { b.draw_section(s) }
+            let fresh = i == 0 || b.pane.items[i - 1].section != s || b.pane.items[i - 1].group != it.group
+            if fresh { card = i; card_there = false }
+            if hit { there = true; card_there = true }
+            if b.pane.drawn[s] {
+                gtkweb.Sys.visible(shell.ids.option(i.to_u32(), 0), if hit { 1 } else { 0 })
+                gtkweb.Sys.visible(shell.ids.option(card.to_u32(), shell.ids.OPTION_CARD), if card_there { 1 } else { 0 })
+            }
+        }
+        gtkweb.Sys.visible(shell.ids.SET_PART + s.to_u32(), if there { 1 } else { 0 })
+        any = any || there
+    }
+    gtkweb.Sys.visible(shell.ids.SET_NONE, if any { 0 } else { 1 })
+    shell.pane.turn(b.pane.sections, b.pane.at, searching)
+    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if searching || b.field_open { 1 } else { 0 })
+}
+
+priv fn Browser.show_option(b: Browser, at: u64) needs { gtkweb.Sys } {
+    let it = b.pane.items[at]
+    if !b.pane.drawn[it.section] { return }
+    let main = shell.ids.option(at.to_u32(), shell.ids.OPTION_MAIN)
+    if it.key == .Custom { if !b.pane.asking { gtkweb.Sys.text(main, b.prefs.custom) } }
+    else if it.holds() { shell.pane.show(at.to_u32(), it, if it.key == .Engine && b.pane.asking { 5 } else { b.prefs.get(it.key) }, core.preferences.Settings {}.get(it.key)) }
+}
+
+/// A setting was changed somewhere. If its page is built, it follows.
+pub fn Browser.show_setting(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys } {
+    for i in 0..b.pane.items.len() { if b.pane.items[i].key == key { b.show_option(i) } }
+}
+
+pub fn Browser.settings_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    if id >= shell.ids.SET_TURN && id < shell.ids.SET_NAME { b.settings_at((id - shell.ids.SET_TURN).to_u64()); return }
+    if id == shell.ids.SET_RESET { b.reset_settings(); return }
+    let .Some(at) = b.option_at(id) else { return }
+    let it = b.pane.items[at]
+    let part = shell.ids.part(id)
+    if part >= shell.ids.OPTION_CHOICE { b.choose_option(it.key, it.value((part - shell.ids.OPTION_CHOICE).to_u64())) }
+    else if part == shell.ids.OPTION_BACK { b.choose_option(it.key, core.preferences.Settings {}.get(it.key)) }
+    else if part == shell.ids.OPTION_LESS || part == shell.ids.OPTION_MORE {
+        let now = it.place(b.prefs.get(it.key)) ?? 0
+        if part == shell.ids.OPTION_MORE && now + 1 < it.names.len() { b.choose_option(it.key, it.value(now + 1)) }
+        else if part == shell.ids.OPTION_LESS && now > 0 { b.choose_option(it.key, it.value(now - 1)) }
+    }
+    else if it.kind == .Act { b.settings_act(it.key) }
+}
+
+priv fn Browser.option_at(b: Browser, id: u32) -> Option<u64> {
+    if id < shell.ids.SET_ITEM { return .None }
+    let at = ((id - shell.ids.SET_ITEM) / shell.ids.TAB_BLOCK).to_u64()
+    if at < b.pane.items.len() { .Some(at) } else { .None }
+}
+
+pub fn Browser.settings_toggle(mut b: Browser, id: u32, now: i64) needs { gtkweb.Sys } {
+    if id == shell.ids.SET_PAGE { b.pane.limit = now; shell.pane.squeeze(b.pane.sections, b.pane.items, now); return }
+    if b.option_at(id) is .Some(at) { let key = b.pane.items[at].key; b.choose_option(key, if now != 0 { 1 } else { 0 }) }
+}
+
+pub fn Browser.settings_pick(mut b: Browser, id: u32, place: u64) needs { gtkweb.Sys } {
+    if b.option_at(id) is .Some(at) { let key = b.pane.items[at].key; let value = b.pane.items[at].value(place); b.choose_option(key, value) }
+}
+
+/// The person chose something on the page.
+priv fn Browser.choose_option(mut b: Browser, key: core.options.Key, value: u32) needs { gtkweb.Sys } {
+    if key == .Engine {
+        // There is nothing to search with until its address is known.
+        b.pane.asking = value == 5 && b.prefs.custom.is_empty()
+        if !b.pane.asking { b.preference(key, value) } else { b.show_setting(key) }
+        b.arrange_settings()
+        if b.pane.asking { b.option_note(.Custom, "", false); b.focus_option(.Custom) }
+        return
+    }
+    b.preference(key, value)
+}
+
+priv fn Browser.focus_option(b: Browser, key: core.options.Key) needs { gtkweb.Sys } {
+    for i in 0..b.pane.items.len() { if b.pane.items[i].key == key { gtkweb.Sys.focus(shell.ids.option(i.to_u32(), shell.ids.OPTION_MAIN)) } }
+}
+
+/// Says something under an option, or what it says at first when `text` is empty.
+priv fn Browser.option_note(b: Browser, key: core.options.Key, text: str, wrong: bool) needs { gtkweb.Sys } {
+    for i in 0..b.pane.items.len() {
+        if b.pane.items[i].key != key { continue }
+        let note = shell.ids.option(i.to_u32(), shell.ids.OPTION_NOTE)
+        if text.is_empty() { gtkweb.Sys.text(note, b.pane.items[i].note) } else { gtkweb.Sys.text(note, text) }
+        gtkweb.Sys.class(note, "wrong", if wrong { 1 } else { 0 })
+    }
+}
+
+pub fn Browser.settings_enter(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
+    let .Some(at) = b.option_at(id) else { return }
+    if b.pane.items[at].key == .Custom { b.custom_engine(text) }
+}
+
+pub fn Browser.settings_typing(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
+    if id != shell.ids.SET_FIND { return }
+    b.pane.words = text.clone()
+    b.arrange_settings()
+}
+
+/// Escape empties the search. Says whether there was one.
+pub fn Browser.leave_search(mut b: Browser) -> bool needs { gtkweb.Sys } {
+    if b.field_open || b.pane.words.is_empty() { return false }
+    let at = b.pane.at
+    b.settings_at(at)
+    true
+}
+
+priv fn Browser.settings_act(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys } {
+    if key == .Reset { gtkweb.Sys.confirm(shell.ids.SET_RESET, "Put every setting back?", "Everything on this page will be as it was when Ichor was new. Your tabs, spaces, tasks and downloads stay.", "Reset", 1) }
+}
+
+priv fn Browser.reset_settings(mut b: Browser) needs { gtkweb.Sys } {
+    b.prefs = core.preferences.Settings {}
+    b.pane.asking = false
+    b.apply_settings()
+    b.save_settings()
+    b.changed()
+    for i in 0..b.pane.items.len() { b.show_option(i) }
+    b.arrange_settings()
+    gtkweb.Sys.toast("Everything is as it was when Ichor was new")
+}
+
+/// Takes the address of a search engine the person brings along.
+priv fn Browser.custom_engine(mut b: Browser, url: str) needs { gtkweb.Sys } {
+    let template = url.trim()
+    if !core.preferences.valid_custom(template) { b.option_note(.Custom, "This needs an https:// address with one %s after its first slash.", true); return }
+    b.prefs.custom = template.clone()
+    b.pane.asking = false
+    b.option_note(.Custom, "", false)
+    b.preference(.Engine, 5)
+    b.show_setting(.Custom)
+    b.arrange_settings()
+    gtkweb.Sys.toast("Searches go to ${core.address.site_of(template)} now")
+}

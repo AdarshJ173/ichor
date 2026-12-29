@@ -62,9 +62,9 @@ pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs
     if action == shell.menus.NEW_TAB { b.ask(true); return }
     if action == shell.menus.NEW_PRIVATE { b.ask_private(); return }
     if action == shell.menus.NEW_SPACE { b.new_space(""); return }
-    if action >= shell.menus.BAR_FULL && action <= shell.menus.BAR_HIDDEN { b.preference(5, action - shell.menus.BAR_FULL); return }
-    if action == shell.menus.BAR_LEFT || action == shell.menus.BAR_RIGHT { b.preference(8, action - shell.menus.BAR_LEFT); return }
-    if action == shell.menus.TOOLS_TOP || action == shell.menus.TOOLS_SIDE { b.preference(9, action - shell.menus.TOOLS_TOP); return }
+    if action >= shell.menus.BAR_FULL && action <= shell.menus.BAR_HIDDEN { b.preference(.Sidebar, action - shell.menus.BAR_FULL); return }
+    if action == shell.menus.BAR_LEFT || action == shell.menus.BAR_RIGHT { b.preference(.Side, action - shell.menus.BAR_LEFT); return }
+    if action == shell.menus.TOOLS_TOP || action == shell.menus.TOOLS_SIDE { b.preference(.Tools, action - shell.menus.TOOLS_TOP); return }
     if action == shell.menus.ZEN { b.toggle_zen(); return }
     if shell.ids.is_space(anchor) {
         // The menu may belong to a space behind the one in front.

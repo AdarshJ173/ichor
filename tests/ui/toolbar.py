@@ -42,10 +42,6 @@ if __name__ == "__main__":
             b.until("no top bar", lambda s: s["together"] and not s["bar_visible"] and size(b) == (1050, 800))
             for right in (False, True):
                 if right:
-                    seat.press("ctrl+,")
-                    time.sleep(.4)
-                    seat.press("esc")
-                    time.sleep(.3)
                     seat.click(*b.where("fold"), RIGHT)
                     time.sleep(.3)
                     for _ in range(4):

@@ -13,6 +13,8 @@ names=(
     file circle-exclamation-point refresh-ccw star-off face-slightly-smiling zoom-in zoom-out book-open-text square-pen circle
     # Tasks.
     list-todo square-kanban flag calendar-days grip-vertical circle-check slash
+    # Settings.
+    keyboard cookie bot gauge app-window
     # Kinds of files.
     image film package file-text file-archive file-spreadsheet file-code presentation
     # Offered for spaces.

@@ -46,6 +46,13 @@ pub const EV_DRAG: u32 = 29
 pub const EV_DROP: u32 = 30
 /// The person left an entry. The text is what is in it.
 pub const EV_BLUR: u32 = 31
+/// A list has another choice: `a` is which.
+pub const EV_PICK: u32 = 32
+
+/// What an `EV_PREF` changed: how the sidebar looks, or how wide it was pulled.
+pub const PREF_SIDEBAR: i64 = 5
+pub const PREF_WIDTH: i64 = 10
+
 pub const PULL_READY: i64 = 0
 pub const PULL_COPIED: i64 = 1
 pub const PULL_DONE: i64 = 2
@@ -132,6 +139,7 @@ pub extern service Sys {
     fn hush(id: u32) = "ic_hush"
     fn confirm(id: u32, title: [u8], body: [u8], button: [u8], destroys: i32) = "ic_confirm"
     fn check(id: u32, on: i32) = "ic_check"
+    fn pick(id: u32, at: u32) = "ic_pick"
     fn carousel(id: u32) = "ic_carousel"
     fn page_insert(carousel: u32, page: u32, at: i32) = "ic_page_insert"
     fn page_show(carousel: u32, page: u32, slide: i32) = "ic_page_show"
@@ -156,8 +164,6 @@ pub extern service Sys {
     fn bar_visible() -> i32 = "ic_bar_visible"
     fn sidebar(show: i32) = "ic_sidebar"
     fn dark() -> i32 = "ic_dark"
-    fn settings(theme: u32, engine: u32, custom: [u8], sidebar: u32, right: i32, together: i32, zen: i32, reveal: i32, restore: i32, history: i32, ephemeral: i32) = "ic_settings"
-    fn custom_feedback(ok: i32) = "ic_custom_feedback"
     fn theme(mode: i32) = "ic_theme"
     fn location(id: u32, loading: i32, ephemeral: i32) = "ic_location"
     fn own_location(name: [u8], icon: [u8]) = "ic_own_location"

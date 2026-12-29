@@ -1,0 +1,267 @@
+/// How the settings page looks: its sections on the left, a line to search them, and cards with one row for each option.
+/// Every row is drawn from `core.options`.
+namespace shell.pane
+
+/// On a page narrower than this the sections keep only their icons.
+priv const NO_NAMES: i64 = 700
+/// And here what one can choose goes under its name.
+priv const STACKED: i64 = 520
+
+priv fn text(words: str) -> str { shell.menus.escape(words) }
+
+/// The page without any rows. A section gets its rows when somebody first goes there.
+pub fn build(sections: Vec<core.options.Section>, private: bool) needs { gtkweb.Sys } {
+    let ways: Vec<str> = []
+    let parts: Vec<str> = []
+    for i in 0..sections.len() {
+        let n = i.to_u32()
+        let title = text(sections[i].title)
+        ways.push("""
+            <child>
+              <object class='GtkButton' id='n${shell.ids.SET_TURN + n}'>
+                <property name='focus-on-click'>0</property>
+                <property name='tooltip-text'>${text(sections[i].says)}</property>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='spacing'>11</property>
+                    <style><class name='mid'/></style>
+                    <child><object class='GtkImage'><property name='icon-name'>ic-${sections[i].icon}</property></object></child>
+                    <child><object class='GtkLabel' id='n${shell.ids.SET_NAME + n}'><property name='label'>$title</property><property name='xalign'>0</property></object></child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            """)
+        parts.push("""
+            <child>
+              <object class='GtkBox' id='n${shell.ids.SET_PART + n}'>
+                <property name='orientation'>vertical</property>
+                <property name='visible'>0</property>
+                <style><class name='set-part'/></style>
+                <child><object class='GtkLabel'><property name='label'>$title</property><property name='xalign'>0</property><style><class name='set-title'/></style></object></child>
+                <child><object class='GtkLabel'><property name='label'>${text(sections[i].says)}</property><property name='xalign'>0</property><property name='wrap'>1</property><style><class name='set-says'/></style></object></child>
+              </object>
+            </child>
+            """)
+    }
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='AdwBreakpointBin' id='n${shell.ids.SET_PAGE}'>
+            <property name='width-request'>240</property>
+            <property name='height-request'>160</property>
+            <child><object class='AdwBreakpoint'><condition>max-width: ${NO_NAMES}px</condition></object></child>
+            <child><object class='AdwBreakpoint'><condition>max-width: ${STACKED}px</condition></object></child>
+            <property name='child'>
+              <object class='GtkBox'>
+                <style><class name='settings'/></style>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='orientation'>vertical</property>
+                    <property name='spacing'>2</property>
+                    <style><class name='set-nav'/></style>
+                    ${std.text.join(ways, "")}
+                  </object>
+                </child>
+                <child>
+                  <object class='GtkScrolledWindow'>
+                    <property name='hexpand'>1</property>
+                    <property name='hscrollbar-policy'>never</property>
+                    <child>
+                      <object class='AdwClamp'>
+                        <property name='maximum-size'>680</property>
+                        <property name='tightening-threshold'>680</property>
+                        <child>
+                          <object class='GtkBox' id='n${shell.ids.SET_BODY}'>
+                            <property name='orientation'>vertical</property>
+                            <style><class name='set-body'/></style>
+                            <child>
+                              <object class='GtkBox'>
+                                <property name='spacing'>10</property>
+                                <style><class name='todo-add'/><class name='set-find'/></style>
+                                <child><object class='GtkImage'><property name='icon-name'>ic-search</property></object></child>
+                                <child><object class='GtkEntry' id='n${shell.ids.SET_FIND}'><property name='hexpand'>1</property><property name='width-chars'>4</property><property name='max-length'>200</property><property name='placeholder-text'>Search settings</property></object></child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class='GtkBox'>
+                                <property name='spacing'>10</property>
+                                <property name='visible'>${if private { "1" } else { "0" }}</property>
+                                <style><class name='set-hint'/><class name='private'/></style>
+                                <child><object class='GtkImage'><property name='icon-name'>ic-hat-glasses</property></object></child>
+                                <child><object class='GtkLabel'><property name='label'>What you change here lasts until this private window closes.</property><property name='wrap'>1</property><property name='xalign'>0</property></object></child>
+                              </object>
+                            </child>
+                            ${std.text.join(parts, "")}
+                            <child>
+                              <object class='GtkLabel' id='n${shell.ids.SET_NONE}'><property name='label'>No setting has these words</property><property name='visible'>0</property><style><class name='set-none'/></style></object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </interface>
+        """)
+}
+
+/// Draws the rows of a section, one card for each group.
+pub fn fill(section: u64, items: Vec<core.options.Item>) needs { gtkweb.Sys } {
+    let at: u64 = 0
+    while at < items.len() {
+        if items[at].section != section { at += 1; continue }
+        let end = at
+        let rows: Vec<str> = []
+        while end < items.len() && items[end].section == section && items[end].group == items[at].group { rows.push(row(end.to_u32(), items[end])); end += 1 }
+        let title = if items[at].group.is_empty() { "" } else { "<child><object class='GtkLabel'><property name='label'>${text(items[at].group)}</property><property name='xalign'>0</property><style><class name='set-group'/></style></object></child>" }
+        // A card has the number of its first row.
+        let card = shell.ids.option(at.to_u32(), shell.ids.OPTION_CARD)
+        gtkweb.Sys.build("""
+            <interface>
+              <object class='GtkBox' id='n$card'>
+                <property name='orientation'>vertical</property>
+                $title
+                <child><object class='GtkBox'><property name='orientation'>vertical</property><style><class name='set-card'/></style>${std.text.join(rows, "")}</object></child>
+              </object>
+            </interface>
+            """)
+        gtkweb.Sys.add(shell.ids.SET_PART + section.to_u32(), card)
+        at = end
+    }
+}
+
+priv fn row(number: u32, it: core.options.Item) -> str {
+    let n = shell.ids.option(number, 0)
+    let below = it.kind == .Look || it.kind == .Line
+    let note = if it.note.is_empty() && it.kind != .Line { "" } else {
+        "<child><object class='GtkLabel' id='n${n + shell.ids.OPTION_NOTE}'><property name='label'>${text(it.note)}</property><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><style><class name='note'/></style></object></child>"
+    }
+    let back = if !it.holds() { "" } else {
+        "<child><object class='GtkButton' id='n${n + shell.ids.OPTION_BACK}'><property name='icon-name'>ic-undo-2</property><property name='visible'>0</property><property name='valign'>center</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Back to “${text(it.name(core.preferences.Settings {}.get(it.key)))}”</property><style><class name='shut'/><class name='back'/></style></object></child>"
+    }
+    """
+    <child>
+      <object class='GtkBox' id='n$n'>
+        <property name='orientation'>${if below { "vertical" } else { "horizontal" }}</property>
+        <property name='spacing'>${if below { "12" } else { "14" }}</property>
+        <style><class name='option'/><class name='${if it.kind == .Keys { "slim" } else { "tall" }}'/></style>
+        <child>
+          <object class='GtkBox'>
+            <property name='spacing'>6</property>
+            <property name='hexpand'>1</property>
+            <child>
+              <object class='GtkBox'>
+                <property name='orientation'>vertical</property>
+                <property name='hexpand'>1</property>
+                <property name='valign'>center</property>
+                <child><object class='GtkLabel' id='n${n + shell.ids.OPTION_NAME}'><property name='label'>${text(it.title)}</property><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><style><class name='name'/></style></object></child>
+                $note
+              </object>
+            </child>
+            $back
+          </object>
+        </child>
+        ${control(n, it)}
+      </object>
+    </child>
+    """
+}
+
+priv fn control(n: u32, it: core.options.Item) -> str {
+    let main = n + shell.ids.OPTION_MAIN
+    let label = "<accessibility><relation name='labelled-by'>n${n + shell.ids.OPTION_NAME}</relation></accessibility>"
+    match it.kind {
+        .Switch => "<child><object class='GtkSwitch' id='n$main'><property name='valign'>center</property>$label</object></child>"
+        .Pick => {
+            let all = [choice(n + shell.ids.OPTION_CHOICE + i.to_u32(), it.names[i]) for i in 0..it.names.len()]
+            "<child><object class='GtkBox' id='n$main'><property name='valign'>center</property><property name='halign'>start</property><style><class name='todo-switch'/><class name='pick'/></style>${std.text.join(all, "")}</object></child>"
+        }
+        .Look => {
+            let all = [swatch(n + shell.ids.OPTION_CHOICE + i.to_u32(), i, it.names[i]) for i in 0..it.names.len()]
+            "<child><object class='GtkBox' id='n$main'><property name='spacing'>10</property><property name='homogeneous'>1</property>${std.text.join(all, "")}</object></child>"
+        }
+        .List => {
+            let all = ["<item>${text(name)}</item>" for name in it.names]
+            "<child><object class='GtkDropDown' id='n$main'><property name='valign'>center</property><property name='halign'>start</property><property name='model'><object class='GtkStringList'><items>${std.text.join(all, "")}</items></object></property>$label</object></child>"
+        }
+        .Step => """
+            <child>
+              <object class='GtkBox' id='n$main'>
+                <property name='valign'>center</property>
+                <property name='halign'>start</property>
+                <style><class name='step'/></style>
+                <child><object class='GtkButton' id='n${n + shell.ids.OPTION_LESS}'><property name='icon-name'>ic-minus</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Less</property></object></child>
+                <child><object class='GtkLabel' id='n${n + shell.ids.OPTION_VALUE}'><property name='width-chars'>7</property><style><class name='numeric'/></style></object></child>
+                <child><object class='GtkButton' id='n${n + shell.ids.OPTION_MORE}'><property name='icon-name'>ic-plus</property><property name='focus-on-click'>0</property><property name='tooltip-text'>More</property></object></child>
+              </object>
+            </child>
+            """
+        .Line => "<child><object class='GtkEntry' id='n$main'><property name='max-length'>2048</property><property name='width-chars'>4</property><style><class name='set-line'/></style>$label</object></child>"
+        .Act => "<child><object class='GtkButton' id='n$main'><property name='label'>${text(it.names[0])}</property><property name='valign'>center</property><property name='halign'>start</property><property name='focus-on-click'>0</property><style><class name='set-act'/></style></object></child>"
+        .Fact => "<child><object class='GtkLabel' id='n$main'><property name='xalign'>1</property><property name='wrap'>1</property><property name='selectable'>1</property><property name='valign'>center</property><style><class name='fact'/></style></object></child>"
+        .Keys => {
+            let all = ["<child><object class='GtkLabel'><property name='label'>${text(k)}</property><style><class name='key'/></style></object></child>" for k in it.names]
+            "<child><object class='GtkBox' id='n$main'><property name='spacing'>4</property><property name='valign'>center</property>${std.text.join(all, "")}</object></child>"
+        }
+    }
+}
+
+priv fn choice(id: u32, name: str) -> str {
+    "<child><object class='GtkButton' id='n$id'><property name='label'>${text(name)}</property><property name='focus-on-click'>0</property></object></child>"
+}
+
+/// A theme, as a tiny window.
+priv fn swatch(id: u32, at: u64, name: str) -> str {
+    let looks = ["auto", "day", "night", "black"]
+    """
+    <child>
+      <object class='GtkButton' id='n$id'>
+        <property name='focus-on-click'>0</property>
+        <style><class name='swatch'/></style>
+        <child>
+          <object class='GtkBox'>
+            <property name='orientation'>vertical</property>
+            <property name='spacing'>8</property>
+            <child><object class='GtkBox'><style><class name='sample'/><class name='${looks[at]}'/></style><child><object class='GtkBox'><property name='hexpand'>1</property><property name='valign'>start</property><style><class name='swatch-line'/></style></object></child></object></child>
+            <child><object class='GtkLabel'><property name='label'>${text(name)}</property></object></child>
+          </object>
+        </child>
+      </object>
+    </child>
+    """
+}
+
+/// Puts what is chosen on a row.
+pub fn show(number: u32, it: core.options.Item, value: u32, usual: u32) needs { gtkweb.Sys } {
+    let n = shell.ids.option(number, 0)
+    let at = it.place(value) ?? 0
+    match it.kind {
+        .Switch => gtkweb.Sys.check(n + shell.ids.OPTION_MAIN, if value == 0 { 0 } else { 1 })
+        .List => gtkweb.Sys.pick(n + shell.ids.OPTION_MAIN, at.to_u32())
+        .Step => {
+            gtkweb.Sys.text(n + shell.ids.OPTION_VALUE, it.name(value))
+            gtkweb.Sys.set(n + shell.ids.OPTION_LESS, "sensitive", if at > 0 { 1 } else { 0 })
+            gtkweb.Sys.set(n + shell.ids.OPTION_MORE, "sensitive", if at + 1 < it.names.len() { 1 } else { 0 })
+        }
+        _ => { for i in 0..it.names.len() { gtkweb.Sys.class(n + shell.ids.OPTION_CHOICE + i.to_u32(), "on", if i == at { 1 } else { 0 }) } }
+    }
+    gtkweb.Sys.visible(n + shell.ids.OPTION_BACK, if value == usual { 0 } else { 1 })
+}
+
+/// Which section is in front. With `searching` none is: rows of all of them show.
+pub fn turn(sections: u64, at: u64, searching: bool) needs { gtkweb.Sys } {
+    for i in 0..sections { gtkweb.Sys.class(shell.ids.SET_TURN + i.to_u32(), "on", if i == at && !searching { 1 } else { 0 }) }
+}
+
+/// Makes the best of a page narrower than `limit`, or of a wide one when that is 0.
+pub fn squeeze(sections: u64, items: Vec<core.options.Item>, limit: i64) needs { gtkweb.Sys } {
+    for i in 0..sections { gtkweb.Sys.visible(shell.ids.SET_NAME + i.to_u32(), if limit == 0 { 1 } else { 0 }) }
+    let stacked: i32 = if limit == STACKED { 1 } else { 0 }
+    for i in 0..items.len() {
+        let kind = items[i].kind
+        if kind == .Pick || kind == .List || kind == .Fact { gtkweb.Sys.set(shell.ids.option(i.to_u32(), 0), "orientation", stacked) }
+    }
+}

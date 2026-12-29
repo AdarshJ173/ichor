@@ -1,0 +1,31 @@
+/// Ichor's own pages. GTK draws them, so there is no engine view behind one. All tabs with the same address show the same page.
+namespace shell
+
+pub struct Own { pub title: str, pub icon: str, pub view: u32, pub focus: u32 }
+
+/// What stands behind an address of ours.
+pub fn own_page(url: str) -> Own {
+    if url == core.address.SETTINGS { Own { title: "Settings", icon: "settings", view: shell.ids.SET_PAGE, focus: shell.ids.SET_FIND } }
+    else { Own { title: "To-do", icon: "list-todo", view: shell.ids.TODO_PAGE, focus: shell.ids.TODO_ADD } }
+}
+
+/// Goes to one of them: in the tab of this space that has it already, or in a new one.
+pub fn Browser.open_own(mut b: Browser, url: str) needs { gtkweb.Sys } {
+    if b.private_window && url == core.address.TODO { gtkweb.Sys.toast("Your tasks are in the normal window"); return }
+    for i in b.strip() { if b.tabs[i].url == url { b.show(i); return } }
+    if b.is_full() { return }
+    let at = b.add(url, "", 0, false)
+    b.show(at)
+}
+
+/// Builds the page when it is first looked at.
+pub fn Browser.wake_own(mut b: Browser, url: str) needs { gtkweb.Sys } {
+    if url == core.address.SETTINGS { b.wake_settings() } else { b.todo_wake() }
+}
+
+pub fn Browser.open_todo(mut b: Browser) needs { gtkweb.Sys } {
+    gtkweb.Sys.hush(shell.ids.TODO_SAID)
+    b.open_own(core.address.TODO)
+}
+
+pub fn Browser.settings(mut b: Browser) needs { gtkweb.Sys } { b.open_own(core.address.SETTINGS) }

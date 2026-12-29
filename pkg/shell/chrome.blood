@@ -242,7 +242,7 @@ pub fn add_row(t: shell.Tab, at: u64) needs { gtkweb.Sys } {
     gtkweb.Sys.class(face, "face", 1)
     gtkweb.Sys.expand(face, 1, 0)
     gtkweb.Sys.site_icon(icon, shell.ids.of(t.key, shell.ids.PART_VIEW), t.url, t.home)
-    if t.own() { gtkweb.Sys.own_icon(icon, "list-todo") }
+    if t.own() { gtkweb.Sys.own_icon(icon, shell.own_page(t.url).icon) }
     if t.ephemeral { gtkweb.Sys.class(row, "private", 1) }
     if t.loading { gtkweb.Sys.class(row, "busy", 1) }
     if t.kind == core.session.STAR {

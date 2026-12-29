@@ -1,0 +1,180 @@
+/// Everything a person can choose, as one table. The settings page is drawn from it, searched through it and checked
+/// against it, so there is no switch on that page without a value behind it.
+namespace core.options
+
+@derive(Copy, Eq, Show)
+pub enum Key {
+    None
+    Theme
+    Sidebar
+    Side
+    Tools
+    Zen
+    Reveal
+    Restore
+    Engine
+    Custom
+    Reset
+}
+
+@derive(Copy, Eq, Show)
+pub enum Kind {
+    /// On or off.
+    Switch
+    /// A few words side by side.
+    Pick
+    /// A list that opens.
+    List
+    /// One less, one more.
+    Step
+    /// The themes as small pictures.
+    Look
+    /// A line to write in.
+    Line
+    /// Something to press.
+    Act
+    /// Something to know.
+    Fact
+    /// A shortcut: `names` are its keys.
+    Keys
+}
+
+pub const LOOK: u64 = 0
+pub const LAYOUT: u64 = 1
+pub const TABS: u64 = 2
+pub const SEARCH: u64 = 3
+pub const SHORTCUTS: u64 = 4
+pub const ABOUT: u64 = 5
+
+pub struct Section { pub title: str, pub icon: str, pub says: str }
+
+pub struct Item {
+    pub section: u64
+    /// Options with the same group stand on one card.
+    pub group: str = ""
+    pub key: Key = .None
+    pub kind: Kind
+    pub title: str
+    pub note: str = ""
+    /// Other words people look for it with.
+    pub also: str = ""
+    /// What there is to choose, and the value each one stands for. Without values they are 0, 1, 2 and so on.
+    pub names: Vec<str> = []
+    pub values: Vec<u32> = []
+    /// Only of use where things are remembered, so not in a private window.
+    pub lasting: bool = false
+}
+
+pub fn sections() -> Vec<Section> {
+    [
+        Section { title: "Look", icon: "palette", says: "Colors and sizes" },
+        Section { title: "Layout", icon: "panel-left", says: "Where the sidebar and the buttons are" },
+        Section { title: "Tabs", icon: "layers", says: "How tabs open, wait and come back" },
+        Section { title: "Search", icon: "search", says: "Where your words go when you press Enter" },
+        Section { title: "Shortcuts", icon: "keyboard", says: "Everything the keyboard can do" },
+        Section { title: "About", icon: "info", says: "What you are using" },
+    ]
+}
+
+/// The value a choice stands for.
+pub fn Item.value(it: Item, at: u64) -> u32 { if at < it.values.len() { it.values[at] } else { at.to_u32() } }
+
+/// Which choice a value is, if it is one.
+pub fn Item.place(it: Item, value: u32) -> Option<u64> {
+    if it.kind == .Switch { return if value < 2 { .Some(value.to_u64()) } else { .None } }
+    for i in 0..it.names.len() { if it.value(i) == value { return .Some(i) } }
+    .None
+}
+
+/// What a value is called.
+pub fn Item.name(it: Item, value: u32) -> str {
+    if it.kind == .Switch { return if value == 0 { "Off" } else { "On" } }
+    if it.place(value) is .Some(i) { it.names[i].clone() } else { "" }
+}
+
+/// It holds a choice, and not a press or a fact.
+pub fn Item.holds(it: Item) -> bool { it.kind == .Switch || it.kind == .Pick || it.kind == .List || it.kind == .Step || it.kind == .Look }
+
+/// Whether all these words are somewhere in it.
+pub fn Item.found(it: Item, words: str) -> bool {
+    let all = core.address.lower("${it.title} ${it.note} ${it.also} ${it.group} ${std.text.join(it.names, " ")} ${sections()[it.section].title}")
+    for w in core.address.lower(words).split(" ") { if !w.is_empty() && !all.contains(w) { return false } }
+    true
+}
+
+priv fn keys(group: str, title: str, chord: str) -> Item {
+    Item { section: SHORTCUTS, group: group.clone(), kind: .Keys, title: title.clone(), also: "keyboard shortcut key", names: [k.clone() for k in chord.split(" ")] }
+}
+
+pub fn all() -> Vec<Item> {
+    [
+        Item { section: LOOK, key: .Theme, kind: .Look, title: "Theme", note: "Automatic follows your computer. OLED black is black all the way.", also: "dark light night mode oled amoled black appearance color", names: ["Automatic", "Light", "Dark", "OLED black"] },
+
+        Item { section: LAYOUT, group: "Sidebar", key: .Sidebar, kind: .Pick, title: "Sidebar", note: "Icons only leaves more room for the page.", also: "compact narrow small vertical tabs", names: ["Full", "Icons", "Hidden"] },
+        Item { section: LAYOUT, group: "Sidebar", key: .Side, kind: .Pick, title: "Side", also: "sidebar position", names: ["Left", "Right"] },
+        Item { section: LAYOUT, group: "Sidebar", key: .Reveal, kind: .Switch, title: "Come out at the edge", note: "A hidden sidebar slides out when the pointer touches its edge.", also: "hover reveal hidden" },
+        Item { section: LAYOUT, group: "Buttons", key: .Tools, kind: .Pick, title: "Address and buttons", note: "In the sidebar there is no bar on top at all.", also: "toolbar top bar url", names: ["On top", "In the sidebar"] },
+        Item { section: LAYOUT, group: "Buttons", key: .Zen, kind: .Switch, title: "Zen mode", note: "Only the page. Both bars come back when you touch their edge.", also: "compact focus fullscreen distraction" },
+
+        Item { section: TABS, key: .Restore, kind: .Switch, title: "Open where you left off", note: "The tabs of last time are there again when Ichor starts. Pins and favorites always are.", also: "startup session restore continue", lasting: true },
+
+        Item { section: SEARCH, key: .Engine, kind: .List, title: "Search engine", note: "Nothing is sent while you type, only when you press Enter.", also: "google bing duckduckgo brave startpage default", names: ["Google", "Brave Search", "DuckDuckGo", "Bing", "Startpage", "Ecosia", "Qwant", "Kagi", "Another one…"], values: [0, 1, 2, 3, 4, 6, 7, 8, 5] },
+        Item { section: SEARCH, key: .Custom, kind: .Line, title: "Its address", note: "Put %s where your words go, then press Enter.", also: "custom own search engine url" },
+
+        keys("Tabs", "New tab", "Ctrl T"),
+        keys("Tabs", "New private tab", "Ctrl Shift N"),
+        keys("Tabs", "Close the tab, or put a pin to sleep", "Ctrl W"),
+        keys("Tabs", "Bring back the tab closed last", "Ctrl Shift T"),
+        keys("Tabs", "Next tab", "Ctrl Tab"),
+        keys("Tabs", "Tab before", "Ctrl Shift Tab"),
+        keys("Tabs", "Tab one to eight, or the last", "Ctrl 1–9"),
+        keys("Tabs", "Pin the tab, or let it go", "Ctrl Shift D"),
+        keys("Tabs", "Give the tab a name", "F2"),
+        keys("Tabs", "Close all open tabs of the space", "Ctrl Shift K"),
+        keys("Page", "Search or type an address", "Ctrl L"),
+        keys("Page", "Reload", "Ctrl R"),
+        keys("Page", "Reload everything afresh", "Ctrl Shift R"),
+        keys("Page", "Back and forward", "Alt ← →"),
+        keys("Page", "Bigger and smaller", "Ctrl + −"),
+        keys("Page", "Usual size", "Ctrl 0"),
+        keys("Page", "Copy the link without trackers", "Ctrl Shift C"),
+        keys("Page", "Pause protection for the site", "Ctrl Shift E"),
+        keys("Page", "Print", "Ctrl P"),
+        keys("Window", "Space before and after", "Ctrl Alt PageUp PageDown"),
+        keys("Window", "Space one to nine", "Alt 1–9"),
+        keys("Window", "Show or hide the sidebar", "Ctrl S"),
+        keys("Window", "Full, icons only, hidden", "Ctrl Shift S"),
+        keys("Window", "Zen mode", "Ctrl Alt Z"),
+        keys("Window", "Light or dark", "Ctrl Shift L"),
+        keys("Window", "Downloads", "Ctrl J"),
+        keys("Window", "Settings", "Ctrl ,"),
+        keys("Window", "Menu", "F10"),
+        keys("Window", "Fullscreen", "F11"),
+        keys("Window", "Quit", "Ctrl Q"),
+
+        Item { section: ABOUT, key: .Reset, kind: .Act, title: "Put every setting back", note: "Your tabs, spaces, tasks and downloads stay as they are.", also: "reset default factory", names: ["Reset…"] },
+    ]
+}
+
+test "every option can be told apart, shown and found" {
+    let items = all()
+    for i in 0..items.len() {
+        let it = items[i]
+        assert it.section < sections().len() && !it.title.is_empty()
+        assert it.values.is_empty() || it.values.len() == it.names.len()
+        assert it.found(it.title)
+        if it.key == .None { continue }
+        for j in 0..i { assert items[j].key != it.key }
+        if it.holds() { assert it.place(core.preferences.Settings {}.get(it.key)).is_some() }
+    }
+}
+
+priv fn hits(words: str) -> Vec<Key> { [it.key for it in all() if it.key != .None && it.found(words)] }
+
+test "words find what they mean" {
+    assert hits("oled").len() == 1 && hits("oled")[0] == .Theme
+    assert hits("DARK mode")[0] == .Theme
+    assert hits("google")[0] == .Engine
+    assert hits("nothing like this").is_empty()
+    for it in all() { if it.key == .Engine { assert it.name(6) == "Ecosia" && it.value(8) == 5 && it.place(9).is_none() } }
+}

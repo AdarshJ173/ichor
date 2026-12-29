@@ -197,3 +197,36 @@ pub const HIT_TITLE: u32 = 2
 pub const HIT_MORE: u32 = 3
 pub const HIT_NOTE: u32 = 4
 pub fn is_hit(id: u32) -> bool { id >= HIT && id < HIT + HIT_ROWS * HIT_BLOCK }
+
+/// The settings page: its own parts, a few numbers for each section, and a block of sixteen for each option.
+pub const SET_BASE: u32 = 0x5000_0000
+
+pub const SET_PAGE: u32 = 0x5000_0000
+pub const SET_FIND: u32 = 0x5000_0001
+pub const SET_BODY: u32 = 0x5000_0002
+pub const SET_NONE: u32 = 0x5000_0003
+/// Yes, put every setting back.
+pub const SET_RESET: u32 = 0x5000_0004
+/// Add the number of a section to these.
+pub const SET_TURN: u32 = 0x5000_0100
+pub const SET_NAME: u32 = 0x5000_0200
+pub const SET_PART: u32 = 0x5000_0300
+pub const SET_ITEM: u32 = 0x5000_1000
+
+pub const OPTION_ROW: u32 = 0
+/// What one uses: a switch, a list, an entry, or the box around several buttons.
+pub const OPTION_MAIN: u32 = 1
+pub const OPTION_NAME: u32 = 2
+pub const OPTION_NOTE: u32 = 3
+/// Back to how it was at first.
+pub const OPTION_BACK: u32 = 4
+pub const OPTION_LESS: u32 = 5
+pub const OPTION_MORE: u32 = 6
+pub const OPTION_VALUE: u32 = 7
+/// The card around a group of options, numbered by the first of them.
+pub const OPTION_CARD: u32 = 8
+/// The first of up to seven choices.
+pub const OPTION_CHOICE: u32 = 9
+
+pub fn option(number: u32, part: u32) -> u32 { SET_ITEM + number * TAB_BLOCK + part }
+pub fn is_setting(id: u32) -> bool { id >= SET_BASE && id < 0x6000_0000 }

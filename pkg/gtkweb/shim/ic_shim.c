@@ -59,6 +59,7 @@ enum {
     EV_DRAG = 29,
     EV_DROP = 30,
     EV_BLUR = 31,
+    EV_PICK = 32,
 };
 
 static GArray *g_events;
@@ -226,7 +227,6 @@ static void hear(GtkWidget *w, uint32_t id) {
 
 #include "ring.h"
 #include "frame.h"
-#include "settings.h"
 #include "drag.h"
 #include "downloads.h"
 #include "pull.h"

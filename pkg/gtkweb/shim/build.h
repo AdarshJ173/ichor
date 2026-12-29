@@ -2,13 +2,41 @@
 // An object called n123 becomes object 123. Nothing a web page says is ever part of that XML.
 static void on_check(GtkCheckButton *b, gpointer id) { push(EV_TOGGLE, ID(id), gtk_check_button_get_active(b), 0, NULL); }
 
-// Ticks a box without that counting as the person's own choice.
+static void on_switch(GtkSwitch *s, GParamSpec *spec, gpointer id) {
+    (void)spec;
+    push(EV_TOGGLE, ID(id), gtk_switch_get_active(s), 0, NULL);
+}
+
+static void on_choice(GtkDropDown *d, GParamSpec *spec, gpointer id) {
+    (void)spec;
+    guint at = gtk_drop_down_get_selected(d);
+    push(EV_PICK, ID(id), at == GTK_INVALID_LIST_POSITION ? -1 : (int64_t)at, 0, NULL);
+}
+
+// Changes a value without that counting as the person's own choice.
+#define QUIETLY(w, handler, id, change) do { \
+    g_signal_handlers_block_by_func(w, handler, DATA(id)); \
+    change; \
+    g_signal_handlers_unblock_by_func(w, handler, DATA(id)); \
+} while (0)
+
 void ic_check(uint32_t id, int32_t on) {
     GtkWidget *w = WIDGET(id);
-    if (!w || !GTK_IS_CHECK_BUTTON(w)) return;
-    g_signal_handlers_block_by_func(w, on_check, DATA(id));
-    gtk_check_button_set_active(GTK_CHECK_BUTTON(w), on != 0);
-    g_signal_handlers_unblock_by_func(w, on_check, DATA(id));
+    if (GTK_IS_CHECK_BUTTON(w)) QUIETLY(w, on_check, id, gtk_check_button_set_active(GTK_CHECK_BUTTON(w), on != 0));
+    else if (GTK_IS_SWITCH(w)) QUIETLY(w, on_switch, id, gtk_switch_set_active(GTK_SWITCH(w), on != 0));
+}
+
+void ic_pick(uint32_t id, uint32_t at) {
+    GtkWidget *w = WIDGET(id);
+    if (GTK_IS_DROP_DOWN(w)) QUIETLY(w, on_choice, id, gtk_drop_down_set_selected(GTK_DROP_DOWN(w), at));
+}
+
+// A page got too narrow for its usual layout: says under how many pixels. 0 when it is wide enough again.
+static void on_squeeze(AdwBreakpointBin *b, GParamSpec *spec, gpointer id) {
+    (void)spec;
+    AdwBreakpoint *now = adw_breakpoint_bin_get_current_breakpoint(b);
+    g_autofree char *limit = now ? adw_breakpoint_condition_to_string(adw_breakpoint_get_condition(now)) : NULL;
+    push(EV_TOGGLE, ID(id), limit ? g_ascii_strtoll(limit + strcspn(limit, "0123456789"), NULL, 10) : 0, 0, NULL);
 }
 
 static void on_unrolled(GtkMenuButton *b, GParamSpec *spec, gpointer id) {
@@ -24,6 +52,9 @@ static void wire(uint32_t id, GtkWidget *w) {
     if (GTK_IS_MENU_BUTTON(w)) g_signal_connect(w, "notify::active", G_CALLBACK(on_unrolled), DATA(id));
     if (GTK_IS_CHECK_BUTTON(w)) g_signal_connect(w, "toggled", G_CALLBACK(on_check), DATA(id));
     else if (GTK_IS_BUTTON(w)) g_signal_connect(w, "clicked", G_CALLBACK(on_click), DATA(id));
+    if (GTK_IS_SWITCH(w)) g_signal_connect(w, "notify::active", G_CALLBACK(on_switch), DATA(id));
+    if (GTK_IS_DROP_DOWN(w)) g_signal_connect(w, "notify::selected", G_CALLBACK(on_choice), DATA(id));
+    if (ADW_IS_BREAKPOINT_BIN(w)) g_signal_connect(w, "notify::current-breakpoint", G_CALLBACK(on_squeeze), DATA(id));
     if (GTK_IS_ENTRY(w)) {
         g_signal_connect(w, "changed", G_CALLBACK(on_text), DATA(id));
         g_signal_connect(w, "activate", G_CALLBACK(on_enter), DATA(id));

@@ -59,6 +59,8 @@ pub struct Browser {
     pub hit: u64 = 0
     pub hits_built: bool = false
     pub prefs: core.preferences.Settings = core.preferences.Settings {}
+    /// The page that changes them.
+    pub pane: Pane = Pane {}
 }
 
 /// Brings up the address field: for a new tab, or to change where the one on screen goes.
@@ -87,7 +89,7 @@ pub fn Browser.ask_private(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.location(b: Browser) needs { gtkweb.Sys } {
     let .Some(i) = b.front() else { gtkweb.Sys.own_location("", ""); return }
     let t = b.tabs[i]
-    if t.own() { gtkweb.Sys.own_location("To-do", "list-todo"); return }
+    if t.own() { let page = own_page(t.url); gtkweb.Sys.own_location(page.title, page.icon); return }
     gtkweb.Sys.location(t.view(), if t.loading { 1 } else { 0 }, if t.ephemeral { 1 } else { 0 })
 }
 
@@ -116,7 +118,7 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
         .Open(url) => url
         .Search(words) => core.address.search_url(b.prefs.template(), words)
     }
-    if core.address.is_own(url) { b.put_away(); b.open_todo(); return }
+    if core.address.is_own(url) { b.put_away(); b.open_own(url); return }
     if !b.field_new {
         if b.front() is .Some(i) {
             b.dismiss()
@@ -136,7 +138,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     let shift = mods & 1 != 0
     let alt = mods & 8 != 0
     if key == shell.chrome.ESCAPE {
-        if b.editing != 0 { b.stop_rewriting() } else if b.shown != 0 { b.dismiss() } else { b.put_away() }
+        if b.editing != 0 { b.stop_rewriting() } else if b.leave_search() { } else if b.shown != 0 { b.dismiss() } else { b.put_away() }
     }
     else if mods == 0 && (key == shell.chrome.UP || key == shell.chrome.DOWN) { b.step_hit(key == shell.chrome.UP) }
     else if mods == 0 && key == shell.chrome.TAB { b.complete() }
@@ -187,7 +189,7 @@ pub fn Browser.act(b: Browser, what: i32) needs { gtkweb.Sys } {
 pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
     match ev.kind {
         gtkweb.EV_TIMER => { b.ring(ev.id) }
-        gtkweb.EV_PREF => { if ev.a == 4 { b.custom_engine(text) } else { b.preference(ev.a.to_u32(), ev.b.to_u32()) } }
+        gtkweb.EV_PREF => { if ev.a == gtkweb.PREF_WIDTH { b.set_width(ev.b.to_u32()) } else { b.preference(.Sidebar, ev.b.to_u32()) } }
         gtkweb.EV_CLOSE => { b.leave() }
         gtkweb.EV_FILE => { b.file_event(ev, text) }
         gtkweb.EV_PULL => { b.pull_event(ev) }
@@ -195,6 +197,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_ENTER => {
             if ev.id == shell.ids.FIELD { if core.commands.is_command(text) { b.take_hit(b.hit) } else { b.go(text) } }
             else if shell.ids.is_todo(ev.id) { b.todo_enter(ev.id, text) }
+            else if shell.ids.is_setting(ev.id) { b.settings_enter(ev.id, text) }
             else if ev.id == shell.ids.RENAME_TEXT { b.named(text) }
             else if ev.id == shell.ids.EDIT_NAME { gtkweb.Sys.popdown(shell.ids.EDITOR) }
         }
@@ -204,6 +207,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
                 b.suggest(text)
             }
             else if shell.ids.is_todo(ev.id) { b.todo_typing(ev.id, text) }
+            else if shell.ids.is_setting(ev.id) { b.settings_typing(ev.id, text) }
             else if ev.id == shell.ids.EDIT_NAME { b.edit_name(text) }
         }
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
@@ -212,7 +216,9 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             if ev.id == shell.ids.EDIT_APART { b.edit_apart(ev.a != 0) }
             else if ev.id == shell.ids.FILES { b.show_files(ev.a != 0) }
             else if shell.ids.is_todo(ev.id) { b.todo_tick(ev.id, ev.a != 0) }
+            else if shell.ids.is_setting(ev.id) { b.settings_toggle(ev.id, ev.a) }
         }
+        gtkweb.EV_PICK => { if shell.ids.is_setting(ev.id) && ev.a >= 0 { b.settings_pick(ev.id, ev.a.to_u64()) } }
         gtkweb.EV_BLUR => { if shell.ids.is_todo(ev.id) { b.todo_blur(ev.id, text) } }
         gtkweb.EV_DRAG => { if shell.ids.is_todo(ev.id) { b.todo_drag(ev.a != 0) } }
         gtkweb.EV_DROP => { b.todo_drop(ev.id, ev.a.to_u32(), ev.b) }
@@ -223,6 +229,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_file(ev.id) { b.file_click(ev.id) }
             else if shell.ids.is_tab(ev.id) { b.tab_click(ev.id) }
             else if shell.ids.is_todo(ev.id) { b.todo_click(ev.id) }
+            else if shell.ids.is_setting(ev.id) { b.settings_click(ev.id) }
             else if shell.ids.is_hit(ev.id) { b.take_hit(((ev.id - shell.ids.HIT) / shell.ids.HIT_BLOCK).to_u64()) }
             else { b.click(ev.id) }
         }
