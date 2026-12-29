@@ -125,3 +125,12 @@ window.ichor .sample.black { background: #000; }
 window.ichor .swatch-line { min-height: 8px; border: 1px solid rgba(140,140,140,.26); background: rgba(160,160,160,.23); margin: 22px 10px 0 24px; border-radius: 5px; }
 window.ichor .site-icon { min-width: 18px; min-height: 18px; margin-right: 2px; }
 window.ichor .site-icon label { min-width: 18px; min-height: 18px; font-size: 11px; font-weight: 670; border-radius: 5px; background: var(--hover); }
+window.ichor .compact .brand { padding: 0; }
+window.ichor .compact .rows { padding: 3px 9px 8px; }
+window.ichor .compact button.new-tab, window.ichor .compact button.row { padding: 0; min-width: 36px; min-height: 36px; border-radius: 11px; }
+window.ichor .compact button.new-tab { margin: 6px 9px; }
+window.ichor .compact .site-icon { margin: 0; }
+window.ichor .compact .foot { padding: 4px 7px; }
+window.ichor .compact .foot button { margin: 0; }
+window.ichor .compact button.row.on { box-shadow: inset 0 0 0 1.5px var(--accent-color); }
+window.ichor .compact button.row.private { background-color: alpha(var(--private), .14); }

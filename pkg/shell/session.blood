@@ -20,6 +20,7 @@ pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { 
     shell.chrome.build()
     b.prefs = core.preferences.decode(read_profile(2))
     gtkweb.Sys.theme(b.prefs.theme.to_i32())
+    b.apply_sidebar()
     let saved = if b.private_window || !b.prefs.restore { core.session.Shape {} } else { core.session.decode(read_profile(0)) }
     for t in saved.tabs { b.add(t.url, t.title, b.tabs.len(), false) }
     let first = b.tabs.len()

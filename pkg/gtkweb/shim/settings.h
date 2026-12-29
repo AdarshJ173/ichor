@@ -25,6 +25,11 @@ void ic_custom_feedback(int32_t ok) {
     else gtk_widget_add_css_class(GTK_WIDGET(note), "error");
 }
 
+static void choose_sidebar(AdwComboRow *row, GParamSpec *spec, gpointer data) {
+    (void)spec; (void)data;
+    push(EV_PREF, 0, 5, adw_combo_row_get_selected(row), NULL);
+}
+
 static void choose_switch(AdwSwitchRow *row, GParamSpec *spec, gpointer key) {
     (void)spec;
     push(EV_PREF, 0, ID(key), adw_switch_row_get_active(row), NULL);
@@ -55,7 +60,7 @@ static void settings_switch(GtkWidget *list, const char *name, guint code, gbool
 }
 
 void ic_settings(uint32_t theme, uint32_t engine, const uint8_t *url, size_t len,
-                 int32_t restore, int32_t history, int32_t ephemeral) {
+                 uint32_t sidebar, int32_t reveal, int32_t restore, int32_t history, int32_t ephemeral) {
     AdwDialog *dialog = adw_dialog_new();
     adw_dialog_set_title(dialog, "Settings");
     adw_dialog_set_content_width(dialog, 490);
@@ -130,6 +135,18 @@ void ic_settings(uint32_t theme, uint32_t engine, const uint8_t *url, size_t len
     g_signal_connect(field, "activate", G_CALLBACK(custom_apply), field);
     g_signal_connect(apply, "clicked", G_CALLBACK(custom_apply), field);
     gtk_box_append(body, settings_label("Searches are sent only when you submit them.", "caption"));
+    gtk_box_append(body, settings_label("Sidebar", "heading"));
+    GtkWidget *bar = settings_list(body);
+    const char *const modes[] = {"Full", "Icons only", "Hidden", NULL};
+    g_autoptr(GtkStringList) options = gtk_string_list_new(modes);
+    GtkWidget *layout = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(layout), "Tab layout");
+    adw_combo_row_set_model(ADW_COMBO_ROW(layout), G_LIST_MODEL(options));
+    adw_combo_row_set_selected(ADW_COMBO_ROW(layout), sidebar);
+    gtk_list_box_append(GTK_LIST_BOX(bar), layout);
+    g_signal_connect(layout, "notify::selected", G_CALLBACK(choose_sidebar), NULL);
+    settings_switch(bar, "Reveal hidden tabs at the left edge", 6, reveal);
+    gtk_box_append(body, settings_label("Press Ctrl+Shift+S to cycle layouts.", "caption"));
     if (!ephemeral) {
         gtk_box_append(body, settings_label("On this device", "heading"));
         GtkWidget *local = settings_list(body);

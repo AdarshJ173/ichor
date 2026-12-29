@@ -47,21 +47,7 @@ void ic_theme(int32_t mode) {
                                             mode >= 2 ? ADW_COLOR_SCHEME_FORCE_DARK : ADW_COLOR_SCHEME_DEFAULT);
 }
 
-static void sync_sidebar(AdwOverlaySplitView *s, GParamSpec *pspec, gpointer data) {
-    (void)pspec; (void)data;
-    gboolean shown = adw_overlay_split_view_get_show_sidebar(s);
-    gtk_widget_set_visible(UI("unfold"), !shown);
-    gtk_widget_set_visible(UI("plus"), !shown);
-
-}
-
-void ic_sidebar(int32_t show) {
-    if (show == 2) {
-        if (adw_overlay_split_view_get_collapsed(SPLIT)) adw_overlay_split_view_set_show_sidebar(SPLIT, FALSE);
-        return;
-    }
-    adw_overlay_split_view_set_show_sidebar(SPLIT, show < 0 ? !adw_overlay_split_view_get_show_sidebar(SPLIT) : show);
-}
+#include "sidebar.h"
 
 static void activate_field(GtkButton *button, gpointer unused) {
     (void)button; (void)unused;
@@ -89,7 +75,7 @@ static GtkWidget *build_frame(void) {
     AdwStyleManager *m = adw_style_manager_get_default();
     g_signal_connect(m, "notify::dark", G_CALLBACK(sync_theme), NULL);
     sync_theme(m, NULL, NULL);
-    g_signal_connect(SPLIT, "notify::show-sidebar", G_CALLBACK(sync_sidebar), NULL);
+    setup_sidebar();
     sync_sidebar(SPLIT, NULL, NULL);
     g_signal_connect(UI("submit"), "clicked", G_CALLBACK(activate_field), NULL);
     return UI("window");
@@ -208,6 +194,7 @@ void ic_tab_controls(uint32_t row, uint32_t close, uint32_t line, uint32_t label
     if (!w || !GTK_IS_BUTTON(shut)) return;
     g_autofree char *address = DUP(url, n);
     setup_row(w, WIDGET(line), WIDGET(label), shut, view, address);
+    gtk_widget_set_halign(WIDGET(line), compact_rail() ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
     gtk_button_set_icon_name(GTK_BUTTON(shut), "window-close-symbolic");
     gtk_widget_set_tooltip_text(shut, "Close tab  ·  Ctrl+W");
     GtkGesture *g = gtk_gesture_click_new();

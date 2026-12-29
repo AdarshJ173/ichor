@@ -13,15 +13,11 @@
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 760px</condition>
-        <setter object="split" property="collapsed">true</setter>
-        <setter object="split" property="show-sidebar">false</setter>
       </object>
     </child>
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 460px</condition>
-        <setter object="split" property="collapsed">true</setter>
-        <setter object="split" property="show-sidebar">false</setter>
         <setter object="forward" property="visible">false</setter>
         <setter object="back" property="visible">false</setter>
         <setter object="connection" property="visible">false</setter>
@@ -44,12 +40,12 @@
                     <child>
                       <object class="GtkWindowHandle">
                         <property name="child">
-                          <object class="GtkBox">
+                          <object class="GtkBox" id="brand_line">
                             <property name="spacing">8</property>
                             <style><class name="brand"/></style>
                             <child><object class="GtkImage" id="symbol"><property name="pixel-size">25</property><property name="valign">center</property></object></child>
-                            <child><object class="GtkLabel"><property name="label">Ichor</property><property name="xalign">0</property><property name="hexpand">true</property></object></child>
-                            <child><object class="GtkButton" id="fold"><property name="icon-name">sidebar-show-symbolic</property><property name="tooltip-text">Hide tabs  ·  Ctrl+S</property><style><class name="tool"/></style></object></child>
+                            <child><object class="GtkLabel" id="brand_name"><property name="label">Ichor</property><property name="xalign">0</property><property name="hexpand">true</property></object></child>
+                            <child><object class="GtkButton" id="fold"><property name="icon-name">sidebar-show-symbolic</property><property name="tooltip-text">Switch sidebar mode  ·  Ctrl+Shift+S</property><style><class name="tool"/></style></object></child>
                           </object>
                         </property>
                       </object>
@@ -62,8 +58,8 @@
                           <object class="GtkBox">
                             <property name="spacing">9</property>
                             <child><object class="GtkImage"><property name="icon-name">list-add-symbolic</property></object></child>
-                            <child><object class="GtkLabel"><property name="label">New tab</property><property name="xalign">0</property><property name="hexpand">true</property></object></child>
-                            <child><object class="GtkLabel"><property name="label">Ctrl T</property><style><class name="hint"/></style></object></child>
+                            <child><object class="GtkLabel" id="new_label"><property name="label">New tab</property><property name="xalign">0</property><property name="hexpand">true</property></object></child>
+                            <child><object class="GtkLabel" id="new_keys"><property name="label">Ctrl T</property><style><class name="hint"/></style></object></child>
                           </object>
                         </property>
                       </object>
@@ -87,7 +83,7 @@
                         <style><class name="foot"/></style>
                         <child><object class="GtkButton" id="private_tab"><property name="icon-name">changes-prevent-symbolic</property><property name="tooltip-text">New private tab  ·  Ctrl+Shift+N</property><style><class name="tool"/></style></object></child>
                         <child><object class="GtkButton" id="undo_close"><property name="icon-name">edit-undo-symbolic</property><property name="tooltip-text">Reopen closed tab  ·  Ctrl+Shift+T</property><style><class name="tool"/></style></object></child>
-                        <child><object class="GtkBox"><property name="hexpand">true</property></object></child>
+                        <child><object class="GtkBox" id="foot_spacer"><property name="hexpand">true</property></object></child>
                         <child><object class="GtkButton" id="theme"><property name="icon-name">weather-clear-night-symbolic</property><property name="tooltip-text">Switch colour scheme  ·  Ctrl+Shift+L</property><style><class name="tool"/></style></object></child>
                       </object>
                     </child>

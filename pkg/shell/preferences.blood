@@ -2,7 +2,7 @@ namespace shell
 
 pub fn Browser.settings(b: Browser) needs { gtkweb.Sys } {
     let s = b.prefs
-    gtkweb.Sys.settings(s.theme, s.engine, s.custom, if s.restore { 1 } else { 0 }, if s.history { 1 } else { 0 }, if b.private_window { 1 } else { 0 })
+    gtkweb.Sys.settings(s.theme, s.engine, s.custom, s.sidebar, if s.reveal { 1 } else { 0 }, if s.restore { 1 } else { 0 }, if s.history { 1 } else { 0 }, if b.private_window { 1 } else { 0 })
 }
 
 pub fn Browser.switch_theme(mut b: Browser) needs { gtkweb.Sys } {
@@ -23,6 +23,13 @@ pub fn Browser.preference(mut b: Browser, choice: u32, value: u32) needs { gtkwe
         b.flush()
     } else if choice == 3 {
         b.prefs.history = value != 0
+    } else if choice == 5 && value <= 2 {
+        if value < 2 { b.prefs.previous_bar = value }
+        b.prefs.sidebar = value
+        b.apply_sidebar()
+    } else if choice == 6 {
+        b.prefs.reveal = value != 0
+        b.apply_sidebar()
     } else { return }
     b.save_settings()
 }
@@ -42,5 +49,18 @@ pub fn Browser.custom_engine(mut b: Browser, url: str) needs { gtkweb.Sys } {
 pub fn Browser.save_settings(b: Browser) needs { gtkweb.Sys } {
     if !b.private_window && gtkweb.Sys.write_profile(2, std.json.encode(b.prefs)) == 0 {
         gtkweb.Sys.toast("Couldn’t save settings")
+    }
+}
+
+pub fn Browser.apply_sidebar(b: Browser) needs { gtkweb.Sys } {
+    gtkweb.Sys.rail(b.prefs.sidebar, if b.prefs.reveal { 1 } else { 0 })
+}
+
+pub fn Browser.toggle_sidebar(mut b: Browser, cycle: bool) needs { gtkweb.Sys } {
+    if cycle { b.preference(5, (b.prefs.sidebar + 1) % 3) }
+    else if gtkweb.Sys.narrow() == 1 { gtkweb.Sys.sidebar(-1) }
+    else {
+        let next: u32 = if b.prefs.sidebar == 2 { b.prefs.previous_bar } else { 2 }
+        b.preference(5, next)
     }
 }

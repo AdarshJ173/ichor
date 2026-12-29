@@ -52,6 +52,7 @@ static void setup_row(GtkWidget *row, GtkWidget *line, GtkWidget *label, GtkWidg
     g_object_weak_ref(G_OBJECT(box), forget_icon, DATA(view));
     g_object_set_data(G_OBJECT(row), "ic-label", label);
     g_object_set_data(G_OBJECT(row), "ic-close", shut);
+    sync_row_width(row);
 }
 
 // Defer until the row has an allocation, including after restoration of a long list.

@@ -9,10 +9,15 @@ pub struct Settings {
     pub custom: str = ""
     pub restore: bool = true
     pub history: bool = true
+    pub sidebar: u32 = 0
+    pub reveal: bool = true
+    pub previous_bar: u32 = 0
 }
 
 pub fn decode(json: str) -> Settings {
     let s = std.json.decode<Settings>(json) ?? Settings {}
+    if s.sidebar > 2 { s.sidebar = 0 }
+    if s.previous_bar > 1 { s.previous_bar = 0 }
     if s.theme > 3 { s.theme = 0 }
     if s.night != 3 { s.night = 2 }
     if !valid_custom(s.custom) { s.custom = "" }
