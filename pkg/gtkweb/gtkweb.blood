@@ -1,0 +1,35 @@
+/// GTK 4 and WebKitGTK for Blood. C callbacks go into a queue; Blood pulls them, so nothing here needs `std.Unsafe`.
+namespace gtkweb
+
+pub const EV_CLOSE: u32 = 1
+pub const EV_LOAD: u32 = 2
+pub const EV_TITLE: u32 = 3
+pub const EV_PROGRESS: u32 = 4
+pub const EV_SNAPSHOT: u32 = 5
+pub const EV_FAILED: u32 = 6
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct RawEvent {
+    pub kind: u32 = 0
+    pub id: u32 = 0
+    pub a: i64 = 0
+    pub b: i64 = 0
+    pub text_off: u32 = 0
+    pub text_len: u32 = 0
+}
+
+pub extern service Sys {
+    fn init() -> i32 = "ic_init"
+    fn window_new(id: u32, width: i32, height: i32) -> u64 = "ic_window_new"
+    fn window_set_child(win: u64, child: u64) = "ic_window_set_child"
+    fn window_present(win: u64) = "ic_window_present"
+    fn view_new(id: u32) -> u64 = "ic_view_new"
+    fn view_load(view: u64, url: [u8]) = "ic_view_load"
+    fn view_snapshot(view: u64, id: u32, path: [u8]) = "ic_view_snapshot"
+    fn poll(may_block: i32, mut out: [RawEvent], mut text: [u8], mut text_len: u64) -> u64 = "ic_poll"
+}
+
+pub fn event_text(ev: RawEvent, text: [u8]) -> str {
+    let off = ev.text_off.to_u64()
+    std.text.from_utf8_lossy(text[off..off + ev.text_len.to_u64()])
+}
