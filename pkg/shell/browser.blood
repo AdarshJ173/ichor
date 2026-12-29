@@ -140,7 +140,10 @@ pub fn Browser.dismiss(mut b: Browser) needs { gtkweb.Sys } {
 /// Goes where the typed text means.
 pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
     let url = match core.address.parse(typed) {
-        .Nothing => { return }
+        .Nothing => {
+            if !typed.trim().is_empty() { gtkweb.Sys.toast("This address can’t be opened. Nothing was sent.") }
+            return
+        }
         .Open(url) => url
         .Search(words) => core.address.search_url(b.search, words)
     }

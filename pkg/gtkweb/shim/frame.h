@@ -94,6 +94,18 @@ void ic_bind(uint32_t id, const uint8_t *name, size_t n) {
     }
 }
 
+static void toast(const char *message) {
+    AdwToast *t = adw_toast_new(message);
+    adw_toast_set_use_markup(t, FALSE);
+    adw_toast_set_timeout(t, 2);
+    adw_toast_overlay_add_toast(ADW_TOAST_OVERLAY(UI("toasts")), t);
+}
+
+void ic_toast(const uint8_t *s, size_t n) {
+    g_autofree char *message = DUP(s, n);
+    toast(message);
+}
+
 void ic_palette(int32_t shown, int32_t home, int32_t ephemeral) {
     GtkWidget *clamp = UI("field_box");
     if (home) {

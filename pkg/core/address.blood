@@ -16,10 +16,13 @@ pub fn parse(typed: str) -> Intent {
     let text = clean(typed)
     if text.is_empty() { return .Nothing }
     if scheme_of(text) is .Some(scheme) { return with_scheme(text, scheme) }
+    if text.starts_with("/") || text.starts_with("~/") || text.starts_with("./") || text.contains("\\") { return .Nothing }
     if has_space(text) { return .Search(text) }
+    if has_user_info(text) { return .Nothing }
     let host = host_of(text)
     if is_local(host) { return .Open("http://$text") }
-    if looks_like_host(host) { return .Open("https://$text") }
+    let name = name_of(host)
+    if looks_like_host(host) || ipv4(name).is_some() || (name.starts_with("[") && name.ends_with("]") && name.contains(":")) { return .Open("https://$text") }
     .Search(text)
 }
 
@@ -49,10 +52,27 @@ pub fn is_invisible(c: u32) -> bool {
 
 priv fn with_scheme(text: str, scheme: str) -> Intent {
     match scheme {
-        "http" | "https" | "file" | "about" | "ichor" | "view-source" => .Open(text.clone())
-        // `javascript:` pasted into an address field runs with the page's identity. That is how accounts get stolen.
-        _ => .Search(text.clone())
+        "http" | "https" => {
+            let after = scheme.len() + 3
+            if !text[scheme.len()..].starts_with("://") || text.len() <= after || text.contains("\\") { return .Nothing }
+            let rest = text[after..]
+            if has_user_info(rest) || host_of(rest).is_empty() || has_space(host_of(rest)) { return .Nothing }
+            .Open("$scheme://$rest")
+        }
+        "file" if text.starts_with("file:///") => .Open(text.clone())
+        "about" if lower(text) == "about:blank" => .Open("about:blank")
+        "site" | "filetype" | "inurl" | "intitle" | "before" | "after" => .Search(text.clone())
+        // Never send an unhandled URL (which may contain tokens) to a search service.
+        _ => .Nothing
     }
+}
+
+priv fn has_user_info(address: str) -> bool {
+    for c in address.chars() {
+        if c == '@' { return true }
+        if c == '/' || c == '?' || c == '#' { break }
+    }
+    false
 }
 
 /// The scheme, lower-cased, when the text really has one. `localhost:3000` and `example.com:8080` do not.
@@ -63,14 +83,15 @@ pub fn scheme_of(text: str) -> Option<str> {
         let c = b[i]
         if c == ':' { break }
         let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-        let later = (c >= '0' && c <= '9') || c == '+' || c == '-'
+        let later = (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.'
         if !letter && !(i > 0 && later) { return .None }
         i += 1
     }
     if i == 0 || i >= b.len() { return .None }
     // "name:123" is a host with a port, not a scheme.
-    if i + 1 < b.len() && b[i + 1] >= '0' && b[i + 1] <= '9' { return .None }
-    .Some(lower(text[0..i]))
+    let prefix = lower(text[0..i])
+    if (is_local(prefix) || looks_like_host(prefix)) && i + 1 < b.len() && b[i + 1] >= '0' && b[i + 1] <= '9' { return .None }
+    .Some(prefix)
 }
 
 /// ASCII letters in lower case, everything else as it is. Always a new string.
@@ -109,8 +130,9 @@ pub fn name_of(host: str) -> str {
 /// This computer or the network it sits in: plain HTTP is normal there, and HTTPS usually fails.
 pub fn is_local(host: str) -> bool {
     let name = name_of(host)
-    if name == "localhost" || name.ends_with(".localhost") || name.ends_with(".local") || name.starts_with("[") { return true }
-    ipv4(name).is_some()
+    if name == "localhost" || name.ends_with(".localhost") || name.ends_with(".local") || name == "[::1]" { return true }
+    let .Some((a, b, _, _)) = ipv4(name) else { return false }
+    a == 127 || a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31) || (a == 169 && b == 254)
 }
 
 /// The four numbers of a dotted address, when that is what the text is.
@@ -119,7 +141,7 @@ pub fn ipv4(name: str) -> Option<(u64, u64, u64, u64)> {
     if parts.len() != 4 { return .None }
     let n: Vec<u64> = []
     for p in parts {
-        if p.is_empty() || p.len() > 3 { return .None }
+        if p.is_empty() || p.len() > 3 || (p.len() > 1 && p.starts_with("0")) { return .None }
         let v = std.num.parse_u64(p) ?? 999
         if v > 255 { return .None }
         n.push(v)

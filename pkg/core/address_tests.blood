@@ -38,10 +38,10 @@ test "words are a search" {
 }
 
 test "script addresses never run" {
-    assert opens("javascript:alert(1)") == "search:javascript:alert(1)"
-    assert opens("JavaScript:alert(1)") == "search:JavaScript:alert(1)"
-    assert opens("data:text/html,<script>1</script>") == "search:data:text/html,<script>1</script>"
-    assert opens("java\nscript:alert(1)") == "search:javascript:alert(1)"
+    assert opens("javascript:alert(1)") == "nothing"
+    assert opens("JavaScript:alert(1)") == "nothing"
+    assert opens("data:text/html,<script>1</script>") == "nothing"
+    assert opens("java\nscript:alert(1)") == "nothing"
 }
 
 test "invisible characters are dropped" {
@@ -57,4 +57,21 @@ test "a user name in front does not hide the real host" {
 
 test "search words are encoded" {
     assert search_url("https://duckduckgo.com/?q=%s", "a b&c=d/é") == "https://duckduckgo.com/?q=a%20b%26c%3Dd%2F%C3%A9"
+}
+
+test "public IPs and non-local IPv6 addresses use HTTPS" {
+    for ip in ["8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.1.1", "[2606:4700:4700::1111]:8443"] {
+        assert opens(ip) == "https://$ip"
+    }
+    assert opens("172.31.5.1") == "http://172.31.5.1"
+    assert opens("10.1.2.3:8000") == "http://10.1.2.3:8000"
+    assert opens("HTTPS://Site.example/a") == "https://Site.example/a"
+}
+
+test "sensitive input is never converted to a search query" {
+    for input in ["otpauth://totp/account?secret=abc", "tel:1234", "mailto:a@b.org", "https://user:pass@evil.example", "a@b.org", "file://host/path", "/home/user/files", "https:///missing", "custom.app:secret", "https://example.org\\@host"] {
+        assert opens(input) == "nothing"
+    }
+    assert opens("site:example.org test") == "search:site:example.org test"
+    assert opens("example.org/path?q=@name") == "https://example.org/path?q=@name"
 }

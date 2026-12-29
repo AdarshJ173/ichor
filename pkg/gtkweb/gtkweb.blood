@@ -64,6 +64,7 @@ pub extern service Sys {
     fn unwatch(id: u32) = "ic_unwatch"
 
     fn bind(id: u32, name: [u8]) = "ic_bind"
+    fn toast(message: [u8]) = "ic_toast"
     fn palette(shown: i32, home: i32, ephemeral: i32) = "ic_palette"
     fn sidebar(show: i32) = "ic_sidebar"
     fn theme(mode: i32) = "ic_theme"
