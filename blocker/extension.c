@@ -169,9 +169,13 @@ static void new_window(WebKitScriptWorld *scope, WebKitWebPage *page, WebKitFram
     g_autoptr(JSCValue) guard = jsc_context_evaluate(ctx, shy, sizeof shy - 1);
     g_autoptr(JSCValue) may = jsc_value_new_function(ctx, "may", G_CALLBACK(may_call), g_object_ref(page), g_object_unref, G_TYPE_BOOLEAN, 0);
     g_autoptr(JSCValue) done = jsc_value_function_call(guard, JSC_TYPE_VALUE, may, G_TYPE_NONE);
-    const char *top = here(page);
-    if (!engine || !is_tube(webkit_frame_get_uri(frame)) || (is_http(top) && let_through(top))) return;
-    g_autoptr(JSCValue) quiet = jsc_context_evaluate(ctx, tube, sizeof tube - 1);
+    const char *top = here(page), *url = webkit_frame_get_uri(frame);
+    if (!engine || !is_http(url) || (is_http(top) && let_through(top))) return;
+    if (is_tube(url)) { g_autoptr(JSCValue) ran = jsc_context_evaluate(ctx, tube, sizeof tube - 1); return; }
+    // What the lists ask for on this site. They can only name our own functions, see src/scripts.js.
+    Owned asked = ichor_scripts(engine, span(url));
+    if (asked.len) { g_autoptr(JSCValue) ran = jsc_context_evaluate(ctx, (const char *)asked.ptr, (gssize)asked.len); }
+    release(asked);
 }
 
 static char *css_lookup(const char *classes, const char *ids, gpointer uri) {
@@ -209,6 +213,7 @@ G_MODULE_EXPORT void webkit_web_process_extension_initialize_with_user_data(WebK
         take(&call_sites, calls);
     }
     engine = rust_content_blocker_create(ichor_rules, (uintptr_t)ichor_rules_end - (uintptr_t)ichor_rules, NULL, leave_mapped);
+    ichor_load_scripts(engine);
     world = webkit_script_world_new_with_name("io.ichor.cosmetic");
     g_signal_connect(world, "window-object-cleared", G_CALLBACK(new_document), NULL);
     g_signal_connect(webkit_script_world_get_default(), "window-object-cleared", G_CALLBACK(new_window), NULL);

@@ -12,3 +12,11 @@ YouTube sends its ads from the same servers as its videos, so no address rule ca
 entries for them out of the data its player and its Shorts get, on YouTube only and only while ads are blocked there.
 This is our own code; no filter project's scriptlets are included. YouTube's video server may still hold a video back
 for about as long as the ad would have run.
+
+`tools/filters.sh` fetches the lists and compiles them on your computer: EasyList, EasyPrivacy, AdGuard's base list,
+uBlock's lists, EasyList's cookie notices and IndianList. They keep their own licences and none of them is in this
+repository. `own.txt` has our few own rules.
+
+Many rules ask for a script by name, for example to skip a waiting page or to keep a pop-up shut. `src/scripts.js` has our
+own functions for them, written from their public descriptions. A list can only call these by name; it can never bring code.
+Rules that ask for trust (`trusted-…`) are left out.

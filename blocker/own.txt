@@ -1,0 +1,6 @@
+! Title: Ichor's own rules
+! The "Sign in with Google" card that slides over other sites. The buttons on their own sign-in pages stay.
+###credential_picker_container
+###credential_picker_iframe
+! For tests/ui/scripts.py
+ichor.example##+js(set-constant, proof, true)

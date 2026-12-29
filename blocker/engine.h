@@ -15,5 +15,7 @@ static inline Span span(const char *s) { return (Span){ (const uint8_t *)s, s ? 
 extern Engine *rust_content_blocker_create(const uint8_t *, size_t, void *, void (*)(void *));
 extern Decision rust_content_blocker_check(const Engine *, Span, Span, Span, Span);
 extern Owned rust_content_blocker_cosmetic_css(const Engine *, Span, Span, Span);
+extern void ichor_load_scripts(Engine *);
+extern Owned ichor_scripts(const Engine *, Span);
 extern void rust_content_blocker_free_string(uint8_t *, size_t);
 static inline void release(Owned s) { rust_content_blocker_free_string(s.ptr, s.len); }

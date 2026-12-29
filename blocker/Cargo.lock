@@ -159,6 +159,7 @@ name = "ichor-filter"
 version = "0.1.0"
 dependencies = [
  "adblock",
+ "base64",
  "serde_json",
 ]
 
