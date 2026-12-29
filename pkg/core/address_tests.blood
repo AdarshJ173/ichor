@@ -1,0 +1,60 @@
+namespace core.address
+
+priv fn opens(typed: str) -> str {
+    match parse(typed) { .Open(url) => url, .Search(words) => "search:$words", .Nothing => "nothing" }
+}
+
+test "names become secure addresses" {
+    assert opens("example.com") == "https://example.com"
+    assert opens("  www.kernel.org/doc?x=1#top ") == "https://www.kernel.org/doc?x=1#top"
+    assert opens("Example.COM/Path") == "https://Example.COM/Path"
+    assert opens("bücher.de") == "https://bücher.de"
+    assert opens("example.com:8443/a") == "https://example.com:8443/a"
+}
+
+test "this computer and the local network stay on plain http" {
+    assert opens("localhost:3000/app") == "http://localhost:3000/app"
+    assert opens("127.0.0.1:8080") == "http://127.0.0.1:8080"
+    assert opens("192.168.1.1") == "http://192.168.1.1"
+    assert opens("[::1]:9000") == "http://[::1]:9000"
+    assert opens("printer.local") == "http://printer.local"
+}
+
+test "a written scheme is kept" {
+    assert opens("http://example.com") == "http://example.com"
+    assert opens("https://example.com/a b") == "https://example.com/a b"
+    assert opens("about:blank") == "about:blank"
+    assert opens("file:///etc/hosts") == "file:///etc/hosts"
+}
+
+test "words are a search" {
+    assert opens("how to tie a tie") == "search:how to tie a tie"
+    assert opens("weather") == "search:weather"
+    assert opens("what is example.com") == "search:what is example.com"
+    assert opens("3.14") == "search:3.14"
+    assert opens("1.2.3.4.5") == "search:1.2.3.4.5"
+    assert opens("a..b") == "search:a..b"
+    assert opens("C++") == "search:C++"
+}
+
+test "script addresses never run" {
+    assert opens("javascript:alert(1)") == "search:javascript:alert(1)"
+    assert opens("JavaScript:alert(1)") == "search:JavaScript:alert(1)"
+    assert opens("data:text/html,<script>1</script>") == "search:data:text/html,<script>1</script>"
+    assert opens("java\nscript:alert(1)") == "search:javascript:alert(1)"
+}
+
+test "invisible characters are dropped" {
+    assert opens("exam\u{200B}ple.com") == "https://example.com"
+    assert opens("\u{202E}example.com") == "https://example.com"
+    assert opens("\u{FEFF}") == "nothing"
+    assert opens("   ") == "nothing"
+}
+
+test "a user name in front does not hide the real host" {
+    assert host_of("google.com@evil.example/path") == "evil.example"
+}
+
+test "search words are encoded" {
+    assert search_url("https://duckduckgo.com/?q=%s", "a b&c=d/é") == "https://duckduckgo.com/?q=a%20b%26c%3Dd%2F%C3%A9"
+}

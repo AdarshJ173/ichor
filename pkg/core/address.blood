@@ -1,0 +1,151 @@
+/// What a person means by the text in the address field: a page to open or words to search for.
+/// Pure: no network, no clock, no history. The same text always means the same thing.
+namespace core.address
+
+@derive(Eq, Show)
+pub enum Intent {
+    /// Nothing worth acting on.
+    Nothing
+    /// Open this address.
+    Open { url: str }
+    /// Look these words up.
+    Search { words: str }
+}
+
+pub fn parse(typed: str) -> Intent {
+    let text = clean(typed)
+    if text.is_empty() { return .Nothing }
+    if scheme_of(text) is .Some(scheme) { return with_scheme(text, scheme) }
+    if has_space(text) { return .Search(text) }
+    let host = host_of(text)
+    if is_local(host) { return .Open("http://$text") }
+    if looks_like_host(host) { return .Open("https://$text") }
+    .Search(text)
+}
+
+/// The address a search engine wants: `%s` in its template becomes the words, encoded.
+pub fn search_url(template: str, words: str) -> str {
+    let encoded = ""
+    std.enc.push_percent(mut encoded, words, std.enc.PercentSet.Component)
+    template.replace("%s", encoded)
+}
+
+/// Drops what a paste brings along: outer blanks, line breaks inside a long address, invisible characters
+/// that make one address look like another.
+pub fn clean(typed: str) -> str {
+    let out = ""
+    for c in typed.chars() {
+        if c == 0x0A || c == 0x0D || c == 0x09 { continue }
+        if c < 0x20 || c == 0x7F || is_invisible(c) { continue }
+        std.text.push_scalar(mut out, c)
+    }
+    out.trim()
+}
+
+/// Zero-width and direction-changing characters. In an address they only ever deceive.
+pub fn is_invisible(c: u32) -> bool {
+    (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x2069) || c == 0xFEFF || c == 0xAD
+}
+
+priv fn with_scheme(text: str, scheme: str) -> Intent {
+    match scheme {
+        "http" | "https" | "file" | "about" | "ichor" | "view-source" => .Open(text.clone())
+        // `javascript:` pasted into an address field runs with the page's identity. That is how accounts get stolen.
+        _ => .Search(text.clone())
+    }
+}
+
+/// The scheme, lower-cased, when the text really has one. `localhost:3000` and `example.com:8080` do not.
+pub fn scheme_of(text: str) -> Option<str> {
+    let b: [u8] = text
+    let i: u64 = 0
+    while i < b.len() {
+        let c = b[i]
+        if c == ':' { break }
+        let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+        let later = (c >= '0' && c <= '9') || c == '+' || c == '-'
+        if !letter && !(i > 0 && later) { return .None }
+        i += 1
+    }
+    if i == 0 || i >= b.len() { return .None }
+    // "name:123" is a host with a port, not a scheme.
+    if i + 1 < b.len() && b[i + 1] >= '0' && b[i + 1] <= '9' { return .None }
+    .Some(lower(text[0..i]))
+}
+
+/// ASCII letters in lower case, everything else as it is. Always a new string.
+pub fn lower(text: str) -> str {
+    let out = ""
+    for c in text.chars() { std.text.push_scalar(mut out, if c >= 'A' && c <= 'Z' { c + 32 } else { c }) }
+    out
+}
+
+priv fn has_space(text: str) -> bool {
+    for c in text.chars() { if c == ' ' || c == 0xA0 || c == 0x3000 { return true } }
+    false
+}
+
+/// Host and port: everything before the path, query or fragment, without a user name in front.
+pub fn host_of(text: str) -> str {
+    let b: [u8] = text
+    let end: u64 = 0
+    while end < b.len() && b[end] != '/' && b[end] != '?' && b[end] != '#' { end += 1 }
+    let start: u64 = 0
+    for i in 0..end { if b[i] == '@' { start = i + 1 } }
+    lower(text[start..end])
+}
+
+/// The name alone, without a port.
+pub fn name_of(host: str) -> str {
+    let b: [u8] = host
+    if b.len() > 0 && b[0] == '[' {
+        for i in 0..b.len() { if b[i] == ']' { return host[0..i + 1].clone() } }
+        return host.clone()
+    }
+    for i in 0..b.len() { if b[i] == ':' { return host[0..i].clone() } }
+    host.clone()
+}
+
+/// This computer or the network it sits in: plain HTTP is normal there, and HTTPS usually fails.
+pub fn is_local(host: str) -> bool {
+    let name = name_of(host)
+    if name == "localhost" || name.ends_with(".localhost") || name.ends_with(".local") || name.starts_with("[") { return true }
+    ipv4(name).is_some()
+}
+
+/// The four numbers of a dotted address, when that is what the text is.
+pub fn ipv4(name: str) -> Option<(u64, u64, u64, u64)> {
+    let parts = name.split(".")
+    if parts.len() != 4 { return .None }
+    let n: Vec<u64> = []
+    for p in parts {
+        if p.is_empty() || p.len() > 3 { return .None }
+        let v = std.num.parse_u64(p) ?? 999
+        if v > 255 { return .None }
+        n.push(v)
+    }
+    .Some((n[0], n[1], n[2], n[3]))
+}
+
+/// A dot in the middle and an ending that can be a top-level domain. `file.txt`-style words with a known
+/// document ending are searches; a trailing slash or path makes the intent clear either way.
+priv fn looks_like_host(host: str) -> bool {
+    let name = name_of(host)
+    let b: [u8] = name
+    if b.len() < 3 || b[0] == '.' || b[0] == '-' { return false }
+    let dot: u64 = b.len()
+    for i in 0..b.len() {
+        let c = b[i]
+        let ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c >= 0x80
+        if !ok { return false }
+        if c == '.' {
+            if i > 0 && b[i - 1] == '.' { return false }
+            if i + 1 < b.len() { dot = i }
+        }
+    }
+    if dot >= b.len() { return false }
+    let end = if b[b.len() - 1] == '.' { b.len() - 1 } else { b.len() }
+    if end < dot + 3 { return false }
+    for i in dot + 1..end { if b[i] >= '0' && b[i] <= '9' && !name[dot + 1..end].starts_with("xn--") { return false } }
+    true
+}
