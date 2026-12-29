@@ -123,9 +123,9 @@ static WebKitSettings *engine_settings(void) {
     return s;
 }
 
-static void configure_view(WebKitWebView *v) {
-    webkit_web_view_set_settings(v, engine_settings());
+static GtkWidget *configure_view(GtkWidget *v) {
     g_signal_connect(v, "permission-request", G_CALLBACK(deny_request), NULL);
+    return v;
 }
 
 static GHashTable *jars;  // number -> its session, for spaces that keep their own
@@ -203,17 +203,16 @@ static WebKitUserContentManager *protected_content(void) {
     return content;
 }
 
+// A view needs its settings from birth: WebKit crashes when a page opens a window from one that got them later.
 static GtkWidget *protected_view(WebKitNetworkSession *session) {
     g_autoptr(WebKitUserContentManager) content = protected_content();
-    GtkWidget *widget = search_web_view_new(session, content);
-    configure_view(WEBKIT_WEB_VIEW(widget));
-    return widget;
+    return configure_view(g_object_new(WEBKIT_TYPE_WEB_VIEW, "network-session", session, "user-content-manager", content,
+                                       "settings", engine_settings(), NULL));
 }
 
 // A view for a page that another page opens. The two may talk to each other, so WebKit wants them related.
 static GtkWidget *opened_view(WebKitWebView *opener) {
     g_autoptr(WebKitUserContentManager) content = protected_content();
-    GtkWidget *widget = g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager", content, NULL);
-    configure_view(WEBKIT_WEB_VIEW(widget));
-    return widget;
+    return configure_view(g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager", content,
+                                       "settings", engine_settings(), NULL));
 }
