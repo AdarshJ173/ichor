@@ -249,3 +249,9 @@ window.ichor .file.asks button.shut, window.ichor .file.going button.shut { opac
 window.ichor .file progressbar { margin: 4px 0 3px; }
 window.ichor .file progressbar trough { min-height: 3px; border-radius: 9px; background: var(--hover); }
 window.ichor .file progressbar progress { min-height: 3px; border-radius: 9px; background: var(--accent-color); }
+
+/* Tight rows. */
+window.ichor.dense .row button.face, window.ichor.dense .rail .new-tab { min-height: 29px; }
+window.ichor.dense .rail .rows { border-spacing: 0; }
+window.ichor.dense .tile button.face { min-height: 34px; }
+window.ichor.dense .compact .row button.face, window.ichor.dense .compact button.new-tab { min-height: 32px; }

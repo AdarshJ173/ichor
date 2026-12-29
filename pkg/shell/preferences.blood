@@ -17,13 +17,19 @@ priv fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys 
             if b.prefs.zen { gtkweb.Sys.toast("Zen mode  ·  Ctrl+Alt+Z to leave") }
         }
         .Restore => { b.changed(); b.flush() }
+        .Dense => gtkweb.Sys.class(shell.ids.WINDOW, "dense", if b.prefs.dense { 1 } else { 0 })
+        .Calm => gtkweb.Sys.calm(if b.prefs.calm { 1 } else { 0 })
+        .Zoom => { for t in b.tabs { if t.live && !t.own() && t.zoom == 0 { gtkweb.Sys.zoom(t.view(), b.prefs.zoom.to_i32()) } } }
+        .Text => gtkweb.Sys.engine(gtkweb.ENGINE_TEXT, b.prefs.text.to_i32())
+        .Smallest => gtkweb.Sys.engine(gtkweb.ENGINE_SMALLEST, b.prefs.smallest.to_i32())
         _ => ()
     }
 }
 
 /// Everything at once: at the start, and when all settings go back.
 pub fn Browser.apply_settings(mut b: Browser) needs { gtkweb.Sys } {
-    b.apply(.Theme)
+    let keys: Vec<core.options.Key> = [.Theme, .Dense, .Calm, .Zoom, .Text, .Smallest]
+    for key in keys { b.apply(key) }
     b.apply_sidebar()
 }
 

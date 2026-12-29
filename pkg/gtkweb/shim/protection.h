@@ -70,8 +70,44 @@ static gboolean deny_request(WebKitWebView *v, WebKitPermissionRequest *req, gpo
     return TRUE;
 }
 
-static void configure_view(WebKitWebView *v) {
-    WebKitSettings *s = webkit_web_view_get_settings(v);
+// What the person wants from the engine. It is kept as numbers until there is a first page: a window without one
+// shouldn't pay for an engine.
+enum { ENGINE_TEXT, ENGINE_SMALLEST, ENGINE_LAST };
+static int engine_wants[ENGINE_LAST];
+static gboolean engine_said[ENGINE_LAST];
+static WebKitSettings *engine;
+
+static void engine_apply(guint what) {
+    int v = engine_wants[what];
+    switch (what) {
+        case ENGINE_TEXT:
+            webkit_settings_set_default_font_size(engine, (guint32)v);
+            webkit_settings_set_default_monospace_font_size(engine, (guint32)(v * 13 + 8) / 16);
+            break;
+        case ENGINE_SMALLEST: webkit_settings_set_minimum_font_size(engine, (guint32)v); break;
+        default: break;
+    }
+}
+
+void ic_engine(uint32_t what, int32_t value) {
+    if (what >= ENGINE_LAST) return;
+    engine_wants[what] = value;
+    engine_said[what] = TRUE;
+    if (engine) engine_apply(what);
+}
+
+// Few animations, in the window and as a wish to pages (prefers-reduced-motion).
+void ic_calm(int32_t on) {
+    GtkSettings *s = gtk_settings_get_default();
+    if (on) { g_object_set(s, "gtk-enable-animations", FALSE, "gtk-interface-reduced-motion", GTK_REDUCED_MOTION_REDUCE, NULL); return; }
+    gtk_settings_reset_property(s, "gtk-enable-animations");
+    gtk_settings_reset_property(s, "gtk-interface-reduced-motion");
+}
+
+// One set of settings for every view, so a change reaches all open pages at once.
+static WebKitSettings *engine_settings(void) {
+    if (engine) return engine;
+    WebKitSettings *s = engine = webkit_settings_new();
     webkit_settings_set_javascript_can_open_windows_automatically(s, FALSE);
     webkit_settings_set_javascript_can_access_clipboard(s, FALSE);
     webkit_settings_set_allow_top_navigation_to_data_urls(s, FALSE);
@@ -83,6 +119,12 @@ static void configure_view(WebKitWebView *v) {
     webkit_settings_set_media_playback_requires_user_gesture(s, TRUE);
     webkit_settings_set_enable_page_cache(s, TRUE);
     webkit_settings_set_enable_back_forward_navigation_gestures(s, TRUE);
+    for (guint i = 0; i < ENGINE_LAST; i++) if (engine_said[i]) engine_apply(i);
+    return s;
+}
+
+static void configure_view(WebKitWebView *v) {
+    webkit_web_view_set_settings(v, engine_settings());
     g_signal_connect(v, "permission-request", G_CALLBACK(deny_request), NULL);
 }
 

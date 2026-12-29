@@ -6,11 +6,16 @@ namespace core.options
 pub enum Key {
     None
     Theme
+    Zoom
+    Text
+    Smallest
+    Calm
     Sidebar
     Side
     Tools
     Zen
     Reveal
+    Dense
     Restore
     Engine
     Custom
@@ -109,10 +114,15 @@ priv fn keys(group: str, title: str, chord: str) -> Item {
 pub fn all() -> Vec<Item> {
     [
         Item { section: LOOK, key: .Theme, kind: .Look, title: "Theme", note: "Automatic follows your computer. OLED black is black all the way.", also: "dark light night mode oled amoled black appearance color", names: ["Automatic", "Light", "Dark", "OLED black"] },
+        Item { section: LOOK, group: "Pages", key: .Zoom, kind: .Step, title: "Page zoom", note: "For every page. Ctrl and + or − changes only the page in front.", also: "bigger smaller size scale percent", names: ["50%", "67%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%", "250%", "300%"], values: [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] },
+        Item { section: LOOK, group: "Pages", key: .Text, kind: .Step, title: "Text size", note: "For text that a page leaves as it is.", also: "font bigger reading", names: ["12", "13", "14", "15", "16", "17", "18", "20", "22", "24", "28", "32"], values: [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32] },
+        Item { section: LOOK, group: "Pages", key: .Smallest, kind: .Step, title: "Smallest text", note: "No page can make its text smaller than this.", also: "font minimum tiny readable", names: ["Any", "8", "9", "10", "11", "12", "13", "14", "16", "18", "20", "24"], values: [0, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24] },
+        Item { section: LOOK, group: "Movement", key: .Calm, kind: .Switch, title: "Fewer animations", note: "Ichor stops sliding and fading, and asks pages to do the same.", also: "reduce motion accessibility speed" },
 
         Item { section: LAYOUT, group: "Sidebar", key: .Sidebar, kind: .Pick, title: "Sidebar", note: "Icons only leaves more room for the page.", also: "compact narrow small vertical tabs", names: ["Full", "Icons", "Hidden"] },
         Item { section: LAYOUT, group: "Sidebar", key: .Side, kind: .Pick, title: "Side", also: "sidebar position", names: ["Left", "Right"] },
         Item { section: LAYOUT, group: "Sidebar", key: .Reveal, kind: .Switch, title: "Come out at the edge", note: "A hidden sidebar slides out when the pointer touches its edge.", also: "hover reveal hidden" },
+        Item { section: LAYOUT, group: "Sidebar", key: .Dense, kind: .Switch, title: "Tight rows", note: "More tabs fit without scrolling.", also: "compact dense height small" },
         Item { section: LAYOUT, group: "Buttons", key: .Tools, kind: .Pick, title: "Address and buttons", note: "In the sidebar there is no bar on top at all.", also: "toolbar top bar url", names: ["On top", "In the sidebar"] },
         Item { section: LAYOUT, group: "Buttons", key: .Zen, kind: .Switch, title: "Zen mode", note: "Only the page. Both bars come back when you touch their edge.", also: "compact focus fullscreen distraction" },
 

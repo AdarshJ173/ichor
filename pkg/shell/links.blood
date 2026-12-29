@@ -22,6 +22,7 @@ pub fn Browser.follow(mut b: Browser, at: u64, token: u32, behind: bool, url: st
     let view = b.tabs[new].view()
     if token == 0 || gtkweb.Sys.adopt(view, token) == 0 { gtkweb.Sys.view(view, b.jar_of(new), opener) }
     gtkweb.Sys.add(shell.ids.PAGES, view)
+    b.size_up(new)
     if token == 0 { gtkweb.Sys.view_load(view, url) }
     if !behind { b.show(new) }
 }

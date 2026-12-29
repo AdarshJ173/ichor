@@ -20,6 +20,15 @@ pub struct Settings {
     pub width: u32 = 0
     /// Only the page: both bars wait past their edges.
     pub zen: bool = false
+    /// Tabs stand closer together.
+    pub dense: bool = false
+    /// Percent, for every page that has none of its own.
+    pub zoom: u32 = 100
+    /// Pixels: text without a size, and what no page may go below.
+    pub text: u32 = 16
+    pub smallest: u32 = 0
+    /// As few animations as possible.
+    pub calm: bool = false
 }
 
 pub fn decode(json: str) -> Settings {
@@ -44,6 +53,11 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Tools => bit(s.together)
         .Zen => bit(s.zen)
         .Reveal => bit(s.reveal)
+        .Dense => bit(s.dense)
+        .Zoom => s.zoom
+        .Text => s.text
+        .Smallest => s.smallest
+        .Calm => bit(s.calm)
         .Restore => bit(s.restore)
         .Engine => s.engine
         _ => 0
@@ -59,6 +73,11 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Tools => { s.together = on }
         .Zen => { s.zen = on }
         .Reveal => { s.reveal = on }
+        .Dense => { s.dense = on }
+        .Zoom => { s.zoom = value }
+        .Text => { s.text = value }
+        .Smallest => { s.smallest = value }
+        .Calm => { s.calm = on }
         .Restore => { s.restore = on }
         .Engine => { s.engine = value }
         _ => ()

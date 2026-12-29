@@ -8,15 +8,16 @@ pub fn Browser.page_action(mut b: Browser, action: u32) needs { gtkweb.Sys } {
     if action == shell.ids.PRINT { gtkweb.Sys.print_page(view) }
     else if action == shell.ids.COPY { copy_link(b.tabs[at].url) }
     else if action == shell.ids.ZOOM_IN || action == shell.ids.ZOOM_OUT || action == shell.ids.ZOOM_RESET {
-        let prior = b.tabs[at].zoom
-        let next: i32 = 100
+        let prior = b.zoom_of(at)
+        let next: i32 = 0
         if action != shell.ids.ZOOM_RESET {
             let growing = action == shell.ids.ZOOM_IN
             let step: i32 = if (growing && prior >= 150) || (!growing && prior > 150) { 25 } else { 10 }
             next = std.num.clamp(if growing { prior + step } else { prior - step }, 30, 500)
         }
         b.tabs[at].zoom = next
-        gtkweb.Sys.zoom(view, next)
+        gtkweb.Sys.zoom(view, b.zoom_of(at))
+        gtkweb.Sys.zoomed(b.zoom_of(at))
     }
 }
 

@@ -1,0 +1,81 @@
+"""Every option does what it says, on a page that is open already and on the next one."""
+import json
+import os
+from pathlib import Path
+import time
+
+from fixture import site
+from ichor import Ichor, Seat
+
+PAGE = """<!doctype html><title>Page</title><style>small { font-size: 5px } </style>
+<p id=plain>Text</p><small id=small>Small</small><div style='width:100%' id=wide>.</div>"""
+SECTION = {"Look": 0, "Layout": 1, "Tabs": 2, "Search": 3}
+
+
+class Settings:
+    """Changes options on the settings page, then goes back to the page before."""
+
+    def __init__(self, b, seat):
+        self.b, self.seat = b, seat
+
+    def __enter__(self):
+        self.seat.press("ctrl+,")
+        self.b.until("settings", lambda s: s["options"] and s["tabs"][s["active"]]["url"] == "ichor:settings")
+        return self
+
+    def __exit__(self, *_):
+        self.seat.press("ctrl+w")
+        self.b.until("the page again", lambda s: s["tabs"][s["active"]]["url"] != "ichor:settings")
+
+    def section(self, name):
+        self.seat.click(*self.b.where("settings_section", SECTION[name]))
+
+    def click(self, key, part="main", choice=0):
+        self.seat.click(*self.b.option(key, part, choice))
+
+
+def look(b, seat):
+    size = lambda what: b.eval(f"getComputedStyle({what}).fontSize")
+    width = b.eval("innerWidth")
+    row = b.bounds(b.state["tabs"][0], "row")[3]
+    assert size("plain") == "16px" and not b.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    with Settings(b, seat) as s:
+        s.section("Look")
+        s.click("Zoom", "more")
+        s.click("Zoom", "more")
+        s.click("Text", "more")
+        s.click("Text", "more")
+        for _ in range(5):
+            s.click("Smallest", "more")
+        s.click("Calm")
+        s.section("Layout")
+        s.click("Dense")
+        b.until("changed", lambda st: st["prefs"]["dense"] and st["prefs"]["zoom"] == 125 and st["prefs"]["text"] == 18 and st["prefs"]["smallest"] == 12)
+    # The page that was open all along.
+    b.until("zoomed", lambda s: abs(b.eval("innerWidth") - width / 1.25) < 2)
+    assert size("plain") == "18px", size("plain")
+    assert b.eval("small.getBoundingClientRect().height") >= 12
+    assert b.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    assert b.bounds(b.state["tabs"][0], "row")[3] < row - 4
+    assert b.tab["zoom"] == 125
+    # Its own zoom wins until it is put back.
+    seat.press("ctrl+=")
+    b.until("bigger", lambda s: s["tabs"][0]["zoom"] == 135)
+    seat.press("ctrl+0")
+    b.until("the usual", lambda s: s["tabs"][0]["zoom"] == 125 and abs(b.eval("innerWidth") - width / 1.25) < 2)
+
+
+if __name__ == "__main__":
+    seat = Seat()
+    path = Path(os.environ["XDG_DATA_HOME"]) / "ichor/preferences.json"
+    with site({"/": PAGE, "/next": PAGE}) as (url, log):
+        with Ichor(url) as b:
+            b.loaded()
+            look(b, seat)
+        saved = json.loads(path.read_text())
+        assert saved["zoom"] == 125 and saved["calm"]
+        with Ichor(url + "/next") as b:
+            b.loaded()
+            assert b.tab["zoom"] == 125 and b.eval("getComputedStyle(plain).fontSize") == "18px"
+            assert b.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    print("Look and layout passed")

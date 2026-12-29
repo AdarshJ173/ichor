@@ -19,7 +19,8 @@ pub struct Tab {
     /// Only visible or previously visited tabs need an engine view.
     pub live: bool = false
     pub crashed: bool = false
-    pub zoom: i32 = 100
+    /// Percent, or 0 for the usual size.
+    pub zoom: i32 = 0
     /// When it was last in front, counted in switches.
     pub seen: u64 = 0
     /// The tab whose link or script opened it.
@@ -169,12 +170,20 @@ pub fn Browser.wake(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if b.tabs[at].own() { let url = b.tabs[at].url.clone(); b.wake_own(url); shell.chrome.settle(b.tabs[at]); return }
     gtkweb.Sys.view(view, b.jar_of(at), 0)
     gtkweb.Sys.add(shell.ids.PAGES, view)
-    if b.tabs[at].zoom != 100 { gtkweb.Sys.zoom(view, b.tabs[at].zoom) }
+    b.size_up(at)
     if !b.tabs[at].url.is_empty() {
         b.tabs[at].loading = true
         gtkweb.Sys.view_load(view, b.tabs[at].url)
     }
     shell.chrome.settle(b.tabs[at])
+}
+
+/// How big the page of a tab is shown, in percent.
+pub fn Browser.zoom_of(b: Browser, at: u64) -> i32 { if b.tabs[at].zoom == 0 { b.prefs.zoom.to_i32() } else { b.tabs[at].zoom } }
+
+/// Gives a new view its size.
+pub fn Browser.size_up(b: Browser, at: u64) needs { gtkweb.Sys } {
+    if b.zoom_of(at) != 100 { gtkweb.Sys.zoom(b.tabs[at].view(), b.zoom_of(at)) }
 }
 
 /// Nothing is open here: the space's own quiet start.

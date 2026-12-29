@@ -82,6 +82,10 @@ pub const LOAD_REDIRECTED: i64 = 1
 pub const LOAD_COMMITTED: i64 = 2
 pub const LOAD_FINISHED: i64 = 3
 
+/// What `Sys.engine` changes, for all pages at once.
+pub const ENGINE_TEXT: u32 = 0
+pub const ENGINE_SMALLEST: u32 = 1
+
 pub const DO_STOP: i32 = 0
 pub const DO_RELOAD: i32 = 1
 pub const DO_RELOAD_FRESH: i32 = 2
@@ -155,6 +159,9 @@ pub extern service Sys {
     fn print_page(id: u32) = "ic_print_page"
     fn progress(value: i64) = "ic_progress"
     fn zoom(id: u32, percent: i32) = "ic_zoom"
+    fn zoomed(percent: i32) = "ic_zoomed"
+    fn engine(what: u32, value: i32) = "ic_engine"
+    fn calm(on: i32) = "ic_calm"
     fn toast(message: [u8]) = "ic_toast"
     fn palette(shown: i32, home: i32, ephemeral: i32) = "ic_palette"
     fn hold_field(on: i32) -> i32 = "ic_hold_field"

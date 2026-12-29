@@ -343,8 +343,11 @@ void ic_progress(int64_t value) {
 void ic_zoom(uint32_t id, int32_t percent) {
     WebKitWebView *v = VIEW(id);
     if (!v) return;
-    percent = CLAMP(percent, 30, 500);
-    webkit_web_view_set_zoom_level(v, percent / 100.0);
+    webkit_web_view_set_zoom_level(v, CLAMP(percent, 30, 500) / 100.0);
+}
+
+// Tells the person how big the page is now: in the menu if it is open, or in passing.
+void ic_zoomed(int32_t percent) {
     g_autofree char *value = g_strdup_printf("%d%%", percent);
     gtk_button_set_label(GTK_BUTTON(UI("reset_zoom")), value);
     if (!gtk_widget_get_visible(UI("main_menu"))) toast(value);
