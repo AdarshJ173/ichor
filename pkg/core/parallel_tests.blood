@@ -1,0 +1,147 @@
+/// A make-believe network, in steps of 50 ms, to see how the plan behaves on lines and servers of every kind.
+namespace core.parallel
+
+priv const MB: u64 = 1_000_000
+
+priv struct Net {
+    /// Bytes per second of the whole line, and what the server gives each connection.
+    line: u64
+    each: u64
+    /// More connections than this are refused.
+    stands: u64 = 1000
+    /// This lane crawls.
+    snail: u32 = 1000
+    /// A connection breaks after this many bytes, now and then.
+    brittle: u64 = 0
+}
+
+priv struct Run { ms: u64, peak: u64, plan: Plan, got: Vec<Span> }
+
+priv fn fetch(net: Net, size: u64, have: u64, speed: u64) -> Run {
+    let r = Run { ms: 0, peak: 0, plan: plan(size, have, speed, 0), got: [Span { from: 0, to: have }] }
+    // What the network does, which the plan only hears about later.
+    let real: Vec<Part> = []
+    let budget: u64 = 0
+    while !r.plan.over() && !r.plan.lost() && r.ms < 600_000 {
+        for o in r.plan.hand(r.ms) { obey(net, mut r, mut real, o) }
+        r.ms += 50
+        let n = real.len()
+        if n > r.peak { r.peak = n }
+        let i: u64 = 0
+        while i < real.len() {
+            let rate = if real[i].lane == net.snail { 20_000 } else { min(net.each, net.line / max(n, 1)) }
+            real[i].at = min(real[i].at + rate / 20, real[i].to)
+            budget += rate / 20
+            let part = real[i]
+            let snaps = net.brittle > 0 && part.at < part.to && part.at - part.from > 0 && budget > net.brittle
+            if part.at < part.to && !snaps { i += 1; continue }
+            if snaps { budget = 0; r.plan.saw(part.id, part.at); r.plan.broke(part.id, false, r.ms) } else { r.plan.done(part.id) }
+            r.got.push(Span { from: part.from, to: part.at })
+            let _done = real.remove(i) catch { NotFound { .. } => { break } }
+        }
+        if r.ms % 300 == 0 {
+            for part in real { r.plan.saw(part.id, part.at) }
+            for o in r.plan.look(r.ms) { obey(net, mut r, mut real, o) }
+        }
+    }
+    r
+}
+
+priv fn obey(net: Net, mut r: Run, mut real: Vec<Part>, o: Order) {
+    match o {
+        .Fetch { part, lane, from, to } => {
+            if real.len() >= net.stands { r.plan.broke(part, true, r.ms); return }
+            real.push(Part { id: part, lane, from, to, at: from, was: from, heard: 0 })
+        }
+        .Cut { part, to } => { for p in mut real { if p.id == part { p.to = max(to, p.at) } } }
+        .Drop { part } => {
+            for i in 0..real.len() {
+                if real[i].id != part { continue }
+                r.got.push(Span { from: real[i].from, to: real[i].at })
+                let _gone = real.remove(i) catch { NotFound { .. } => { return } }
+                return
+            }
+        }
+    }
+}
+
+/// Every byte from 0 to `size` was fetched by somebody.
+priv fn whole(r: Run, size: u64) -> bool {
+    let all = r.got.clone()
+    all.sort_by_key(|s| s.from)
+    let reach: u64 = 0
+    for s in all {
+        if s.from > reach { return false }
+        if s.to > reach { reach = s.to }
+    }
+    reach == size
+}
+
+test "a server that gives each connection little gets more of them, and the file comes many times faster" {
+    let r = fetch(Net { line: 60 * MB, each: MB }, 300 * MB, 2 * MB, MB)
+    assert r.plan.over() && whole(r, 300 * MB)
+    // Alone it would take 298 seconds.
+    assert r.ms < 20_000
+    assert r.peak >= 24 && r.peak <= MOST
+}
+
+test "a line that one connection fills goes back to one" {
+    let r = fetch(Net { line: 20 * MB, each: 1000 * MB }, 400 * MB, 20 * MB, 20 * MB)
+    assert r.plan.over() && whole(r, 400 * MB)
+    assert r.plan.good == 1 && r.peak <= 4
+    assert r.ms < 20_000
+}
+
+test "it finds the number of connections a line needs" {
+    // Eight of 7 MB/s fill a line of 56.
+    let r = fetch(Net { line: 56 * MB, each: 7 * MB }, 800 * MB, 7 * MB, 7 * MB)
+    assert r.plan.over() && whole(r, 800 * MB)
+    assert r.plan.good >= 8 && r.ms < 18_000
+}
+
+test "a server that allows two gets two" {
+    let r = fetch(Net { line: 50 * MB, each: 5 * MB, stands: 2 }, 100 * MB, 5 * MB, 5 * MB)
+    assert r.plan.over() && whole(r, 100 * MB)
+    assert r.plan.most == 2 && r.peak == 2 && r.ms < 11_000
+}
+
+test "a slow connection doesn't hold up the end" {
+    let r = fetch(Net { line: 40 * MB, each: 5 * MB, snail: 1 }, 200 * MB, 5 * MB, 5 * MB)
+    assert r.plan.over() && whole(r, 200 * MB)
+    assert r.ms < 12_000
+}
+
+test "broken connections cost nothing but their own part" {
+    let r = fetch(Net { line: 40 * MB, each: 5 * MB, brittle: 9 * MB }, 200 * MB, 5 * MB, 5 * MB)
+    assert r.plan.over() && whole(r, 200 * MB)
+    assert r.ms < 25_000
+}
+
+test "a server that is gone is given up, and what is missing is known" {
+    let p = plan(100 * MB, 10 * MB, MB, 0)
+    let now: u64 = 0
+    while !p.lost() && now < 200_000 {
+        for o in p.hand(now) { if o is .Fetch { part, .. } { p.broke(part, false, now) } }
+        now += 50
+    }
+    assert p.lost() && now < 60_000
+    let missing: u64 = 0
+    for s in p.missing() { missing += s.to - s.from }
+    assert missing == 90 * MB && p.here == 10 * MB
+}
+
+test "a server that goes silent is noticed" {
+    let p = plan(100 * MB, 10 * MB, MB, 0)
+    let ids = [o for o in p.hand(0)]
+    assert ids.len() == 4
+    let dropped: u64 = 0
+    for turn in 1..40 { for o in p.look(turn * 300) { if o is .Drop { .. } { dropped += 1 } } }
+    assert dropped == 4 && p.parts.is_empty()
+}
+
+test "small files and nearly finished ones are left alone" {
+    assert worthwhile(100 * MB, 5 * MB, 5 * MB)
+    assert !worthwhile(100 * MB, 95 * MB, 5 * MB)
+    assert !worthwhile(2 * MB, MB, 10_000)
+    assert !worthwhile(0, 5 * MB, MB)
+}

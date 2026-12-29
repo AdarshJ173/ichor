@@ -1,0 +1,259 @@
+/// Fetching one file over several connections: how many are worth it, and which part each one gets.
+/// Nothing here knows the network or the clock. The shell says what came in and when; this answers what to do next.
+///
+/// It works the way fast loaders like Steam do: the file is cut in parts, a connection that is done takes the next
+/// one, and connections are only added for as long as they make the whole faster.
+namespace core.parallel
+
+/// How many it begins with.
+priv const START: u64 = 4
+/// No server gets more than this at once, however well they do. A matter of manners, not of speed.
+pub const MOST: u64 = 32
+/// A part should keep its connection busy for about this many seconds.
+priv const STINT: u64 = 4
+/// Asking for less than this is more asking than fetching.
+priv const LEAST: u64 = 1_048_576
+/// One look at the speed takes this many milliseconds.
+priv const ROUND: u64 = 800
+/// After this many looks without a gain, the connections added last were too many.
+priv const PATIENCE: u64 = 3
+/// After this many, it tries again: a line can get better.
+priv const AGAIN: u64 = 14
+/// A connection silent for this many milliseconds, while others work, is one the server doesn't want.
+priv const SILENCE: u64 = 6000
+/// So many failures in a row without a byte in between, and it is over.
+priv const STRIKES: u64 = 7
+
+@derive(Copy, Eq, Show)
+pub struct Span { pub from: u64, pub to: u64 }
+
+/// What one connection is fetching.
+@derive(Copy)
+pub struct Part {
+    pub id: u32
+    /// A lane keeps its connection open from one part to the next.
+    pub lane: u32
+    pub from: u64
+    pub to: u64
+    /// The next byte it waits for.
+    pub at: u64
+    /// Bytes per second, lately.
+    pub speed: u64 = 0
+    /// Where it was at the last look.
+    pub was: u64
+    /// When it last brought something, or when it was asked for.
+    pub heard: u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum Order {
+    /// Ask for these bytes in that lane.
+    Fetch { part: u32, lane: u32, from: u64, to: u64 }
+    /// That part ends here. Another one takes over from there.
+    Cut { part: u32, to: u64 }
+    /// Hang up.
+    Drop { part: u32 }
+}
+
+pub struct Plan {
+    pub size: u64
+    /// How many bytes are here.
+    pub here: u64
+    /// Everything before this has been handed out once.
+    pub given: u64
+    /// What has to be handed out again, because its connection broke.
+    pub holes: Vec<Span>
+    pub parts: Vec<Part>
+    /// How many connections it wants, and how many the server stands.
+    pub width: u64
+    pub most: u64
+    /// The last number of them that was worth it, and the speed that gave.
+    pub good: u64
+    pub best: u64
+    /// Bytes per second at the last look.
+    pub speed: u64 = 0
+    pub strikes: u64 = 0
+    flat: u64 = 0
+    mark: u64
+    marked: u64
+    looked: u64
+    wait: u64 = 0
+    next: u32 = 1
+}
+
+/// `have` bytes are here already, brought by a single connection at `speed` bytes per second.
+pub fn plan(size: u64, have: u64, speed: u64, now: u64) -> Plan {
+    Plan { size, here: have, given: have, holes: [], parts: [], width: START, most: MOST, good: 1, best: speed, mark: have, marked: now, looked: now }
+}
+
+/// Is it worth more than one connection? Only if there is still some time to win.
+pub fn worthwhile(size: u64, got: u64, speed: u64) -> bool { size > got && size - got > 2 * LEAST && (size - got) / max(speed, 1) >= 2 }
+
+/// Gives every free lane something to do.
+pub fn Plan.hand(mut p: Plan, now: u64) -> Vec<Order> {
+    let orders: Vec<Order> = []
+    while p.parts.len() < p.width && now >= p.wait {
+        if p.take() is .Some(span) { orders.push(p.ask(span, now)); continue }
+        // All of it is handed out. Whoever needs longest shares what is left, by how fast the two are.
+        let .Some(i) = p.last() else { break }
+        let slow = p.parts[i]
+        let rest = slow.to - slow.at
+        let usual = max(p.speed / max(p.parts.len(), 1), 1)
+        let cut = slow.at + mul_div(rest, slow.speed, slow.speed + usual)
+        p.parts[i].to = cut
+        orders.push(.Cut { part: slow.id, to: cut })
+        orders.push(p.ask(Span { from: cut, to: slow.to }, now))
+    }
+    orders
+}
+
+/// Part `id` has come as far as `at`.
+pub fn Plan.saw(mut p: Plan, id: u32, at: u64) {
+    let .Some(i) = p.index(id) else { return }
+    let now = min(at, p.parts[i].to)
+    if now <= p.parts[i].at { return }
+    p.here += now - p.parts[i].at
+    p.parts[i].at = now
+    p.strikes = 0
+}
+
+/// Call this a few times per second, after `saw`. It judges the speed and hangs up on those that bring nothing.
+pub fn Plan.look(mut p: Plan, now: u64) -> Vec<Order> {
+    let orders: Vec<Order> = []
+    let took = now - p.looked
+    if took == 0 { return orders }
+    p.looked = now
+    let quiet: Vec<u32> = []
+    for part in mut p.parts {
+        let came = part.at - part.was
+        part.was = part.at
+        part.speed = (part.speed + came * 1000 / took) / 2
+        if came > 0 { part.heard = now } else if now - part.heard > SILENCE { quiet.push(part.id) }
+    }
+    for id in quiet {
+        orders.push(.Drop { part: id })
+        p.broke(id, false, now)
+    }
+    p.judge(now)
+    orders
+}
+
+/// All of that part is here.
+pub fn Plan.done(mut p: Plan, id: u32) {
+    let .Some(i) = p.index(id) else { return }
+    p.saw(id, p.parts[i].to)
+    let _part = p.parts.remove(i) catch { NotFound { .. } => { return } }
+}
+
+/// The connection of that part broke, or the server `refused` it. What it didn't bring is handed out again.
+pub fn Plan.broke(mut p: Plan, id: u32, refused: bool, now: u64) {
+    let .Some(i) = p.index(id) else { return }
+    let part = p.parts.remove(i) catch { NotFound { .. } => { return } }
+    if part.at < part.to { p.holes.push(Span { from: part.at, to: part.to }) }
+    p.strikes += 1
+    let others = p.parts.len()
+    // Nothing came at all while others work: this server stands no more than those.
+    if others > 0 && (refused || part.at == part.from) {
+        p.most = others
+        p.width = min(p.width, others)
+        p.good = min(p.good, others)
+        return
+    }
+    if refused { p.most = 1; p.width = 1; p.good = 1 }
+    p.wait = now + 150 * (1 << min(p.strikes, 5))
+}
+
+pub fn Plan.over(p: Plan) -> bool { p.here >= p.size && p.parts.is_empty() && p.holes.is_empty() }
+
+/// The server is gone, or it wants nothing more to do with this.
+pub fn Plan.lost(p: Plan) -> bool { p.strikes >= STRIKES && p.parts.is_empty() }
+
+/// What is not here yet, in order. Enough to go on later.
+pub fn Plan.missing(p: Plan) -> Vec<Span> {
+    let all = p.holes.clone()
+    for part in p.parts { if part.at < part.to { all.push(Span { from: part.at, to: part.to }) } }
+    if p.given < p.size { all.push(Span { from: p.given, to: p.size }) }
+    all.sort_by_key(|s| s.from)
+    all
+}
+
+priv fn Plan.index(p: Plan, id: u32) -> Option<u64> {
+    for i in 0..p.parts.len() { if p.parts[i].id == id { return .Some(i) } }
+    .None
+}
+
+priv fn Plan.ask(mut p: Plan, span: Span, now: u64) -> Order {
+    let lane: u32 = 0
+    while p.uses(lane) { lane += 1 }
+    let id = p.next
+    p.next += 1
+    p.parts.push(Part { id, lane, from: span.from, to: span.to, at: span.from, was: span.from, heard: now })
+    .Fetch { part: id, lane, from: span.from, to: span.to }
+}
+
+priv fn Plan.uses(p: Plan, lane: u32) -> bool {
+    for part in p.parts { if part.lane == lane { return true } }
+    false
+}
+
+/// The next piece of the file nobody is fetching.
+priv fn Plan.take(mut p: Plan) -> Option<Span> {
+    let much = p.stint()
+    if !p.holes.is_empty() {
+        let hole = p.holes[0]
+        if hole.to - hole.from <= much + LEAST { let _hole = p.holes.remove(0) catch { NotFound { .. } => { return .None } } }
+        else { p.holes[0].from = hole.from + much; return .Some(Span { from: hole.from, to: hole.from + much }) }
+        return .Some(hole)
+    }
+    if p.given >= p.size { return .None }
+    let from = p.given
+    p.given = if p.size - from <= much + LEAST { p.size } else { from + much }
+    .Some(Span { from, to: p.given })
+}
+
+/// How much one connection gets: enough to keep it busy, but less towards the end so that all get done together.
+priv fn Plan.stint(p: Plan) -> u64 {
+    let each = p.best / max(p.good, 1)
+    let share = (p.size - p.given) / (2 * p.width)
+    max(LEAST, min(each * STINT, share))
+}
+
+/// The part that takes longest from here, if it is worth sharing.
+priv fn Plan.last(p: Plan) -> Option<u64> {
+    let found: Option<u64> = .None
+    let longest: u64 = 900
+    for i in 0..p.parts.len() {
+        let rest = p.parts[i].to - p.parts[i].at
+        // One that has not begun yet has no speed to judge.
+        if rest < LEAST / 16 || p.parts[i].at == p.parts[i].from { continue }
+        let ms = mul_div(rest, 1000, max(p.parts[i].speed, 1))
+        if ms > longest { longest = ms; found = .Some(i) }
+    }
+    found
+}
+
+/// Did the connections added last make it faster? Then more of them, else back to the number that did.
+priv fn Plan.judge(mut p: Plan, now: u64) {
+    if now < p.marked + ROUND { return }
+    p.speed = (p.here - p.mark) * 1000 / (now - p.marked)
+    p.mark = p.here
+    p.marked = now
+    if p.speed > p.best + p.best / 12 {
+        p.best = p.speed
+        p.good = max(p.parts.len(), 1)
+        p.flat = 0
+        p.width = min(p.good * 2, p.most)
+        return
+    }
+    p.flat += 1
+    if p.flat == PATIENCE { p.width = min(p.good, p.most) }
+    if p.flat >= AGAIN {
+        p.flat = 0
+        p.best = p.speed
+        p.width = min(p.good + max(p.good / 2, 1), p.most)
+    }
+}
+
+priv fn mul_div(a: u64, b: u64, c: u64) -> u64 { (a.to_f64() * b.to_f64() / max(c, 1).to_f64()).to_u64() }
+priv fn max(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
+priv fn min(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
