@@ -63,6 +63,18 @@ window.ichor .rows { padding: 3px 10px 8px; }
 window.ichor .row { padding-right: 6px; border-radius: 8px; color: var(--dim); }
 window.ichor button.face { min-width: 0; color: inherit; font-weight: inherit; }
 window.ichor .row button.face { padding: 0 4px 0 10px; min-height: 36px; }
+/* In the hand, and where it would land. */
+window.ichor .row.held, window.ichor .tile.held, window.ichor button.dot.held { opacity: .35; }
+window.ichor .row.drop-before, window.ichor .row.drop-after { background-image: linear-gradient(var(--accent-color), var(--accent-color)); background-size: 100% 2px; background-repeat: no-repeat; background-position: 0 0; }
+window.ichor .row.drop-after { background-position: 0 100%; }
+window.ichor .tile.drop-before { box-shadow: -4px 0 0 -1px var(--accent-color); }
+window.ichor .tile.drop-after { box-shadow: 4px 0 0 -1px var(--accent-color); }
+window.ichor button.dot.drop-before { box-shadow: -2px 0 0 var(--accent-color); }
+window.ichor button.dot.drop-after { box-shadow: 2px 0 0 var(--accent-color); }
+window.ichor button.dot.drop-here { background: var(--accent-bg-color); color: var(--accent-fg-color); opacity: 1; }
+window.ichor .vacant { border-radius: 9px; outline: 1.5px dashed alpha(var(--accent-color), .5); outline-offset: -3px; color: var(--accent-color); }
+window.ichor .vacant.drop-here { background: alpha(var(--accent-color), .14); outline-style: solid; }
+window.ichor .rail :drop(active) { box-shadow: none; }
 window.ichor .row.on { background: var(--surface); color: var(--ink); box-shadow: var(--lift); font-weight: 520; }
 window.ichor .row.busy label { opacity: .68; }
 window.ichor .row.private, window.ichor .private { color: var(--private); }

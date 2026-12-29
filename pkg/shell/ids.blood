@@ -79,6 +79,11 @@ pub const VOICE_OK: u32 = 214
 /// Everything that lies over the page.
 pub const STAGE: u32 = 215
 
+/// The kinds of things that can be dragged. Each lands only where its kind is welcome.
+pub const DRAG_TASK: u32 = 1
+pub const DRAG_TAB: u32 = 2
+pub const DRAG_SPACE: u32 = 3
+
 pub const TAB_BLOCK: u32 = 16
 pub const FIRST_TAB: u32 = 16
 
@@ -117,6 +122,7 @@ pub const SPACE_DOT: u32 = 11
 pub const SPACE_DOT_SIGN: u32 = 12
 pub const SPACE_GRID: u32 = 13
 pub const SPACE_FACE: u32 = 14
+pub const SPACE_NEW_NAME: u32 = 15
 
 pub fn space(id: u32, part: u32) -> u32 { SPACE_BASE + id * TAB_BLOCK + part }
 pub fn is_space(id: u32) -> bool { id >= SPACE_BASE && id < FILE_BASE }

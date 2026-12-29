@@ -94,12 +94,17 @@ pub fn Browser.step_space(mut b: Browser, back: bool) needs { gtkweb.Sys } {
 }
 
 pub fn Browser.move_space(mut b: Browser, by: i64) needs { gtkweb.Sys } {
-    let to = b.space.to_i64() + by
-    if to < 0 || to >= b.spaces.len().to_i64() { return }
-    let s = b.spaces.remove(b.space) catch { NotFound { .. } => { return } }
+    b.place_space(b.space, b.space.to_i64() + by)
+}
+
+/// Puts a space somewhere else in the row. The one in front stays in front.
+pub fn Browser.place_space(mut b: Browser, at: u64, to: i64) needs { gtkweb.Sys } {
+    if to < 0 || to >= b.spaces.len().to_i64() || to.to_u64() == at { return }
+    let front = b.here()
+    let s = b.spaces.remove(at) catch { NotFound { .. } => { return } }
     let id = s.id
     b.spaces.insert(to.to_u64(), move s) catch { NotFound { .. } => { return } }
-    b.space = to.to_u64()
+    b.space = b.find_space(front) ?? 0
     gtkweb.Sys.page_insert(shell.ids.SPACES, shell.ids.space(id, shell.ids.SPACE_PAGE), to.to_i32())
     gtkweb.Sys.insert(shell.ids.SWITCHER, shell.ids.space(id, shell.ids.SPACE_DOT), to.to_i32())
     b.changed()

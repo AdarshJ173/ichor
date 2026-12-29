@@ -281,6 +281,8 @@ static void on_page(AdwCarousel *c, guint at, gpointer id) {
 void ic_carousel(uint32_t id) {
     GtkWidget *c = WIDGET(id);
     if (!c || !ADW_IS_CAROUSEL(c)) return;
+    // Two fingers move between spaces. The mouse drags tabs here: with both, the spaces would snap back after a drag.
+    adw_carousel_set_allow_mouse_drag(ADW_CAROUSEL(c), FALSE);
     g_signal_connect(c, "notify::position", G_CALLBACK(sync_shade), NULL);
     g_signal_connect(c, "page-changed", G_CALLBACK(on_page), DATA(id));
 }
@@ -293,10 +295,29 @@ void ic_page_insert(uint32_t carousel, uint32_t page, int32_t at) {
     sync_wide(p);
 }
 
+static gboolean slide_there(GtkWidget *c, GdkFrameClock *clock, gpointer page) {
+    (void)clock;
+    if (gtk_widget_get_parent(page) == c) adw_carousel_scroll_to(ADW_CAROUSEL(c), page, TRUE);
+    return G_SOURCE_REMOVE;
+}
+
+// A carousel goes to where a page was last laid out. Asked for a new one too early, it stays on the first page and
+// reports that, as if a person had moved there. In a frame the layout comes next, out of sight it is done here.
 void ic_page_show(uint32_t carousel, uint32_t page, int32_t slide) {
     GtkWidget *c = WIDGET(carousel), *p = WIDGET(page);
-    if (c && p && ADW_IS_CAROUSEL(c) && gtk_widget_get_parent(p) == c)
-        adw_carousel_scroll_to(ADW_CAROUSEL(c), p, slide != 0);
+    if (!c || !p || !ADW_IS_CAROUSEL(c) || gtk_widget_get_parent(p) != c) return;
+    if (gtk_widget_get_mapped(c) && slide) {
+        gtk_widget_add_tick_callback(c, slide_there, g_object_ref(p), g_object_unref);
+        return;
+    }
+    int w = gtk_widget_get_width(c), h = gtk_widget_get_height(c), least = 0;
+    graphene_point_t at = GRAPHENE_POINT_INIT_ZERO;
+    if (gtk_widget_get_parent(c)) (void)!gtk_widget_compute_point(c, gtk_widget_get_parent(c), &GRAPHENE_POINT_INIT(0, 0), &at);
+    gtk_widget_measure(c, GTK_ORIENTATION_HORIZONTAL, -1, &least, NULL, NULL, NULL);
+    w = MAX(w, least);
+    gtk_widget_measure(c, GTK_ORIENTATION_VERTICAL, w, &least, NULL, NULL, NULL);
+    gtk_widget_allocate(c, w, MAX(h, least), -1, gsk_transform_translate(NULL, &at));
+    adw_carousel_scroll_to(ADW_CAROUSEL(c), p, FALSE);
 }
 
 // Two washes, 0xRRGGBB each, for the light and the dark sidebar. 0 is no wash.

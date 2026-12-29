@@ -1,0 +1,59 @@
+/// Tabs, pins, favorites and spaces that are picked up with the pointer and put down somewhere else.
+namespace shell
+
+/// The widget something fell on, and between which of its children, or -1 when it has no places.
+@derive(Copy)
+pub struct Dropped { pub on: u32 = 0, pub place: i64 = -1 }
+
+/// Something is in the hand, or was let go. Only then it moves: until the hand is empty its row has to stay.
+pub fn Browser.carry(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys } {
+    if on { b.dropped = Dropped {} }
+    if shell.ids.is_space(id) {
+        if !on && b.dropped.on == shell.ids.SWITCHER && b.find_space(shell.ids.space_of(id)) is .Some(at) { b.place_space(at, b.dropped.place) }
+        return
+    }
+    b.make_room(on)
+    if on || b.dropped.on == 0 { return }
+    let .Some(at) = b.index_of(shell.ids.tab(id)) else { return }
+    b.land(at, b.dropped)
+}
+
+priv fn Browser.no_stars(b: Browser) -> bool { b.section(core.session.STAR, b.jar(b.space)).is_empty() }
+priv fn Browser.no_pins(b: Browser) -> bool { b.section(core.session.PIN, b.here()).is_empty() }
+
+/// The first favorite and the first pin need a place to go. While a tab is in the hand, the name of the space and the
+/// button for a new tab are those places. Nothing moves for it.
+priv fn Browser.make_room(b: Browser, on: bool) needs { gtkweb.Sys } {
+    let head = shell.ids.space(b.here(), shell.ids.SPACE_HEAD)
+    let new = shell.ids.space(b.here(), shell.ids.SPACE_NEW)
+    let (star, pin) = (on && b.no_stars(), on && b.no_pins())
+    gtkweb.Sys.class(head, "vacant", if star { 1 } else { 0 })
+    gtkweb.Sys.class(new, "vacant", if pin { 1 } else { 0 })
+    gtkweb.Sys.text(shell.ids.space(b.here(), shell.ids.SPACE_NEW_NAME), if pin { "Pin it" } else { "New tab" })
+    if star {
+        gtkweb.Sys.text(shell.ids.space(b.here(), shell.ids.SPACE_NAME), "Add to favorites")
+        gtkweb.Sys.sign(shell.ids.space(b.here(), shell.ids.SPACE_SIGN), ":star")
+    } else { shell.chrome.dress(b.spaces[b.space]) }
+}
+
+priv fn Browser.land(mut b: Browser, at: u64, d: Dropped) needs { gtkweb.Sys } {
+    if !shell.ids.is_space(d.on) { return }
+    let owner = shell.ids.space_of(d.on)
+    let place = std.num.max(d.place, 0).to_u64()
+    match shell.ids.part(d.on) {
+        shell.ids.SPACE_GRID => b.file(at, core.session.STAR, owner, place)
+        shell.ids.SPACE_PINS => b.file(at, core.session.PIN, owner, place)
+        shell.ids.SPACE_TABS => b.file(at, core.session.TAB, owner, place)
+        shell.ids.SPACE_HEAD => if b.no_stars() { b.file(at, core.session.STAR, b.jar(b.space), 0) } else { b.file(at, core.session.PIN, owner, 0) }
+        shell.ids.SPACE_NEW => b.file(at, if b.no_pins() { core.session.PIN } else { core.session.TAB }, owner, 0)
+        // On the sign of a space: it goes there, and the person stays.
+        shell.ids.SPACE_DOT => {
+            if owner == b.here() && b.tabs[at].kind != core.session.STAR { return }
+            let kind = if b.tabs[at].kind == core.session.PIN { core.session.PIN } else { core.session.TAB }
+            let title = core.session.short(b.tabs[at].label(), 40)
+            b.file(at, kind, owner, if kind == core.session.PIN { core.session.LIMIT } else { b.fresh_place() })
+            if b.find_space(owner) is .Some(there) { gtkweb.Sys.toast("“$title” is in ${b.spaces[there].name} now") }
+        }
+        _ => ()
+    }
+}

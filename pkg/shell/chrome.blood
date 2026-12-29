@@ -23,6 +23,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.STARS, "stars")
     gtkweb.Sys.bind(shell.ids.SWITCHER, "switcher")
     gtkweb.Sys.bind(shell.ids.MAKE, "make")
+    gtkweb.Sys.landing(shell.ids.SWITCHER, shell.ids.DRAG_SPACE)
     gtkweb.Sys.carousel(shell.ids.SPACES)
     gtkweb.Sys.bind(shell.ids.PAGES, "pages")
     gtkweb.Sys.bind(shell.ids.STAGE, "stage")
@@ -170,12 +171,12 @@ pub fn add_space(id: u32, at: u64) needs { gtkweb.Sys } {
                             <property name='spacing'>10</property>
                             <style><class name='mid'/></style>
                             <child><object class='GtkImage'><property name='icon-name'>ic-plus</property></object></child>
-                            <child><object class='GtkLabel'><property name='label'>New tab</property><property name='xalign'>0</property><property name='hexpand'>1</property><style><class name='wide'/></style></object></child>
+                            <child><object class='GtkLabel' id='n${n + shell.ids.SPACE_NEW_NAME}'><property name='label'>New tab</property><property name='xalign'>0</property><property name='hexpand'>1</property><style><class name='wide'/></style></object></child>
                           </object>
                         </child>
                       </object>
                     </child>
-                    <child><object class='GtkBox' id='n${n + shell.ids.SPACE_TABS}'><property name='orientation'>vertical</property><property name='spacing'>2</property><style><class name='rows'/></style></object></child>
+                    <child><object class='GtkBox' id='n${n + shell.ids.SPACE_TABS}'><property name='orientation'>vertical</property><property name='vexpand'>1</property><property name='spacing'>2</property><style><class name='rows'/></style></object></child>
                   </object>
                 </child>
               </object>
@@ -191,6 +192,8 @@ pub fn add_space(id: u32, at: u64) needs { gtkweb.Sys } {
         """)
     gtkweb.Sys.presses(n + shell.ids.SPACE_HEAD)
     gtkweb.Sys.presses(n + shell.ids.SPACE_DOT)
+    for part in [shell.ids.SPACE_HEAD, shell.ids.SPACE_PINS, shell.ids.SPACE_NEW, shell.ids.SPACE_TABS, shell.ids.SPACE_DOT] { gtkweb.Sys.landing(n + part, shell.ids.DRAG_TAB) }
+    gtkweb.Sys.drag(n + shell.ids.SPACE_DOT, shell.ids.DRAG_SPACE)
     gtkweb.Sys.page_insert(shell.ids.SPACES, n, at.to_i32())
     gtkweb.Sys.insert(shell.ids.SWITCHER, n + shell.ids.SPACE_DOT, at.to_i32())
 }
@@ -212,6 +215,7 @@ pub fn add_grid(owner: u32) needs { gtkweb.Sys } {
         </interface>
         """)
     gtkweb.Sys.add(shell.ids.STARS, shell.ids.space(owner, shell.ids.SPACE_GRID))
+    gtkweb.Sys.landing(shell.ids.space(owner, shell.ids.SPACE_GRID), shell.ids.DRAG_TAB)
 }
 
 /// How a space looks: its name, its mark, its color.
@@ -238,6 +242,7 @@ pub fn add_row(t: shell.Tab, at: u64) needs { gtkweb.Sys } {
     let title = t.label()
     gtkweb.Sys.box_new(row, 0, 0)
     gtkweb.Sys.presses(row)
+    gtkweb.Sys.drag(row, shell.ids.DRAG_TAB)
     gtkweb.Sys.hint(row, title)
     gtkweb.Sys.button(face)
     gtkweb.Sys.class(face, "face", 1)

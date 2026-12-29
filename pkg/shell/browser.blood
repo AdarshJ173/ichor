@@ -71,6 +71,8 @@ pub struct Browser {
     pub hit: u64 = 0
     pub hits_built: bool = false
     pub prefs: core.preferences.Settings = core.preferences.Settings {}
+    /// Where the tab or space in the hand was let go.
+    pub dropped: Dropped = Dropped {}
     /// The page that changes them.
     pub pane: Pane = Pane {}
     /// The AIs, one for each tab that ever had a task, and the number the next question or look gets.
@@ -257,8 +259,8 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         }
         gtkweb.EV_PICK => { if shell.ids.is_setting(ev.id) && ev.a >= 0 { b.settings_pick(ev.id, ev.a.to_u64()) } }
         gtkweb.EV_BLUR => { if shell.ids.is_todo(ev.id) { b.todo_blur(ev.id, text) } }
-        gtkweb.EV_DRAG => { if shell.ids.is_todo(ev.id) { b.todo_drag(ev.a != 0) } }
-        gtkweb.EV_DROP => { b.todo_drop(ev.id, ev.a.to_u32(), ev.b) }
+        gtkweb.EV_DRAG => { if shell.ids.is_todo(ev.id) { b.todo_drag(ev.a != 0) } else { b.carry(ev.id, ev.a != 0) } }
+        gtkweb.EV_DROP => { if shell.ids.is_todo(ev.id) { b.todo_drop(ev.id, ev.a.to_u32(), ev.b) } else { b.dropped = Dropped { on: ev.id, place: ev.b } } }
         gtkweb.EV_PAGE => { if ev.id == shell.ids.SPACES && ev.a >= 0 { b.enter(ev.a.to_u64()) } }
         gtkweb.EV_PRESS => { b.press(ev) }
         gtkweb.EV_CLICK => {

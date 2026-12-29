@@ -68,8 +68,29 @@ void ic_drag(uint32_t id, uint32_t kind) {
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(s));
 }
 
-// Between which children of a box a point lies. The one in the hand doesn't count.
+// The same for tiles in rows, which are read like words.
+static int32_t place_in_grid(GtkWidget *grid, double x, double y, gboolean show) {
+    GtkWidget *moving = WIDGET(held), *next = NULL, *last = NULL;
+    graphene_rect_t near = {0}, end = {0};
+    int32_t n = 0;
+    for (GtkWidget *c = gtk_widget_get_first_child(grid); c; c = gtk_widget_get_next_sibling(c)) {
+        graphene_rect_t r;
+        if (c == moving || !gtk_widget_get_visible(c) || !gtk_widget_compute_bounds(c, grid, &r)) continue;
+        gboolean before = r.origin.y + r.size.height < y || (r.origin.y <= y && r.origin.x + r.size.width / 2 < x);
+        // Children come in the order they were added, not in the one they are shown in.
+        #define FIRST(a, b) ((a).origin.y < (b).origin.y || ((a).origin.y == (b).origin.y && (a).origin.x < (b).origin.x))
+        if (before) { n++; if (!last || FIRST(end, r)) { last = c; end = r; } }
+        else if (!next || FIRST(r, near)) { next = c; near = r; }
+        #undef FIRST
+    }
+    if (show) mark_near(next ? next : last ? last : grid, next ? "drop-before" : last ? "drop-after" : "drop-here");
+    return n;
+}
+
+// Between which children of a box a point lies. The one in the hand doesn't count. Anything else is one place, -1.
 static int32_t place_at(GtkWidget *box, double x, double y, gboolean show) {
+    if (GTK_IS_GRID(box)) return place_in_grid(box, x, y, show);
+    if (!GTK_IS_BOX(box)) { if (show) mark_near(box, "drop-here"); return -1; }
     GtkWidget *moving = WIDGET(held), *last = NULL;
     gboolean across = gtk_orientable_get_orientation(GTK_ORIENTABLE(box)) == GTK_ORIENTATION_HORIZONTAL;
     int32_t n = 0;
@@ -88,8 +109,14 @@ static int32_t place_at(GtkWidget *box, double x, double y, gboolean show) {
     return n;
 }
 
-static GdkDragAction on_hover(GtkDropTarget *t, double x, double y, gpointer kind) {
-    if (held_kind != ID(kind)) return 0;
+// What doesn't belong here passes on to what is around it.
+static gboolean on_offer(GtkDropTarget *t, GdkDrop *drop, gpointer kind) {
+    (void)t; (void)drop;
+    return held && held_kind == ID(kind);
+}
+
+static GdkDragAction on_hover(GtkDropTarget *t, double x, double y, gpointer unused) {
+    (void)unused;
     place_at(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(t)), x, y, TRUE);
     return GDK_ACTION_MOVE;
 }
@@ -102,20 +129,20 @@ static void on_hover_end(GtkDropTarget *t, gpointer unused) {
 static gboolean on_drop(GtkDropTarget *t, const GValue *value, double x, double y, gpointer id) {
     (void)value;
     GtkWidget *box = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(t));
-    if (!held || held_kind != ID(g_object_get_data(G_OBJECT(t), "ic-kind"))) return FALSE;
+    if (!held) return FALSE;
     push(EV_DROP, ID(id), held, place_at(box, x, y, FALSE), NULL);
     unmark();
     return TRUE;
 }
 
-// Lets things of that kind land in a box. EV_DROP says what came and between which children.
+// Lets things of that kind land in a box or a grid, or on anything else. EV_DROP says what came and between which children.
 void ic_landing(uint32_t id, uint32_t kind) {
     GtkWidget *w = WIDGET(id);
-    if (!w || !GTK_IS_BOX(w)) return;
+    if (!w) return;
     GtkDropTarget *t = gtk_drop_target_new(held_type(), GDK_ACTION_MOVE);
-    g_object_set_data(G_OBJECT(t), "ic-kind", DATA(kind));
-    g_signal_connect(t, "enter", G_CALLBACK(on_hover), DATA(kind));
-    g_signal_connect(t, "motion", G_CALLBACK(on_hover), DATA(kind));
+    g_signal_connect(t, "accept", G_CALLBACK(on_offer), DATA(kind));
+    g_signal_connect(t, "enter", G_CALLBACK(on_hover), NULL);
+    g_signal_connect(t, "motion", G_CALLBACK(on_hover), NULL);
     g_signal_connect(t, "leave", G_CALLBACK(on_hover_end), NULL);
     g_signal_connect(t, "drop", G_CALLBACK(on_drop), DATA(id));
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(t));

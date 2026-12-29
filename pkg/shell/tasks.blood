@@ -2,8 +2,6 @@
 /// and a view is nothing but the boxes the cards are put in.
 namespace shell.tasks
 
-/// The kind of thing a task is while it is dragged.
-priv const KIND: u32 = 1
 /// Done tasks pile up. The newest of them are enough to look at.
 priv const DONE_SHOWN: u64 = 30
 
@@ -130,7 +128,7 @@ pub fn build() needs { gtkweb.Sys } {
         """)
     gtkweb.Sys.voice_bind(shell.ids.TODO_ADD, 1)
     for view in 0..3 {
-        for g in 0..core.todo.groups(view.to_u32()) { gtkweb.Sys.landing(shell.ids.place(shell.ids.PLACE, view.to_u32(), g), KIND) }
+        for g in 0..core.todo.groups(view.to_u32()) { gtkweb.Sys.landing(shell.ids.place(shell.ids.PLACE, view.to_u32(), g), shell.ids.DRAG_TASK) }
     }
 }
 
@@ -262,7 +260,7 @@ priv fn add(number: u32) needs { gtkweb.Sys } {
         </interface>
         """)
     gtkweb.Sys.presses(n)
-    gtkweb.Sys.drag(n, KIND)
+    gtkweb.Sys.drag(n, shell.ids.DRAG_TASK)
 }
 
 pub fn remove(number: u32) needs { gtkweb.Sys } {

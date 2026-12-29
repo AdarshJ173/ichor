@@ -89,9 +89,16 @@ class Seat:
         time.sleep(0.05)
 
     def drag(self, start, end, pause=None):
-        """Picks something up at `start` and puts it down at `end`, in small steps like a hand. `pause` runs before letting go."""
+        """Picks something up at `start` and puts it down at `end`, in small steps like a hand. `pause` runs before letting go.
+        When `end` is a function, it says where to go once the thing is in the hand."""
         self.move(*start)
         self._session("NotifyPointerButton", "(ib)", LEFT, True)
+        if callable(end):
+            for i in range(6):
+                self._session("NotifyPointerMotionRelative", "(dd)", 0.0, 3.0)
+                time.sleep(0.02)
+            time.sleep(0.3)
+            start, end = (start[0], start[1] + 18), end()
         for i in range(1, 13):
             # The pointer has to leave the spot slowly first: that is what makes it a drag.
             self._session("NotifyPointerMotionRelative", "(dd)", (end[0] - start[0]) / 12, (end[1] - start[1]) / 12)
