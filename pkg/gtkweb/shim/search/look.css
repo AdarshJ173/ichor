@@ -1,0 +1,15 @@
+window.search headerbar { background: #ffffff; box-shadow: none; border-bottom: 1px solid #e8e8e8; min-height: 38px; padding: 0 6px; }
+window.search button.tab { background: none; border: none; box-shadow: none; color: #8c8c8c; padding: 3px 12px; margin: 0 1px; border-radius: 8px; font-weight: 500; min-height: 0; }
+window.search button.tab:hover { background: #f6f6f6; color: #171717; }
+window.search button.tab.current { background: #efefef; color: #171717; }
+window.search .field { background: #ffffff; border: 1px solid #e8e8e8; border-radius: 14px; padding: 10px; margin-top: 80px; box-shadow: 0 12px 40px rgba(0,0,0,0.12); }
+window.search .field entry { background: none; border: none; box-shadow: none; outline: none; font-size: 17px; min-width: 520px; color: #171717; }
+window.search .field entry.refused { color: #b4530a; }
+
+window.search.dark headerbar { background: #1c1c1c; border-bottom-color: #333333; }
+window.search.dark button.tab { color: #949494; }
+window.search.dark button.tab:hover { background: #262626; color: #ededed; }
+window.search.dark button.tab.current { background: #2d2d2d; color: #ededed; }
+window.search.dark .field { background: #1c1c1c; border-color: #333333; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+window.search.dark .field entry { color: #ededed; }
+window.search.dark .field entry.refused { color: #fabf24; }
