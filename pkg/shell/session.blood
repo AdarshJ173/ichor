@@ -53,13 +53,18 @@ priv fn Browser.restore(mut b: Browser) -> u32 needs { gtkweb.Sys } {
     for s in saved.spaces {
         b.put_space(Space { id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart }, b.spaces.len())
     }
+    for f in saved.folders {
+        b.folders.push(core.session.Folder { id: f.id, name: f.name.clone(), shut: f.shut })
+        b.next_folder = std.num.max(b.next_folder, f.id + 1)
+    }
+    b.restoring = true
     // Which key each saved tab got; 0 for those that stay behind.
     let keys: Vec<u32> = []
     for t in saved.tabs {
         if t.kind == core.session.TAB && !b.prefs.restore { keys.push(0); continue }
         let key = b.next_key
         b.next_key += 1
-        b.put(Tab { key, kind: t.kind, space: t.space, url: t.url.clone(), title: t.title.clone(), home: t.home.clone(), name: t.name.clone(), noted: core.history.page_of(t.url) }, core.session.LIMIT)
+        b.put(Tab { key, kind: t.kind, space: t.space, url: t.url.clone(), title: t.title.clone(), home: t.home.clone(), name: t.name.clone(), folder: t.folder, noted: core.history.page_of(t.url) }, core.session.LIMIT)
         keys.push(key)
     }
     for i in 0..b.spaces.len() {
@@ -69,7 +74,8 @@ priv fn Browser.restore(mut b: Browser) -> u32 needs { gtkweb.Sys } {
     for p in saved.pairs { if keys[p.left] != 0 && keys[p.right] != 0 { b.pairs.push(Pair { left: keys[p.left], right: keys[p.right], share: p.share }) } }
     b.join()
     b.go_to(saved.space)
-    for i in 0..b.spaces.len() { b.fold(i) }
+    b.restoring = false
+    for i in 0..b.spaces.len() { b.group(b.spaces[i].id, false); b.fold(i) }
     if saved.active < keys.len() { keys[saved.active] } else { 0 }
 }
 
@@ -90,13 +96,14 @@ pub fn Browser.shape(b: Browser) -> core.session.Shape {
         let url = if core.session.restorable(t.url) { t.url.clone() } else { t.home.clone() }
         if !core.session.restorable(url) { continue }
         keys.push(t.key)
-        saved.tabs.push(core.session.Entry { url, title: core.session.caption(t.title), kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone() })
+        saved.tabs.push(core.session.Entry { url, title: core.session.caption(t.title), kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone(), folder: t.folder })
     }
     saved.active = place_in(keys, b.shown)
     for p in b.pairs {
         let (left, right) = (place_in(keys, p.left), place_in(keys, p.right))
         if left < keys.len() && right < keys.len() { saved.pairs.push(core.session.Pair { left, right, share: p.share }) }
     }
+    saved.folders = [core.session.Folder { id: f.id, name: f.name.clone(), shut: f.shut } for f in b.folders if !b.inside(f.id).is_empty()]
     for s in b.spaces {
         let last = place_in(keys, s.last)
         saved.spaces.push(core.session.Space {

@@ -1,0 +1,179 @@
+/// Folders: a name over pins that stand next to each other. A folder begins with its first pin and is gone with its last.
+namespace shell
+
+/// The pins in a folder, from top to bottom.
+pub fn Browser.inside(b: Browser, folder: u32) -> Vec<u64> {
+    if folder == 0 { return [] }
+    [i for i in 0..b.tabs.len() if b.tabs[i].folder == folder]
+}
+
+pub fn Browser.folder_at(b: Browser, id: u32) -> Option<u64> {
+    for i in 0..b.folders.len() { if b.folders[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// The folders a space shows, from top to bottom.
+pub fn Browser.folders_of(b: Browser, owner: u32) -> Vec<u64> {
+    let all: Vec<u64> = []
+    let above: u32 = 0
+    for i in b.section(core.session.PIN, owner) {
+        let folder = b.tabs[i].folder
+        if folder != above { if b.folder_at(folder) is .Some(k) { all.push(k) } }
+        above = folder
+    }
+    all
+}
+
+/// Where in its section a tab may stand, and in which folder: beside the others of its folder, never in the middle of another.
+pub fn Browser.fit(b: Browser, t: Tab, place: u64) -> (u64, u32) {
+    let near = b.section(t.kind, t.space)
+    let row = std.num.min(place, near.len())
+    if t.kind != core.session.PIN { return (row, 0) }
+    let mates = b.inside(t.folder)
+    if !mates.is_empty() && b.tabs[mates[0]].space == t.space {
+        let first = b.place_of(mates[0])
+        return (std.num.clamp(row, first, first + mates.len()), t.folder)
+    }
+    while row > 0 && row < near.len() && b.tabs[near[row]].folder != 0 && b.tabs[near[row]].folder == b.tabs[near[row - 1]].folder { row += 1 }
+    (row, if mates.is_empty() { t.folder } else { 0 })
+}
+
+/// Shows the pins of a space under their folders. Without any there is nothing to do, unless the last one was `left` just now.
+pub fn Browser.group(b: Browser, owner: u32, left: bool) needs { gtkweb.Sys } {
+    if b.restoring || (!left && b.folders_of(owner).is_empty()) { return }
+    let list = shell.ids.space(owner, shell.ids.SPACE_PINS)
+    let outside: Vec<u32> = []
+    let above: u32 = 0
+    for i in b.section(core.session.PIN, owner) {
+        let folder = b.tabs[i].folder
+        if folder == 0 { outside.push(shell.ids.of(b.tabs[i].key, shell.ids.PART_ROW)) }
+        else if folder != above {
+            let box = shell.ids.folder(folder, shell.ids.FOLDER_BOX)
+            if gtkweb.Sys.exists(box) == 0 { shell.chrome.add_folder(folder); gtkweb.Sys.insert(list, box, 0); b.dress_folder(folder) }
+            gtkweb.Sys.arrange(shell.ids.folder(folder, shell.ids.FOLDER_ROWS), [shell.ids.of(b.tabs[k].key, shell.ids.PART_ROW) for k in b.inside(folder)])
+            outside.push(box)
+        }
+        above = folder
+    }
+    gtkweb.Sys.arrange(list, outside)
+    for f in b.folders { if b.inside(f.id).is_empty() { gtkweb.Sys.drop_object(shell.ids.folder(f.id, shell.ids.FOLDER_BOX)) } }
+    if b.find_space(owner) is .Some(at) { b.fold(at) }
+}
+
+pub fn Browser.dress_folder(b: Browser, id: u32) needs { gtkweb.Sys } {
+    let .Some(k) = b.folder_at(id) else { return }
+    let f = b.folders[k]
+    gtkweb.Sys.text(shell.ids.folder(id, shell.ids.FOLDER_NAME), f.name)
+    gtkweb.Sys.hint(shell.ids.folder(id, shell.ids.FOLDER_HEAD), f.name)
+    gtkweb.Sys.icon(shell.ids.folder(id, shell.ids.FOLDER_SIGN), if f.shut { "folder" } else { "folder-open" })
+}
+
+/// Opens or shuts a folder. A pin on screen stays in sight either way.
+pub fn Browser.toggle_folder(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    let .Some(k) = b.folder_at(id) else { return }
+    b.folders[k].shut = !b.folders[k].shut
+    b.dress_folder(id)
+    let inside = b.inside(id)
+    if !inside.is_empty() { if b.find_space(b.tabs[inside[0]].space) is .Some(at) { b.fold(at) } }
+    b.changed()
+}
+
+priv fn Browser.new_folder(mut b: Browser, move name: str, shut: bool) -> u32 {
+    let id = b.next_folder
+    b.next_folder += 1
+    b.folders.push(core.session.Folder { id, name, shut })
+    id
+}
+
+/// Puts a tab into a folder as its last pin, or into a new one that asks for its name.
+pub fn Browser.put_in(mut b: Browser, at: u64, folder: u32) needs { gtkweb.Sys } {
+    let key = b.tabs[at].key
+    if folder != 0 { b.file_in(at, core.session.PIN, b.tabs[at].space, core.session.LIMIT, folder); return }
+    let id = b.new_folder("New folder", false)
+    b.file_in(at, core.session.PIN, b.tabs[at].space, if b.tabs[at].kind == core.session.PIN { b.place_of(at) } else { core.session.LIMIT }, id)
+    if b.index_of(key) is .Some(i) { if b.tabs[i].folder == id { b.ask_folder_name(id) } }
+}
+
+/// Files a tab as the pin above another one, or as the last.
+priv fn Browser.file_above(mut b: Browser, at: u64, owner: u32, next: u32, folder: u32) needs { gtkweb.Sys } {
+    let place = core.session.LIMIT
+    if b.index_of(next) is .Some(n) {
+        place = b.place_of(n)
+        // It leaves its old place first.
+        if at < n && b.tabs[at].kind == core.session.PIN && b.tabs[at].space == owner { place -= 1 }
+    }
+    b.file_in(at, core.session.PIN, owner, place, folder)
+}
+
+/// The pin that comes after a place between two lines of the list, or 0 at its end. A folder is one line there. What is in
+/// the hand doesn't count.
+priv fn Browser.pin_after(b: Browser, owner: u32, place: u64, hand: Vec<u32>) -> u32 {
+    let line: u64 = 0
+    let above: u32 = 0
+    let found = false
+    for i in b.section(core.session.PIN, owner) {
+        let t = b.tabs[i]
+        let held = for k in hand { if k == t.key { break true } } else { false }
+        let begins = if t.folder == 0 { !held } else { t.folder != above }
+        above = t.folder
+        if begins { found = found || line == place; line += 1 }
+        if found && !held { return t.key }
+    }
+    0
+}
+
+/// A tab was let go between the pins of a space, or in a folder.
+pub fn Browser.drop_pin(mut b: Browser, at: u64, owner: u32, place: u64) needs { gtkweb.Sys } {
+    b.file_above(at, owner, b.pin_after(owner, place, [b.tabs[at].key]), 0)
+}
+
+pub fn Browser.drop_inside(mut b: Browser, at: u64, id: u32, place: i64) needs { gtkweb.Sys } {
+    let rows = [b.tabs[i].key for i in b.inside(id) if i != at]
+    let owner = if b.inside(id).is_empty() { b.here() } else { b.tabs[b.inside(id)[0]].space }
+    // On its line, or below everything in it.
+    let next = if place >= 0 && place.to_u64() < rows.len() { rows[place.to_u64()] } else { 0 }
+    b.file_above(at, owner, next, id)
+}
+
+/// A folder was let go between the pins of a space, or on the sign of another one. It comes with everything in it.
+pub fn Browser.drop_folder(mut b: Browser, id: u32, d: Dropped) needs { gtkweb.Sys } {
+    let .Some(k) = b.folder_at(id) else { return }
+    if !shell.ids.is_space(d.on) { return }
+    let owner = shell.ids.space_of(d.on)
+    let keys = [b.tabs[i].key for i in b.inside(id)]
+    let next = if d.place < 0 || shell.ids.part(d.on) != shell.ids.SPACE_PINS { 0 } else { b.pin_after(owner, d.place.to_u64(), keys) }
+    let name = b.folders[k].name.clone()
+    let shut = b.folders[k].shut
+    let new = b.new_folder(move name, shut)
+    for key in keys { if b.index_of(key) is .Some(at) { b.file_above(at, owner, next, new) } }
+    for c in mut b.closed { if c.tab.folder == id { c.tab.folder = new } }
+}
+
+pub fn Browser.folder_menu(b: Browser, id: u32, x: i32, y: i32) needs { gtkweb.Sys } {
+    let awake = for i in b.inside(id) { if b.tabs[i].live && !b.in_sight(b.tabs[i].key) { break true } } else { false }
+    let pins: Vec<str> = []
+    if awake { pins.push(shell.menus.item("Put to sleep", shell.menus.SLEEP)) }
+    pins.push(shell.menus.item("Take the pins out", shell.menus.FOLDER_OUT))
+    pins.push(shell.menus.item("Remove with its pins", shell.menus.DELETE))
+    gtkweb.Sys.popup(shell.ids.folder(id, shell.ids.FOLDER_HEAD), x, y, shell.menus.menu([shell.menus.section([shell.menus.item("Rename…", shell.menus.RENAME)]), shell.menus.section(pins)]), [])
+}
+
+pub fn Browser.folder_choice(mut b: Browser, id: u32, action: u32) needs { gtkweb.Sys } {
+    let inside = b.inside(id)
+    if inside.is_empty() { return }
+    let owner = b.tabs[inside[0]].space
+    match action {
+        shell.menus.RENAME => b.ask_folder_name(id)
+        shell.menus.SLEEP => { for i in inside { if b.tabs[i].live && !b.in_sight(b.tabs[i].key) { b.rest(i) } } }
+        shell.menus.FOLDER_OUT => { for i in inside { b.tabs[i].folder = 0 }; b.group(owner, true); b.changed() }
+        shell.menus.DELETE => b.close_all([b.tabs[i].key for i in inside])
+        _ => ()
+    }
+}
+
+pub fn Browser.rename_folder(mut b: Browser, id: u32, name: str) needs { gtkweb.Sys } {
+    let .Some(k) = b.folder_at(id) else { return }
+    b.folders[k].name = core.session.folder_name(name)
+    b.dress_folder(id)
+    b.changed()
+}

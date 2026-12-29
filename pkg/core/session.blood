@@ -24,7 +24,13 @@ pub struct Entry {
     pub home: str = ""
     /// A name the person gave it, instead of the page's title.
     pub name: str = ""
+    /// The folder a pin is in, or 0.
+    pub folder: u32 = 0
 }
+
+/// A name over pins that stand next to each other. It is there as long as it has any.
+@derive(std.Json)
+pub struct Folder { pub id: u32 = 0, pub name: str = "", pub shut: bool = false }
 
 @derive(std.Json)
 pub struct Space {
@@ -52,6 +58,7 @@ pub struct Shape {
     /// Which of `spaces` is in front.
     pub space: u64 = 0
     pub pairs: Vec<Pair> = []
+    pub folders: Vec<Folder> = []
 }
 
 /// Local files, inline documents and addresses carrying user info are never auto-opened.
@@ -107,7 +114,8 @@ pub fn decode(text: str) -> Shape {
             if result.find(saved.spaces[j].id) is .Some(k) { if result.shows(k, kind, space) { result.spaces[k].last = at.to_i64() } }
         }
         let home = if kind == TAB { "" } else if restorable(item.home) { item.home.clone() } else { item.url.clone() }
-        result.tabs.push(Entry { url: item.url.clone(), title: caption(item.title), kind, space, home, name: short(item.name, 128) })
+        let folder = if kind == PIN { result.folder(saved.folders, item.folder, space) } else { 0 }
+        result.tabs.push(Entry { url: item.url.clone(), title: caption(item.title), kind, space, home, name: short(item.name, 128), folder })
     }
     for p in saved.pairs {
         if p.left >= kept.len() || p.right >= kept.len() || kept[p.left] < 0 || kept[p.right] < 0 { continue }
@@ -135,6 +143,22 @@ pub fn Shape.count(s: Shape, kind: u32, space: u32) -> u64 {
     let n: u64 = 0
     for t in s.tabs { if t.kind == kind && t.space == space { n += 1 } }
     n
+}
+
+/// The folder the next pin of a space really is in: one that begins here, or the one the pin above it is in.
+priv fn Shape.folder(mut s: Shape, saved: Vec<Folder>, wanted: u32, space: u32) -> u32 {
+    if wanted == 0 || wanted >= 1_000_000 { return 0 }
+    let above: u32 = 0
+    for t in s.tabs { if t.kind == PIN && t.space == space { above = t.folder } }
+    if above == wanted { return wanted }
+    for f in s.folders { if f.id == wanted { return 0 } }
+    for f in saved { if f.id == wanted { s.folders.push(Folder { id: f.id, name: folder_name(f.name), shut: f.shut }); return wanted } }
+    0
+}
+
+pub fn folder_name(name: str) -> str {
+    let clean = short(name, 48)
+    if clean.is_empty() { "Folder" } else { clean }
 }
 
 /// The owner a tab really gets: spaces that are gone hand their tabs to the one in front.

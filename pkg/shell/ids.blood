@@ -104,6 +104,7 @@ pub const RIGHT: u32 = 232
 pub const DRAG_TASK: u32 = 1
 pub const DRAG_TAB: u32 = 2
 pub const DRAG_SPACE: u32 = 3
+pub const DRAG_FOLDER: u32 = 4
 
 pub const TAB_BLOCK: u32 = 16
 pub const FIRST_TAB: u32 = 16
@@ -312,4 +313,17 @@ pub const PAST_ICON: u32 = 1
 pub const PAST_GONE: u32 = 2
 pub fn past(row: u32, part: u32) -> u32 { PAST_ROWS + row * PAST_BLOCK + part }
 pub fn past_part(id: u32) -> u32 { (id - PAST_ROWS) % PAST_BLOCK }
-pub fn is_past(id: u32) -> bool { id >= PAST_PAGE }
+pub fn is_past(id: u32) -> bool { id >= PAST_PAGE && id < FOLDER }
+
+/// A folder of pins: its line, and the list of what is in it.
+pub const FOLDER: u32 = 0x7200_0000
+pub const FOLDER_BLOCK: u32 = 8
+pub const FOLDER_BOX: u32 = 0
+pub const FOLDER_HEAD: u32 = 1
+pub const FOLDER_FACE: u32 = 2
+pub const FOLDER_SIGN: u32 = 3
+pub const FOLDER_NAME: u32 = 4
+pub const FOLDER_ROWS: u32 = 5
+pub fn folder(number: u32, part: u32) -> u32 { FOLDER + number * FOLDER_BLOCK + part }
+pub fn folder_of(id: u32) -> u32 { (id - FOLDER) / FOLDER_BLOCK }
+pub fn is_folder(id: u32) -> bool { id >= FOLDER }

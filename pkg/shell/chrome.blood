@@ -194,6 +194,7 @@ pub fn add_space(id: u32, at: u64) needs { gtkweb.Sys } {
     gtkweb.Sys.presses(n + shell.ids.SPACE_HEAD)
     gtkweb.Sys.presses(n + shell.ids.SPACE_DOT)
     for part in [shell.ids.SPACE_HEAD, shell.ids.SPACE_PINS, shell.ids.SPACE_NEW, shell.ids.SPACE_TABS, shell.ids.SPACE_DOT] { gtkweb.Sys.landing(n + part, shell.ids.DRAG_TAB) }
+    for part in [shell.ids.SPACE_PINS, shell.ids.SPACE_DOT] { gtkweb.Sys.landing(n + part, shell.ids.DRAG_FOLDER) }
     gtkweb.Sys.drag(n + shell.ids.SPACE_DOT, shell.ids.DRAG_SPACE)
     gtkweb.Sys.page_insert(shell.ids.SPACES, n, at.to_i32())
     gtkweb.Sys.insert(shell.ids.SWITCHER, n + shell.ids.SPACE_DOT, at.to_i32())
@@ -201,6 +202,43 @@ pub fn add_space(id: u32, at: u64) needs { gtkweb.Sys } {
 
 pub fn remove_space(id: u32) needs { gtkweb.Sys } {
     for part in 0..shell.ids.TAB_BLOCK { gtkweb.Sys.drop_object(shell.ids.space(id, part)) }
+}
+
+/// What stands for a folder: a line with its name, and a list for its pins.
+pub fn add_folder(id: u32) needs { gtkweb.Sys } {
+    let n = shell.ids.folder(id, 0)
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkBox' id='n$n'>
+            <property name='orientation'>vertical</property>
+            <style><class name='folder'/></style>
+            <child>
+              <object class='GtkBox' id='n${n + shell.ids.FOLDER_HEAD}'>
+                <style><class name='row'/></style>
+                <child>
+                  <object class='GtkButton' id='n${n + shell.ids.FOLDER_FACE}'>
+                    <property name='hexpand'>1</property>
+                    <property name='focus-on-click'>0</property>
+                    <style><class name='face'/></style>
+                    <child>
+                      <object class='GtkBox'>
+                        <property name='spacing'>8</property>
+                        <style><class name='mid'/></style>
+                        <child><object class='GtkImage' id='n${n + shell.ids.FOLDER_SIGN}'><style><class name='site-icon'/></style></object></child>
+                        <child><object class='GtkLabel' id='n${n + shell.ids.FOLDER_NAME}'><property name='xalign'>0</property><property name='ellipsize'>end</property><property name='hexpand'>1</property><style><class name='wide'/></style></object></child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child><object class='GtkBox' id='n${n + shell.ids.FOLDER_ROWS}'><property name='orientation'>vertical</property><property name='spacing'>2</property><style><class name='inner'/></style></object></child>
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.presses(n + shell.ids.FOLDER_HEAD)
+    gtkweb.Sys.drag(n + shell.ids.FOLDER_HEAD, shell.ids.DRAG_FOLDER)
+    for part in [shell.ids.FOLDER_FACE, shell.ids.FOLDER_ROWS] { gtkweb.Sys.landing(n + part, shell.ids.DRAG_TAB) }
 }
 
 /// A grid of favorites. Spaces with their own sign-ins have their own; `0` is the one the others share.

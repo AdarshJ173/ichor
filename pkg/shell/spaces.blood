@@ -148,7 +148,12 @@ pub fn Browser.fold(b: Browser, at: u64) needs { gtkweb.Sys } {
     let id = b.spaces[at].id
     gtkweb.Sys.icon(shell.ids.space(id, shell.ids.SPACE_FOLD), if folded { "chevron-right" } else { "chevron-down" })
     for i in b.section(core.session.PIN, id) {
-        gtkweb.Sys.visible(shell.ids.of(b.tabs[i].key, shell.ids.PART_ROW), if folded && !b.in_sight(b.tabs[i].key) { 0 } else { 1 })
+        let shut = folded || (if b.folder_at(b.tabs[i].folder) is .Some(k) { b.folders[k].shut } else { false })
+        gtkweb.Sys.visible(shell.ids.of(b.tabs[i].key, shell.ids.PART_ROW), if shut && !b.in_sight(b.tabs[i].key) { 0 } else { 1 })
+    }
+    for k in b.folders_of(id) {
+        let used = for i in b.inside(b.folders[k].id) { if b.in_sight(b.tabs[i].key) { break true } } else { false }
+        gtkweb.Sys.visible(shell.ids.folder(b.folders[k].id, shell.ids.FOLDER_BOX), if folded && !used { 0 } else { 1 })
     }
 }
 

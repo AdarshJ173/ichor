@@ -27,6 +27,8 @@ LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
 SPACE, FILE, TODO, SETTINGS = 0x10000000, 0x20000000, 0x30000000, 0x50000000
 PART = {"view": 0, "row": 1, "close": 3, "home": 7, "sound": 9}
 SPACE_PART = {"head": 1, "more": 5, "clear": 8, "new": 9, "dot": 11}
+FOLDER = 0x72000000
+FOLDER_PART = {"head": 1, "face": 2, "rows": 5}
 FILE_PART = {"row": 0, "face": 1, "yes": 6, "again": 7, "show": 8, "no": 9}
 TASK_PART = {"row": 0, "tick": 1, "face": 3, "edit": 5, "more": 11, "gone": 12, "bell": 13}
 OPTION_PART = {"row": 0, "main": 1, "note": 3, "back": 4, "less": 5, "more": 6, "choice": 9}
@@ -176,6 +178,8 @@ class Ichor:
             number = thing
         elif isinstance(thing, str):
             number = FRAME[thing] + (part or 0)
+        elif "shut" in thing:
+            number = FOLDER + thing["id"] * 8 + FOLDER_PART[part]
         elif "stage" in thing:
             number = TODO + thing["id"] * 16 + TASK_PART[part]
         elif "key" in thing:

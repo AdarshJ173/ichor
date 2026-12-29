@@ -118,3 +118,10 @@ test "pages that share the window come back together, whatever a damaged file sa
     // in two spaces. A favorite goes with a tab of any space that shares its sign-ins.
     assert ["${p.left} ${p.right} ${p.share}" for p in back.pairs] == ["0 1 800", "3 2 300"]
 }
+
+test "folders hold pins that stand together, whatever a damaged file says" {
+    let pin = "\"title\":\"\",\"kind\":1,\"space\":1"
+    let s = decode("{\"spaces\":[{\"id\":1}],\"folders\":[{\"id\":3,\"name\":\" Work \",\"shut\":true},{\"id\":4},{\"id\":9}],\"tabs\":[{\"url\":\"https://a.test\",$pin,\"folder\":3},{\"url\":\"https://b.test\",$pin,\"folder\":3},{\"url\":\"https://c.test\",$pin},{\"url\":\"https://d.test\",$pin,\"folder\":3},{\"url\":\"https://e.test\",$pin,\"folder\":4},{\"url\":\"https://f.test\",$pin,\"folder\":7},{\"url\":\"https://g.test\",\"title\":\"\",\"space\":1,\"folder\":4}]}")
+    assert [t.folder for t in s.tabs] == [3u32, 3, 0, 0, 4, 0, 0]
+    assert ["${f.id} ${f.name} ${f.shut}" for f in s.folders] == ["3 Work true", "4 Folder false"]
+}

@@ -59,6 +59,10 @@ pub struct Browser {
     pub lent: Vec<core.permits.Permit> = []
     /// What the list under the shield shows now.
     pub rights: str = ""
+    pub folders: Vec<core.session.Folder> = []
+    pub next_folder: u32 = 1
+    /// The tabs of last time are coming back, one after the other.
+    pub restoring: bool = false
     pub ticking: bool = false
     /// The tasks. They are read when somebody first asks for them.
     pub todo: core.todo.Shape = core.todo.Shape {}
@@ -330,6 +334,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_find(ev.id) { b.find_click(ev.id) }
             else if ev.id == shell.ids.PAST_OPEN { b.open_past() }
             else if shell.ids.is_past(ev.id) { b.past_click(ev.id) }
+            else if shell.ids.is_folder(ev.id) { b.toggle_folder(shell.ids.folder_of(ev.id)) }
             else if shell.ids.is_hit(ev.id) { b.field_done("", ((ev.id - shell.ids.HIT) / shell.ids.HIT_BLOCK).to_u64()) }
             else { b.click(ev.id) }
         }
@@ -435,6 +440,7 @@ priv fn Browser.press(mut b: Browser, ev: gtkweb.RawEvent) needs { gtkweb.Sys } 
     if shell.ids.is_file(ev.id) { if ev.a == 3 { b.file_menu(ev.id, x, y) }; return }
     if shell.ids.is_todo(ev.id) { if ev.a == 3 { b.task_menu(ev.id, x, y) }; return }
     if ev.id == shell.ids.FOLD || ev.id == shell.ids.UNFOLD { if ev.a == 3 { b.layout_menu(ev.id, x, y) }; return }
+    if shell.ids.is_folder(ev.id) { if ev.a == 3 { b.folder_menu(shell.ids.folder_of(ev.id), x, y) }; return }
     if !shell.ids.is_tab(ev.id) { return }
     let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { return }
     if ev.a == 2 { b.shut(at) } else if ev.a == 3 { b.tab_menu(at, x, y) }

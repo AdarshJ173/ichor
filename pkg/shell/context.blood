@@ -13,6 +13,12 @@ pub fn Browser.tab_menu(b: Browser, at: u64, x: i32, y: i32) needs { gtkweb.Sys 
         spaces.push(shell.menus.item("New space", shell.menus.TO_NEW))
         keep.push(shell.menus.submenu("Move to", spaces))
     }
+    if t.kind != core.session.STAR && !t.ephemeral {
+        let folders = [shell.menus.item(b.folders[k].name, shell.menus.TO_FOLDER + b.folders[k].id) for k in b.folders_of(t.space) if b.folders[k].id != t.folder]
+        folders.push(shell.menus.item("New folder", shell.menus.TO_FOLDER))
+        keep.push(shell.menus.submenu("Put in a folder", folders))
+        if t.folder != 0 { keep.push(shell.menus.item("Take out of its folder", shell.menus.FOLDER_OUT)) }
+    }
     let page: Vec<str> = []
     if t.kind != core.session.TAB && t.live && t.url != t.home {
         page.push(shell.menus.item("Back to its own page", shell.menus.HOME))
@@ -77,8 +83,10 @@ pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs
         return
     }
     if shell.ids.is_file(anchor) { b.file_choice(anchor, action); return }
+    if shell.ids.is_folder(anchor) { b.folder_choice(shell.ids.folder_of(anchor), action); return }
     if !shell.ids.is_tab(anchor) { return }
     let .Some(at) = b.index_of(shell.ids.tab(anchor)) else { return }
+    if action >= shell.menus.TO_FOLDER { b.put_in(at, action - shell.menus.TO_FOLDER); return }
     if action >= shell.menus.TO_SPACE { b.send(at, action - shell.menus.TO_SPACE); return }
     if action >= shell.menus.LINK_OPEN { b.page_choice(at, action, text); return }
     match action {
@@ -97,6 +105,8 @@ pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs
         shell.menus.SPLIT => { let key = b.tabs[at].key; if key == b.shown { b.ask_beside() } else { b.split(b.shown, key, false) } }
         shell.menus.PART => b.part(b.tabs[at].key)
         shell.menus.MUTE => b.toggle_mute(at)
+        // Out of it means below it.
+        shell.menus.FOLDER_OUT => b.file(at, core.session.PIN, b.tabs[at].space, b.place_of(at))
         _ => ()
     }
 }
@@ -151,7 +161,20 @@ priv fn Browser.close_near(mut b: Browser, at: u64, below: bool) needs { gtkweb.
     let lost = false
     for k in gone { if b.index_of(k) is .Some(i) { if k == b.shown { lost = true }; b.remove(i) } }
     if lost { if b.index_of(key) is .Some(i) { b.show(i) } }
-    gtkweb.Sys.offer(shell.ids.UNDO, if gone.len() == 1 { "Closed 1 tab" } else { "Closed ${gone.len()} tabs" }, "Undo")
+    offer_undo(gone.len())
+}
+
+/// Closes these for good, though they can be brought back in one go.
+pub fn Browser.close_all(mut b: Browser, gone: Vec<u32>) needs { gtkweb.Sys } {
+    b.batch += 1
+    let lost = false
+    for k in gone { if b.index_of(k) is .Some(i) { if k == b.shown { lost = true }; b.remove(i) } }
+    if lost { if b.index_of(b.latest()) is .Some(i) { b.show(i) } else { b.nothing() } }
+    offer_undo(gone.len())
+}
+
+priv fn offer_undo(n: u64) needs { gtkweb.Sys } {
+    gtkweb.Sys.offer(shell.ids.UNDO, if n == 1 { "Closed 1 tab" } else { "Closed $n tabs" }, "Undo")
 }
 
 /// Puts the tabs of one space to sleep, or of all the others. The tab on screen stays awake.
@@ -177,7 +200,18 @@ priv fn Browser.ask_delete(b: Browser) needs { gtkweb.Sys } {
 
 /// Asks for a tab's own name.
 pub fn Browser.ask_name(mut b: Browser, at: u64) needs { gtkweb.Sys } {
-    b.naming = b.tabs[at].key
+    let t = b.tabs[at]
+    b.naming = t.key
+    name_window(shell.ids.of(t.key, shell.ids.PART_ROW), t.label(), if t.title.is_empty() { t.url } else { t.title }, t.ephemeral)
+}
+
+pub fn Browser.ask_folder_name(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    let .Some(k) = b.folder_at(id) else { return }
+    b.naming = shell.ids.folder(id, shell.ids.FOLDER_BOX)
+    name_window(shell.ids.folder(id, shell.ids.FOLDER_HEAD), b.folders[k].name, "The name of this folder", false)
+}
+
+priv fn name_window(anchor: u32, now: str, hint: str, quiet: bool) needs { gtkweb.Sys } {
     gtkweb.Sys.build("""
         <interface>
           <object class='GtkPopover' id='n${shell.ids.RENAME}'>
@@ -185,15 +219,16 @@ pub fn Browser.ask_name(mut b: Browser, at: u64) needs { gtkweb.Sys } {
           </object>
         </interface>
         """)
-    if !b.tabs[at].ephemeral { gtkweb.Sys.voice_bind(shell.ids.RENAME_TEXT, 1) }
-    gtkweb.Sys.text(shell.ids.RENAME_TEXT, b.tabs[at].label())
-    gtkweb.Sys.hint(shell.ids.RENAME_TEXT, if b.tabs[at].title.is_empty() { b.tabs[at].url } else { b.tabs[at].title })
-    gtkweb.Sys.popover(shell.ids.RENAME, shell.ids.of(b.naming, shell.ids.PART_ROW), -1, -1)
+    if !quiet { gtkweb.Sys.voice_bind(shell.ids.RENAME_TEXT, 1) }
+    gtkweb.Sys.text(shell.ids.RENAME_TEXT, now)
+    gtkweb.Sys.hint(shell.ids.RENAME_TEXT, hint)
+    gtkweb.Sys.popover(shell.ids.RENAME, anchor, -1, -1)
     gtkweb.Sys.focus(shell.ids.RENAME_TEXT)
 }
 
 pub fn Browser.named(mut b: Browser, name: str) needs { gtkweb.Sys } {
-    if b.index_of(b.naming) is .Some(i) {
+    if shell.ids.is_folder(b.naming) { b.rename_folder(shell.ids.folder_of(b.naming), name) }
+    else if b.index_of(b.naming) is .Some(i) {
         // Its own title, typed or left as it was, means no special name.
         b.rename(i, if name.trim() == b.tabs[i].title { "" } else { name })
     }
@@ -295,7 +330,7 @@ pub fn Browser.edit_apart(mut b: Browser, on: bool) needs { gtkweb.Sys } {
 
 /// Forgets a little window that has closed.
 pub fn Browser.closed_window(mut b: Browser, id: u32) needs { gtkweb.Sys } {
-    if id == shell.ids.RENAME { b.naming = 0; gtkweb.Sys.drop_object(shell.ids.RENAME_TEXT) }
+    if id == shell.ids.RENAME { b.naming = 0; gtkweb.Sys.drop_object(shell.ids.RENAME_TEXT); if !b.field_open { b.focus_page() } }
     if id == shell.ids.EDITOR {
         gtkweb.Sys.drop_object(shell.ids.EDIT_NAME)
         gtkweb.Sys.drop_object(shell.ids.EDIT_APART)

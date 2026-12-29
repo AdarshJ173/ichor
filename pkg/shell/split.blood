@@ -102,7 +102,7 @@ pub fn Browser.join(b: Browser) needs { gtkweb.Sys } {
     for p in b.pairs {
         let .Some(l) = b.index_of(p.left) else { continue }
         let .Some(r) = b.index_of(p.right) else { continue }
-        let near = b.tabs[l].kind != core.session.STAR && b.tabs[l].kind == b.tabs[r].kind && b.tabs[l].space == b.tabs[r].space && b.place_of(r) == b.place_of(l) + 1
+        let near = b.tabs[l].kind != core.session.STAR && b.tabs[l].kind == b.tabs[r].kind && b.tabs[l].space == b.tabs[r].space && b.tabs[l].folder == b.tabs[r].folder && b.place_of(r) == b.place_of(l) + 1
         shell.chrome.join(p.left, if near { "over" } else { "" })
         shell.chrome.join(p.right, if near { "under" } else { "" })
     }

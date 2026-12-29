@@ -1,4 +1,4 @@
-/// Tabs, pins, favorites and spaces that are picked up with the pointer and put down somewhere else.
+/// Tabs, pins, favorites, folders and spaces that are picked up with the pointer and put down somewhere else.
 namespace shell
 
 /// The widget something fell on, and between which of its children, or -1 when it has no places.
@@ -12,6 +12,7 @@ pub fn Browser.carry(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys } {
         if !on && b.dropped.on == shell.ids.SWITCHER && b.find_space(shell.ids.space_of(id)) is .Some(at) { b.place_space(at, b.dropped.place) }
         return
     }
+    if shell.ids.is_folder(id) { if !on { b.drop_folder(shell.ids.folder_of(id), b.dropped) }; return }
     b.make_room(on)
     b.offer_halves(shell.ids.tab(id), on)
     if on || b.dropped.on == 0 { return }
@@ -39,12 +40,13 @@ priv fn Browser.make_room(b: Browser, on: bool) needs { gtkweb.Sys } {
 
 priv fn Browser.land(mut b: Browser, at: u64, d: Dropped) needs { gtkweb.Sys } {
     if d.on == shell.ids.HALF_LEFT || d.on == shell.ids.HALF_RIGHT { b.drop_beside(at, d.on == shell.ids.HALF_LEFT); return }
+    if shell.ids.is_folder(d.on) { b.drop_inside(at, shell.ids.folder_of(d.on), d.place); return }
     if !shell.ids.is_space(d.on) { return }
     let owner = shell.ids.space_of(d.on)
     let place = std.num.max(d.place, 0).to_u64()
     match shell.ids.part(d.on) {
         shell.ids.SPACE_GRID => b.file(at, core.session.STAR, owner, place)
-        shell.ids.SPACE_PINS => b.file(at, core.session.PIN, owner, place)
+        shell.ids.SPACE_PINS => b.drop_pin(at, owner, place)
         shell.ids.SPACE_TABS => b.file(at, core.session.TAB, owner, place)
         shell.ids.SPACE_HEAD => if b.no_stars() { b.file(at, core.session.STAR, b.jar(b.space), 0) } else { b.file(at, core.session.PIN, owner, 0) }
         shell.ids.SPACE_NEW => b.file(at, if b.no_pins() { core.session.PIN } else { core.session.TAB }, owner, 0)

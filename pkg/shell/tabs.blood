@@ -9,6 +9,8 @@ pub struct Tab {
     pub space: u32 = 0
     pub url: str = ""
     pub title: str = ""
+    /// The folder a pin is in, or 0. See `folders.blood`.
+    pub folder: u32 = 0
     /// The page a pin or favorite goes back to, and what that page is called.
     pub home: str = ""
     pub home_title: str = ""
@@ -93,14 +95,15 @@ pub fn Browser.place_of(b: Browser, at: u64) -> u64 {
 /// Files a tab as number `place` of its section and builds its row.
 pub fn Browser.put(mut b: Browser, move t: Tab, place: u64) -> u64 needs { gtkweb.Sys } {
     let there = b.section(t.kind, t.space)
-    let row = std.num.min(place, there.len())
+    let (row, folder) = b.fit(t, place)
     let at = if row < there.len() { there[row] } else if there.is_empty() { b.tabs.len() } else { there[there.len() - 1] + 1 }
     let key = t.key
     let kind = t.kind
     let owner = t.space
     b.tabs.insert(at, move t) catch { NotFound { .. } => { return 0 } }
+    b.tabs[at].folder = folder
     shell.chrome.add_row(b.tabs[at], row)
-    if kind == core.session.STAR { b.arrange(owner) }
+    if kind == core.session.STAR { b.arrange(owner) } else if kind == core.session.PIN { b.group(owner, false) }
     if key == b.shown { shell.chrome.mark(key, true) }
     b.tidy()
     if !b.tabs[at].ephemeral { b.changed() }
@@ -111,7 +114,7 @@ pub fn Browser.put(mut b: Browser, move t: Tab, place: u64) -> u64 needs { gtkwe
 pub fn Browser.take(mut b: Browser, at: u64) -> Tab needs { gtkweb.Sys } {
     let t = b.tabs.remove(at) catch { NotFound { .. } => { return Tab { key: 0 } } }
     shell.chrome.remove_row(t.key)
-    if t.kind == core.session.STAR { b.arrange(t.space) }
+    if t.kind == core.session.STAR { b.arrange(t.space) } else if t.folder != 0 { b.group(t.space, true) }
     b.tidy()
     if !t.ephemeral { b.changed() }
     t
@@ -404,7 +407,10 @@ pub fn Browser.go_home(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 pub fn Browser.has_room(b: Browser, owner: u32) -> bool { b.section(core.session.STAR, owner).len() < core.session.STARS }
 
 /// Makes a tab something else, somewhere else: pinned, a favorite, an open tab, or in another space.
-pub fn Browser.file(mut b: Browser, at: u64, kind: u32, owner: u32, place: u64) needs { gtkweb.Sys } {
+pub fn Browser.file(mut b: Browser, at: u64, kind: u32, owner: u32, place: u64) needs { gtkweb.Sys } { b.file_in(at, kind, owner, place, 0) }
+
+/// The same for a pin that goes into a folder.
+pub fn Browser.file_in(mut b: Browser, at: u64, kind: u32, owner: u32, place: u64, folder: u32) needs { gtkweb.Sys } {
     if at >= b.tabs.len() { return }
     if kind != core.session.TAB && (b.tabs[at].ephemeral || !core.session.restorable(b.tabs[at].url) || b.tabs[at].url == "about:blank") {
         gtkweb.Sys.toast(if b.tabs[at].ephemeral { "Private tabs can’t be kept" } else { "Only web pages can be kept" })
@@ -421,6 +427,7 @@ pub fn Browser.file(mut b: Browser, at: u64, kind: u32, owner: u32, place: u64) 
     if kind == core.session.TAB { t.home = ""; t.home_title = "" }
     t.kind = kind
     t.space = owner
+    t.folder = folder
     let new = b.put(move t, place)
     b.keep_pair(new)
     // Another set of sign-ins means another engine session, so the page has to start over there.
