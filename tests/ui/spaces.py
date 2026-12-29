@@ -83,6 +83,8 @@ if __name__ == "__main__":
             seat.type(url + "/three")
             seat.press("enter")
             b.until("three", lambda s: title(s) == "three" and not s["tabs"][s["active"]]["loading"])
+            b.eval("history.pushState({}, '', '/sensitive'); history.pushState({}, '', '/three')")
+            assert b.eval("history.length") >= 3
             jar = path.parent / "spaces" / str(b.state["spaces"][1]["id"])
             assert (jar / "cookies.sqlite").exists()
             assert (jar.stat().st_mode & 0o077) == 0
@@ -98,6 +100,9 @@ if __name__ == "__main__":
             seat.press("ctrl+shift+t")
             b.until("its tab is back", lambda s: title(s) == "three")
             assert b.tab["space"] == b.state["spaces"][0]["id"]
+            b.loaded()
+            assert b.eval("history.length") == 1, "undo must not carry history across separate sign-ins"
+            assert b.eval("document.cookie") == "who=home"
             b.log.flush()
             text = Path(b.log.name).read_text()
             assert "CRITICAL" not in text and "Gtk-WARNING" not in text, text

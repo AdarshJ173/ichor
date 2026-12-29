@@ -21,6 +21,10 @@ pub struct Tab {
     pub crashed: bool = false
     /// Percent, or 0 for the usual size.
     pub zoom: i32 = 0
+    /// When it left the front, in milliseconds since some moment.
+    pub left: u64 = 0
+    /// It was awake before and sleeps now.
+    pub rested: bool = false
     /// When it was last in front, counted in switches.
     pub seen: u64 = 0
     /// The tab whose link or script opened it.
@@ -115,10 +119,13 @@ pub fn Browser.add(mut b: Browser, url: str, title: str, place: u64, ephemeral: 
     b.put(Tab { key, space: b.here(), url: url.clone(), title: if own { own_page(url).title } else { title.clone() }, ephemeral: ephemeral && !own }, place)
 }
 
+/// Where in the list a new tab goes that no other one opened.
+pub fn Browser.fresh_place(b: Browser) -> u64 { if b.prefs.bottom { core.session.LIMIT } else { 0 } }
+
 /// Opens a page for another one: a link goes right under the tab it came from, anything else on top.
 pub fn Browser.open(mut b: Browser, url: str, show: bool) needs { gtkweb.Sys } {
     if b.is_full() { return }
-    let place: u64 = 0
+    let place = b.fresh_place()
     let hidden = b.private_window
     if b.front() is .Some(i) {
         hidden = b.tabs[i].ephemeral
@@ -139,7 +146,7 @@ pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let key = b.tabs[at].key
     if !b.offers(at) { b.go_to(b.owner_of(at)) }
     b.dismiss()
-    if b.shown != key { shell.chrome.mark(b.shown, false) }
+    if b.shown != key { b.step_back() }
     b.shown = key
     b.spaces[b.space].last = key
     b.clock += 1
@@ -167,13 +174,14 @@ pub fn Browser.jar_of(b: Browser, at: u64) -> i32 { if b.tabs[at].ephemeral { -1
 pub fn Browser.wake(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let view = b.tabs[at].view()
     b.tabs[at].live = true
+    b.tabs[at].rested = false
     if b.tabs[at].own() { let url = b.tabs[at].url.clone(); b.wake_own(url); shell.chrome.settle(b.tabs[at]); return }
     gtkweb.Sys.view(view, b.jar_of(at), 0)
     gtkweb.Sys.add(shell.ids.PAGES, view)
     b.size_up(at)
     if !b.tabs[at].url.is_empty() {
         b.tabs[at].loading = true
-        gtkweb.Sys.view_load(view, b.tabs[at].url)
+        if gtkweb.Sys.view_resume(view) == 0 { gtkweb.Sys.view_load(view, b.tabs[at].url) }
     }
     shell.chrome.settle(b.tabs[at])
 }
@@ -188,7 +196,7 @@ pub fn Browser.size_up(b: Browser, at: u64) needs { gtkweb.Sys } {
 
 /// Nothing is open here: the space's own quiet start.
 pub fn Browser.nothing(mut b: Browser) needs { gtkweb.Sys } {
-    shell.chrome.mark(b.shown, false)
+    b.step_back()
     b.shown = 0
     b.spaces[b.space].last = 0
     b.changed()
@@ -235,24 +243,41 @@ pub fn Browser.shut(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 }
 
 /// Removes a tab for good, though Ctrl+Shift+T brings it back.
-pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } { b.close_tab(at, true) }
+
+/// Temporary popups and empty download tabs never enter the undo list, even when it is full.
+pub fn Browser.close_tab(mut b: Browser, at: u64, remember: bool) needs { gtkweb.Sys } {
     if at >= b.tabs.len() { return }
     let shown = b.tabs[at].key == b.shown
     let next = if shown { b.after(at) } else { 0 }
     b.batch += 1
-    b.remove(at)
+    b.remove_tab(at, remember)
     if shown { b.show_or_nothing(next) }
 }
 
-pub fn Browser.remove(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+pub fn Browser.remove(mut b: Browser, at: u64) needs { gtkweb.Sys } { b.remove_tab(at, true) }
+
+priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkweb.Sys } {
     let place = b.place_of(at)
     let t = b.take(at)
-    if t.live && !t.own() { gtkweb.Sys.drop_object(t.view()) }
+    b.walk = []
+    if t.live && !t.own() {
+        if remember && !t.ephemeral { gtkweb.Sys.view_keep(t.view()) }
+        gtkweb.Sys.view_end(t.view())
+    }
     t.live = false
     t.loading = false
-    if t.ephemeral { return }
+    if !remember || t.ephemeral { forget(t); return }
     b.closed.push(Closed { tab: move t, place, batch: b.batch })
-    if b.closed.len() > 100 { let _old = b.closed.remove(0) catch { NotFound { .. } => { return } } }
+    if b.closed.len() > 100 { let old = b.closed.remove(0) catch { NotFound { .. } => { return } }; forget(old.tab) }
+}
+
+/// Nothing is left of what the page of a tab was up to.
+pub fn forget(t: Tab) needs { gtkweb.Sys } { gtkweb.Sys.view_forget(shell.ids.of(t.key, shell.ids.PART_VIEW)) }
+
+/// A saved view may contain history and form data from a different set of sign-ins.
+pub fn Browser.detach_history(b: Browser, space: u32) needs { gtkweb.Sys } {
+    for item in b.closed { if item.tab.space == space { forget(item.tab) } }
 }
 
 pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
@@ -264,8 +289,14 @@ pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
         let last = b.closed.pop() catch { NotFound { .. } => { break } }
         let t = move last.tab
         // Its space may be gone by now.
-        if t.kind != core.session.STAR && b.find_space(t.space).is_none() { t.space = b.here() }
-        if t.kind == core.session.STAR && !b.has_room(t.space) { t.kind = core.session.TAB; t.space = b.here() }
+        if t.kind != core.session.STAR && b.find_space(t.space).is_none() { forget(t); t.space = b.here() }
+        if t.kind == core.session.STAR && (!b.has_room(t.space) || (t.space != 0 && (b.find_space(t.space).is_none() || b.jar(b.find_space(t.space) ?? 0) != t.space))) {
+            forget(t)
+            t.kind = core.session.TAB
+            t.space = b.here()
+            t.home = ""
+            t.home_title = ""
+        }
         first = t.key
         b.put(move t, last.place)
     }
@@ -297,22 +328,34 @@ pub fn Browser.rest(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.tabs.len() || !b.tabs[at].live { return }
     let shown = b.tabs[at].key == b.shown
     let next = if shown { b.after(at) } else { 0 }
-    b.sleep(at)
+    if b.tabs[at].kind == core.session.TAB { b.sleep(at) } else { b.start_over(at) }
     if shown { b.show_or_nothing(next) }
 }
 
+/// Ends the page of a tab for good: what comes next begins without a past, and a pin or favorite on its own page.
+pub fn Browser.start_over(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    b.sleep(at)
+    forget(b.tabs[at])
+    b.tabs[at].rested = false
+    if b.tabs[at].kind == core.session.TAB { return }
+    b.tabs[at].url = b.tabs[at].home.clone()
+    if !b.tabs[at].home_title.is_empty() { b.tabs[at].title = b.tabs[at].home_title.clone() }
+    shell.chrome.name(b.tabs[at].key, b.tabs[at].label())
+    shell.chrome.settle(b.tabs[at])
+}
+
+/// Ends the page of a tab but remembers where it was: it wakes up there.
 pub fn Browser.sleep(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if !b.tabs[at].live { return }
     let key = b.tabs[at].key
-    if !b.tabs[at].own() { gtkweb.Sys.drop_object(b.tabs[at].view()) }
+    if !b.tabs[at].own() {
+        gtkweb.Sys.view_keep(b.tabs[at].view())
+        gtkweb.Sys.view_end(b.tabs[at].view())
+        b.tabs[at].rested = true
+    }
     b.tabs[at].live = false
     b.tabs[at].loading = false
     b.tabs[at].crashed = false
-    if b.tabs[at].kind != core.session.TAB {
-        b.tabs[at].url = b.tabs[at].home.clone()
-        if !b.tabs[at].home_title.is_empty() { b.tabs[at].title = b.tabs[at].home_title.clone() }
-        shell.chrome.name(key, b.tabs[at].label())
-    }
     shell.chrome.busy(key, false)
     shell.chrome.settle(b.tabs[at])
     b.changed()
@@ -321,7 +364,8 @@ pub fn Browser.sleep(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 /// Sends a pin or favorite back to its own page.
 pub fn Browser.go_home(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let t = b.tabs[at]
-    if t.kind == core.session.TAB || !t.live { return }
+    if t.kind == core.session.TAB { return }
+    if !t.live { b.start_over(at); return }
     gtkweb.Sys.view_load(t.view(), t.home)
 }
 
@@ -347,8 +391,8 @@ pub fn Browser.file(mut b: Browser, at: u64, kind: u32, owner: u32, place: u64) 
     t.space = owner
     let new = b.put(move t, place)
     // Another set of sign-ins means another engine session, so the page has to start over there.
-    if b.cookies_of(new) != before && b.tabs[new].live {
-        b.sleep(new)
+    if b.cookies_of(new) != before {
+        b.start_over(new)
         if shown && b.offers(new) { b.show(new) }
     }
     if shown && !b.offers(new) { b.show_or_nothing(b.latest()) }

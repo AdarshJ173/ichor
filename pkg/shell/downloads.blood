@@ -158,9 +158,7 @@ priv fn Browser.file_started(mut b: Browser, job: u32, view: u32, nth: i64, url:
 
 /// Closes a tab that never showed anything. There is nothing in it to bring back.
 priv fn Browser.leave_empty(mut b: Browser, at: u64) needs { gtkweb.Sys } {
-    let before = b.closed.len()
-    b.close(at)
-    if b.closed.len() > before { let _gone = b.closed.pop() catch { NotFound { .. } => { return } } }
+    b.close_tab(at, false)
 }
 
 /// Puts a download at the top of the list. Returns its place in `files`.

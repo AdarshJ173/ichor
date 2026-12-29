@@ -118,6 +118,7 @@ pub fn Browser.remove_space(mut b: Browser) needs { gtkweb.Sys } {
     let _gone = b.spaces.remove(at) catch { NotFound { .. } => { return } }
     if at < b.space { b.space -= 1 }
     shell.chrome.remove_space(id)
+    b.detach_history(id)
     if apart { gtkweb.Sys.forget_jar(id) }
     b.tidy()
     b.changed()

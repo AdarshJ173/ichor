@@ -14,6 +14,12 @@ pub struct Browser {
     pub next_space: u32 = 1
     pub clock: u64 = 0
     pub batch: u64 = 0
+    /// Somebody looks every minute which tabs could sleep.
+    pub napping: bool = false
+    /// The tabs Ctrl+Tab goes through while Ctrl is held, where it is, and when that one was used before.
+    pub walk: Vec<u32> = []
+    pub walk_at: u64 = 0
+    pub walk_seen: u64 = 0
     /// The tab whose name is being typed.
     pub naming: u32 = 0
     /// The field is up to open a page in a new tab, not in the current one.
@@ -129,7 +135,7 @@ pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
     }
     if b.is_full() { return }
     b.dismiss()
-    let at = b.add(url, url, 0, b.private_field)
+    let at = b.add(url, url, b.fresh_place(), b.private_field)
     b.show(at)
 }
 
@@ -165,7 +171,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
         if key == '9' && !all.is_empty() { b.show(all[all.len() - 1]) } else if n < all.len() { b.show(all[n]) }
     }
     else if alt && key >= '1' && key <= '9' { b.enter((key - '1').to_u64()) }
-    else if ctrl && (key == shell.chrome.TAB || key == shell.chrome.BACKTAB) { b.step(shift) }
+    else if ctrl && (key == shell.chrome.TAB || key == shell.chrome.BACKTAB) { if b.prefs.recent { b.step_recent(shift) } else { b.step(shift) } }
     else if ctrl && shift && key == 'e' { if b.front() is .Some(i) { gtkweb.Sys.pause(b.tabs[i].view()) } }
     else if ctrl && shift && key == 'n' { b.ask_private() }
     else if ctrl && shift && key == 't' { b.reopen() }
@@ -210,6 +216,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_setting(ev.id) { b.settings_typing(ev.id, text) }
             else if ev.id == shell.ids.EDIT_NAME { b.edit_name(text) }
         }
+        gtkweb.EV_LET_GO => { b.walk = [] }
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
         gtkweb.EV_CLOSED => { b.closed_window(ev.id) }
         gtkweb.EV_TOGGLE => {
@@ -244,6 +251,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
         TODO_SAVE => b.todo_flush()
         TODO_SETTLE => b.todo_settle()
         TODO_DAY => b.todo_next_day()
+        NAPS => b.take_naps()
         _ => ()
     }
 }
@@ -329,9 +337,12 @@ priv fn Browser.press(mut b: Browser, ev: gtkweb.RawEvent) needs { gtkweb.Sys } 
 
 /// Something happened inside a page.
 priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
-    let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { return }
+    let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else {
+        if ev.kind == gtkweb.EV_OPEN { gtkweb.Sys.refuse(ev.a.to_u32()) }
+        return
+    }
     // Ichor's own pages are not for web pages to open or to pass themselves off as.
-    if core.address.is_own(text) { if ev.kind == gtkweb.EV_OPEN { gtkweb.Sys.refuse(ev.a.to_u32()) }; return }
+    if !b.tabs[at].live || core.address.is_own(text) { if ev.kind == gtkweb.EV_OPEN { gtkweb.Sys.refuse(ev.a.to_u32()) }; return }
     let key = b.tabs[at].key
     let front = key == b.shown
     match ev.kind {
@@ -361,7 +372,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         gtkweb.EV_OPEN => { b.follow(at, ev.a.to_u32(), ev.b & gtkweb.BEHIND != 0, text) }
         gtkweb.EV_SHUT => { b.done(at) }
         gtkweb.EV_OUTSIDE => { b.outside(at, text) }
-        gtkweb.EV_RESULT => { if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } }
+        gtkweb.EV_RESULT => { if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a == HOLDS && ev.b != 0 { b.nap(at, text) } }
         gtkweb.EV_CRASHED => {
             b.tabs[at].crashed = true
             b.tabs[at].loading = false

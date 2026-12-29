@@ -1,0 +1,47 @@
+// What a page was up to: where its tab had been before, and how far down it was. Kept while the tab sleeps or is closed.
+static GHashTable *kept;  // the number of the view -> its serialized state
+
+void ic_view_keep(uint32_t id) {
+    WebKitWebView *v = VIEW(id);
+    if (!v || !webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(v))) return;
+    WebKitWebViewSessionState *state = webkit_web_view_get_session_state(v);
+    GBytes *bytes = webkit_web_view_session_state_serialize(state);
+    webkit_web_view_session_state_unref(state);
+    if (!kept) kept = g_hash_table_new_full(NULL, NULL, NULL, (GDestroyNotify)g_bytes_unref);
+    if (bytes && g_bytes_get_size(bytes) <= 1024 * 1024) g_hash_table_replace(kept, DATA(id), bytes);
+    else if (bytes) g_bytes_unref(bytes);
+}
+
+void ic_view_forget(uint32_t id) { if (kept) g_hash_table_remove(kept, DATA(id)); }
+
+// Takes a new view to where the old one was. 0 when nothing is known about that.
+int32_t ic_view_resume(uint32_t id) {
+    WebKitWebView *v = VIEW(id);
+    GBytes *bytes = kept && v ? g_hash_table_lookup(kept, DATA(id)) : NULL;
+    WebKitWebViewSessionState *state = bytes ? webkit_web_view_session_state_new(bytes) : NULL;
+    ic_view_forget(id);
+    if (!state) return 0;
+    webkit_web_view_restore_session_state(v, state);
+    webkit_web_view_session_state_unref(state);
+    WebKitBackForwardListItem *here = webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(v));
+    if (here) webkit_web_view_go_to_back_forward_list_item(v, here);
+    return here != NULL;
+}
+
+// Whether something goes on in a page that must not just end: sound, or a camera, microphone or screen it uses.
+int32_t ic_busy(uint32_t id) {
+    WebKitWebView *v = VIEW(id);
+    return v && (webkit_web_view_is_playing_audio(v) ||
+                 webkit_web_view_get_camera_capture_state(v) != WEBKIT_MEDIA_CAPTURE_STATE_NONE ||
+                 webkit_web_view_get_microphone_capture_state(v) != WEBKIT_MEDIA_CAPTURE_STATE_NONE ||
+                 webkit_web_view_get_display_capture_state(v) != WEBKIT_MEDIA_CAPTURE_STATE_NONE);
+}
+
+// Drop the view without navigating it. WebKit can still be completing a
+// window.open request or using the same renderer for a related page.
+void ic_view_end(uint32_t id) {
+    WebKitWebView *v = VIEW(id);
+    if (!v) return;
+    g_signal_handlers_disconnect_matched(v, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, DATA(id));
+    ic_drop(id);
+}

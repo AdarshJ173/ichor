@@ -221,7 +221,9 @@ class Ichor:
             if test(state):
                 return state
             time.sleep(0.02)
-        raise AssertionError(f"still not {what} after {seconds}s: {json.dumps(self.state)[:600]}")
+        s = self.state
+        front = s["tabs"][s["active"]] if s["active"] < len(s["tabs"]) else None
+        raise AssertionError(f"still not {what} after {seconds}s: in front {json.dumps(front)}, all {json.dumps(s)[:600]}")
 
     def loaded(self, seconds=15):
         return self.until("loaded", lambda s: s["tabs"] and not s["tabs"][s["active"]]["loading"]

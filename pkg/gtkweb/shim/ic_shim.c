@@ -60,6 +60,7 @@ enum {
     EV_DROP = 30,
     EV_BLUR = 31,
     EV_PICK = 32,
+    EV_LET_GO = 33,
 };
 
 static GArray *g_events;
@@ -200,6 +201,8 @@ static void key_is_done(gpointer data) {
     just_shut = NULL;
 }
 
+static guint32 chord_at;  // when the last shortcut was pressed
+
 static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
     (void)code;
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(c));
@@ -208,6 +211,7 @@ static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModif
     mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
     guint lower = gdk_keyval_to_lower(key);
     if (!g_hash_table_contains(chords, CHORD(lower, mods))) return FALSE;
+    chord_at = gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(c));
     if (GTK_IS_POPOVER(w)) {
         just_shut = w;
         gtk_popover_popdown(GTK_POPOVER(w));
@@ -217,11 +221,25 @@ static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModif
     return TRUE;
 }
 
+static void on_key_up(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
+    (void)code; (void)mods;
+    if (key != GDK_KEY_Control_L && key != GDK_KEY_Control_R) return;
+    // An input method may send a key on a second time, when the next shortcut has already been pressed.
+    if ((gint32)(gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(c)) - chord_at) >= 0) push(EV_LET_GO, ID(id), 0, 0, NULL);
+}
+
+// A window that isn't in front hears no keys, so it wouldn't hear Ctrl go up either.
+static void on_active(GtkWindow *w, GParamSpec *p, gpointer id) {
+    (void)p;
+    if (!gtk_window_is_active(w)) push(EV_LET_GO, ID(id), 0, 0, NULL);
+}
+
 // Listens for the shell's shortcuts. A menu hears keys on its own, so it needs this as well as the window.
 static void hear(GtkWidget *w, uint32_t id) {
     GtkEventController *keys = gtk_event_controller_key_new();
     gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
     g_signal_connect(keys, "key-pressed", G_CALLBACK(on_key), DATA(id));
+    g_signal_connect(keys, "key-released", G_CALLBACK(on_key_up), DATA(id));
     gtk_widget_add_controller(w, keys);
 }
 
@@ -239,6 +257,7 @@ void ic_window(uint32_t id, int32_t width, int32_t height) {
     g_autoptr(GSList) all = gtk_builder_get_objects(frame);
     for (GSList *l = all; l; l = l->next) if (GTK_IS_POPOVER(l->data)) hear(l->data, id);
     g_signal_connect(w, "close-request", G_CALLBACK(on_close), DATA(id));
+    g_signal_connect(w, "notify::is-active", G_CALLBACK(on_active), DATA(id));
     put(id, w);
 }
 
@@ -486,6 +505,7 @@ static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, 
 }
 
 #include "links.h"
+#include "rest.h"
 
 static void wire_view(uint32_t id, GtkWidget *v) {
     connect_tab_icon(WEBKIT_WEB_VIEW(v), id);

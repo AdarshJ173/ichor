@@ -24,7 +24,7 @@ pub fn Browser.tab_menu(b: Browser, at: u64, x: i32, y: i32) needs { gtkweb.Sys 
     }
     page.push(shell.menus.keyed("Rename…", shell.menus.RENAME, "F2"))
     let end: Vec<str> = []
-    if t.live { end.push(shell.menus.item("Put to sleep", shell.menus.SLEEP)) }
+    if t.live && !t.ephemeral { end.push(shell.menus.item("Put to sleep", shell.menus.SLEEP)) }
     if t.kind == core.session.TAB {
         let near = b.section(core.session.TAB, t.space).len()
         if near > 1 { end.push(shell.menus.item("Close other tabs", shell.menus.CLOSE_OTHERS)) }
@@ -271,8 +271,9 @@ pub fn Browser.edit_apart(mut b: Browser, on: bool) needs { gtkweb.Sys } {
         // Its favorites can't stay behind in a grid that is going away.
         for _ in 0..b.section(core.session.STAR, id).len() { b.file(b.section(core.session.STAR, id)[0], core.session.TAB, id, 0) }
     }
+    b.detach_history(id)
     b.spaces[b.space].apart = on
-    for i in 0..b.tabs.len() { if b.tabs[i].space == id { b.sleep(i) } }
+    for i in 0..b.tabs.len() { if b.tabs[i].space == id { b.start_over(i) } }
     if !on {
         gtkweb.Sys.drop_object(shell.ids.space(id, shell.ids.SPACE_GRID))
         gtkweb.Sys.forget_jar(id)

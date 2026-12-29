@@ -290,12 +290,12 @@ priv fn tool(parent: u32, id: u32, icon: str, hint: str) needs { gtkweb.Sys } {
 
 /// Shows whether a pin sleeps and whether it has wandered off its own page.
 pub fn settle(t: shell.Tab) needs { gtkweb.Sys } {
-    if t.kind == core.session.TAB { return }
     let row = shell.ids.of(t.key, shell.ids.PART_ROW)
+    if t.kind == core.session.TAB { gtkweb.Sys.class(row, "asleep", if t.rested { 1 } else { 0 }); return }
     let shut = shell.ids.of(t.key, shell.ids.PART_CLOSE)
     gtkweb.Sys.class(row, "asleep", if t.live { 0 } else { 1 })
-    gtkweb.Sys.class(row, "away", if t.live && t.url != t.home { 1 } else { 0 })
-    gtkweb.Sys.visible(shell.ids.of(t.key, shell.ids.PART_HOME), if t.live && t.url != t.home { 1 } else { 0 })
+    gtkweb.Sys.class(row, "away", if t.url != t.home { 1 } else { 0 })
+    gtkweb.Sys.visible(shell.ids.of(t.key, shell.ids.PART_HOME), if t.url != t.home { 1 } else { 0 })
     gtkweb.Sys.icon(shut, if t.live { "minus" } else { "x" })
     gtkweb.Sys.hint(shut, if t.live { "Put to sleep  ·  Ctrl+W" } else { "Remove pin" })
 }

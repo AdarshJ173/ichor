@@ -10,12 +10,12 @@ pub fn Browser.follow(mut b: Browser, at: u64, token: u32, behind: bool, url: st
     let space = if b.tabs[at].kind == core.session.STAR { b.here() } else { b.tabs[at].space }
     // Links opened one after the other stay in that order.
     let near = b.section(core.session.TAB, space)
-    let place: u64 = if b.tabs[at].kind == core.session.TAB { b.place_of(at) + 1 } else { 0 }
+    let place: u64 = if b.tabs[at].kind == core.session.TAB { b.place_of(at) + 1 } else { b.fresh_place() }
     while place < near.len() && b.tabs[near[place]].from == from { place += 1 }
     let key = b.next_key
     b.next_key += 1
     let address = if url.is_empty() { "about:blank" } else { url.clone() }
-    let new = b.put(Tab { key, space, url: address.clone(), title: address, ephemeral: hidden, from, scripted: token != 0 }, place)
+    let new = b.put(Tab { key, space, url: address.clone(), title: address, ephemeral: hidden, from, scripted: token != 0, left: gtkweb.Sys.ticks() }, place)
     b.tabs[new].live = true
     b.tabs[new].loading = true
     shell.chrome.busy(key, true)
@@ -24,15 +24,13 @@ pub fn Browser.follow(mut b: Browser, at: u64, token: u32, behind: bool, url: st
     gtkweb.Sys.add(shell.ids.PAGES, view)
     b.size_up(new)
     if token == 0 { gtkweb.Sys.view_load(view, url) }
-    if !behind { b.show(new) }
+    if !behind || b.prefs.jump { b.show(new) } else { b.watch_naps() }
 }
 
 /// `window.close()`. Only what a script opened may go this way, and there is nothing to bring back.
 pub fn Browser.done(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if !b.tabs[at].scripted || b.tabs[at].kind != core.session.TAB { return }
-    let before = b.closed.len()
-    b.close(at)
-    if b.closed.len() > before { let _gone = b.closed.pop() catch { NotFound { .. } => { return } } }
+    b.close_tab(at, false)
 }
 
 /// A link that leads out of the browser. The person decides, and sees which program it is.
@@ -56,7 +54,7 @@ pub fn Browser.page_choice(mut b: Browser, at: u64, action: u32, text: str) need
         shell.menus.LINK_COPY => copy_link(text)
         shell.menus.LINK_PRIVATE => {
             if b.is_full() { return }
-            let new = b.add(text, text, 0, true)
+            let new = b.add(text, text, b.fresh_place(), true)
             b.show(new)
         }
         shell.menus.SEARCH => gtkweb.Sys.view_eval(b.tabs[at].view(), "io.ichor.shell", "getSelection().toString().slice(0, 2000)", LOOK_UP)

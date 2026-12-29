@@ -27,6 +27,14 @@ pub struct Settings {
     /// Pixels: text without a size, and what no page may go below.
     pub text: u32 = 16
     pub smallest: u32 = 0
+    /// New tabs go to the end of the list.
+    pub bottom: bool = false
+    /// Links opened in a new tab come to the front.
+    pub jump: bool = false
+    /// Minutes until a tab nobody looks at goes to sleep, or 0.
+    pub nap: u32 = 0
+    /// Ctrl+Tab goes by last use.
+    pub recent: bool = false
     /// As few animations as possible.
     pub calm: bool = false
 }
@@ -59,6 +67,10 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Smallest => s.smallest
         .Calm => bit(s.calm)
         .Restore => bit(s.restore)
+        .Bottom => bit(s.bottom)
+        .Jump => bit(s.jump)
+        .Nap => s.nap
+        .Recent => bit(s.recent)
         .Engine => s.engine
         _ => 0
     }
@@ -79,6 +91,10 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Smallest => { s.smallest = value }
         .Calm => { s.calm = on }
         .Restore => { s.restore = on }
+        .Bottom => { s.bottom = on }
+        .Jump => { s.jump = on }
+        .Nap => { s.nap = value }
+        .Recent => { s.recent = on }
         .Engine => { s.engine = value }
         _ => ()
     }

@@ -1,0 +1,68 @@
+/// Tabs nobody has looked at for a while give their memory back. They stay in the list, and wake up where they were.
+namespace shell
+
+pub const NAPS: u32 = 18
+priv const LOOK_MS: u32 = 60_000
+/// Marks the answer to whether a page has something to lose.
+pub const HOLDS: i64 = -2
+
+/// A page with typed words that were never sent stays awake. So does one whose frame was used last: its words can't be seen from here.
+priv const ASK: str = "!!document.querySelector('iframe, frame, [contenteditable]:not([contenteditable=false])') || [...document.querySelectorAll('input,textarea')].some(e => e.type != 'hidden' && (e.type == 'checkbox' || e.type == 'radio' ? e.checked != e.defaultChecked : e.value != e.defaultValue)) || [...document.querySelectorAll('option')].some(e => e.selected != e.defaultSelected && e.closest('select')?.selectedIndex > 0)"
+
+/// The tab in front goes to the back.
+pub fn Browser.step_back(mut b: Browser) needs { gtkweb.Sys } {
+    shell.chrome.mark(b.shown, false)
+    if b.front() is .Some(i) { b.tabs[i].left = gtkweb.Sys.ticks(); b.watch_naps() }
+}
+
+pub fn Browser.watch_naps(mut b: Browser) needs { gtkweb.Sys } {
+    if b.napping || b.prefs.nap == 0 { return }
+    b.napping = true
+    gtkweb.Sys.timer(NAPS, LOOK_MS)
+}
+
+/// Once a minute, as long as something is awake behind the tab in front.
+pub fn Browser.take_naps(mut b: Browser) needs { gtkweb.Sys } {
+    b.napping = false
+    if b.prefs.nap == 0 { return }
+    let now = gtkweb.Sys.ticks()
+    let awake = false
+    for i in 0..b.tabs.len() {
+        let t = b.tabs[i]
+        if !t.live || t.ephemeral || t.own() || t.key == b.shown || t.kind != core.session.TAB { continue }
+        awake = true
+        if !b.can_nap(i, now) { continue }
+        gtkweb.Sys.view_eval(t.view(), "io.ichor.shell", ASK, HOLDS)
+    }
+    if awake { b.watch_naps() }
+}
+
+priv fn Browser.can_nap(b: Browser, at: u64, now: u64) -> bool needs { gtkweb.Sys } {
+    let t = b.tabs[at]
+    if b.prefs.nap == 0 || t.kind != core.session.TAB || t.ephemeral || !t.live || t.own() || t.key == b.shown { return false }
+    if t.scripted || t.loading || t.crashed || !t.arrived || now < t.left + b.prefs.nap.to_u64() * 60_000 { return false }
+    for child in b.tabs { if child.from == t.key && child.scripted && child.live { return false } }
+    for file in b.files { if file.tab == t.key && file.busy() { return false } }
+    gtkweb.Sys.busy(t.view()) == 0
+}
+
+/// The page has answered. In the meantime somebody may have looked at it.
+pub fn Browser.nap(mut b: Browser, at: u64, holds: str) needs { gtkweb.Sys } {
+    if holds == "false" && b.can_nap(at, gtkweb.Sys.ticks()) { b.sleep(at) }
+}
+
+/// Ctrl+Tab through the tabs in the order they were used, for as long as Ctrl is held.
+pub fn Browser.step_recent(mut b: Browser, back: bool) needs { gtkweb.Sys } {
+    if b.walk.is_empty() {
+        let near = [i for i in b.strip() if b.tabs[i].kind == core.session.TAB || b.tabs[i].live]
+        near.sort_by_key(|i| b.clock - b.tabs[i].seen)
+        b.walk = [b.tabs[i].key for i in near]
+        b.walk_at = 0
+    }
+    let n = b.walk.len()
+    if n < 2 { return }
+    // One that is only passed by was not used.
+    if b.walk_at > 0 && b.front() is .Some(i) { b.tabs[i].seen = b.walk_seen }
+    b.walk_at = if back { (b.walk_at + n - 1) % n } else { (b.walk_at + 1) % n }
+    if b.index_of(b.walk[b.walk_at]) is .Some(i) { b.walk_seen = b.tabs[i].seen; b.show(i) }
+}
