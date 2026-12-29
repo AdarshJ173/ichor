@@ -66,6 +66,7 @@ enum {
     EV_REMIND = 36,
     EV_RECEIPTS = 37,
     EV_CHOSEN = 38,
+    EV_AI = 39,
 };
 
 static GArray *g_events;

@@ -10,8 +10,10 @@ globalThis.ichor ??= (() => {
         searchbox: 'field', slider: 'slider', spinbutton: 'field', treeitem: 'item'
     };
     const PLAIN = new Set(['button', 'submit', 'reset', 'image']);
+    // Text of the page never looks like one of our numbers.
+    const safe = s => s.replace(/\[(\d+)\]/g, '($1)');
     const flat = (s, n = 200) => {
-        s = (s || '').replace(/\s+/g, ' ').trim();
+        s = safe(s || '').replace(/\s+/g, ' ').replace(/"/g, '”').trim();
         return s.length > n ? s.slice(0, n - 1) + '…' : s;
     };
     const editable = el => el.isContentEditable && !el.parentElement?.isContentEditable;
@@ -36,13 +38,18 @@ globalThis.ichor ??= (() => {
     // What a label says, without what is in the fields inside it.
     const said = el => el.nodeType === 3 ? el.data : /^(SELECT|TEXTAREA|BUTTON|SCRIPT|STYLE)$/.test(el.nodeName) ? '' : [...el.childNodes].map(said).join(' ');
 
+    // The name of a picture or an icon in something that has no words of its own.
+    function inside(el) {
+        const named = el.querySelector?.('img[alt]:not([alt=""]),[aria-label],[title],svg title');
+        return named ? flat(named.getAttribute('alt') || named.getAttribute('aria-label') || named.getAttribute('title') || named.textContent) : '';
+    }
+
     function label(el, own) {
         const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && el.getRootNode().getElementById?.(id)?.textContent).join(' ');
         return flat(by) || flat(el.getAttribute('aria-label')) || own && flat(el.innerText)
             || el.labels?.length && flat([...el.labels].map(said).join(' '))
             || PLAIN.has(el.type) && flat(el.value) || flat(el.placeholder) || flat(el.title) || flat(el.alt)
-            || flat(el.querySelector?.('img[alt]:not([alt=""])')?.alt) || flat(el.querySelector?.('svg title')?.textContent)
-            || flat(el.getAttribute('data-tooltip')) || flat(el.name) || '';
+            || inside(el) || flat(el.getAttribute('data-tooltip')) || flat(el.name) || '';
     }
 
     function state(el, what) {
@@ -71,11 +78,14 @@ globalThis.ichor ??= (() => {
         return n;
     }
 
-    function see(limit = 12000) {
+    // The page as text. When it is too long, from line `start` on, or what is on the screen first.
+    function see(start = 0, limit = 12000) {
         const lines = [];
         let text = '', from = null;
         const flush = () => {
             const line = text.replace(/\s+/g, ' ').trim();
+            // A bullet or a number waits for what it belongs to.
+            if (/^(#|-|\d+\.)$/.test(line)) { text = line + ' '; return; }
             if (/[^|\s]/.test(line)) lines.push({ line: line.replace(/( \|)+$/, ''), el: from });
             text = '';
             from = null;
@@ -85,7 +95,7 @@ globalThis.ichor ??= (() => {
         const walk = (node, hand, mute) => {
             if (node.nodeType === 3) {
                 if (mute) return;
-                if (node.data.trim()) put(node.data, node.parentElement);
+                if (node.data.trim()) put(safe(node.data), node.parentElement);
                 else if (text) text += ' ';
                 return;
             }
@@ -134,16 +144,18 @@ globalThis.ichor ??= (() => {
             const r = el?.getBoundingClientRect(), top = el?.ownerDocument.defaultView?.frameElement?.getBoundingClientRect().top ?? 0;
             return !!r && r.bottom + top > 0 && r.top + top < innerHeight;
         });
-        const keep = new Set(), first = Math.max(0, on.indexOf(true));
+        const keep = new Set(), first = start ? Math.min(start, lines.length) - 1 : Math.max(0, on.indexOf(true));
         let left = limit;
         const take = i => keep.has(i) || (left -= lines[i].line.length + 1) >= 0 && !!keep.add(i);
-        on.forEach((yes, i) => yes && take(i));
+        if (!start) on.forEach((yes, i) => yes && take(i));
         for (let i = first; i < lines.length && take(i);) i++;
         for (let i = first - 1; i >= 0 && take(i);) i--;
-        let out = head, gap = false;
+        let out = head, gap = 0;
+        const skipped = to => { if (gap) out += `(${to - gap + 1} lines left out, read ${gap} shows them)\n`; gap = 0; };
         lines.forEach(({ line }, i) => {
-            if (keep.has(i)) { out += line + '\n'; gap = false; } else if (!gap) { out += '(more here, scroll to see it)\n'; gap = true; }
+            if (keep.has(i)) { skipped(i); out += line + '\n'; } else gap ||= i + 1;
         });
+        skipped(lines.length);
         return out.trimEnd();
     }
 
@@ -183,6 +195,7 @@ globalThis.ichor ??= (() => {
 
     function write(el, words) {
         if (secret(el)) throw 'is private, the person has to fill it in';
+        words = words.replaceAll('\\n', '\n');
         if (!('value' in el) && !el.isContentEditable) {
             el = el.querySelector('input,textarea,[contenteditable]') || el;
             if (!('value' in el) && !el.isContentEditable) throw 'is not something to type in';
@@ -270,21 +283,30 @@ globalThis.ichor ??= (() => {
         case 'press': return void press(rest);
         case 'scroll': return scroll(rest || 'down');
         case 'wait': return calm(400, 6000);
+        case 'read': from = +rest; return;
+        case 'ready': return ready();
         }
         throw 'is not a move';
     }
 
-    let notes = [];
+    // A page that just began: until there is something to read.
+    async function ready() {
+        for (let i = 0; document.readyState === 'loading' && i < 100; i++) await pause(50);
+        for (let i = 0; document.readyState !== 'complete' && i < 12 && see().length < 500; i++) await calm(250, 500);
+    }
+
+    let notes = [], from = 0;
     async function tell(name, act) {
         try { await act(); } catch (why) { notes.push(`${name}: ${typeof why === 'string' ? why : why?.message || 'did not work'}`); }
     }
 
     // All moves at once. The answer is what went wrong, a line of dashes, and the page as it is now.
-    async function turn(moves, limit) {
+    async function turn(moves) {
         notes = [];
+        from = 0;
         await Promise.all(moves.split('\n').filter(Boolean).map(line => tell(line.split(/\s+/).slice(0, 2).join(' '), () => move(line))));
         await calm();
-        return notes.join('\n') + '\n---\n' + see(limit);
+        return notes.join('\n') + '\n---\n' + see(from);
     }
 
     return { see, turn };

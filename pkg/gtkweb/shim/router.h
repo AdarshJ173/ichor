@@ -76,15 +76,13 @@ static int router_cancel(void *cancel, curl_off_t a, curl_off_t b, curl_off_t c,
     return g_cancellable_is_cancelled(cancel);
 }
 
-static void router_worker(GTask *task, gpointer sender, gpointer data, GCancellable *cancel) {
-    (void)sender;
-    RouterRequest *r = data;
+// What goes along with every request, the key first. NULL when there is none.
+static struct curl_slist *router_headers(GCancellable *cancel) {
     char *key = secret_password_lookup_sync(&router_schema, cancel, NULL,
             "application", ROUTER_APP, "server", ROUTER_ORIGIN, NULL);
     if (!key || !*key || strpbrk(key, "\r\n")) {
         secret_password_free(key);
-        g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED, "OpenRouter key unavailable. Check your keyring in Settings.");
-        return;
+        return NULL;
     }
     char *auth = g_strdup_printf("Authorization: Bearer %s", key);
     secret_password_free(key);
@@ -93,7 +91,32 @@ static void router_worker(GTask *task, gpointer sender, gpointer data, GCancella
     g_free(auth);
     headers = curl_slist_append(headers, "Content-Type: application/json");
     headers = curl_slist_append(headers, "X-Title: Ichor");
-    headers = curl_slist_append(headers, "Expect:");
+    return curl_slist_append(headers, "Expect:");
+}
+
+static void router_forget(struct curl_slist *headers) {
+    if (headers) explicit_bzero(headers->data, strlen(headers->data));
+    curl_slist_free_all(headers);
+}
+
+#define ROUTER_NO_KEY "OpenRouter key unavailable. Check your keyring in Settings."
+
+static const char *router_problem(CURLcode result, long status) {
+    return result != CURLE_OK ? "Couldn’t reach OpenRouter. Check your connection." :
+        status == 401 || status == 403 ? "OpenRouter declined access. Check your key and privacy settings." :
+        status == 402 ? "OpenRouter needs credits for this model." :
+        status == 429 ? "OpenRouter is busy. Try again in a moment." :
+        "OpenRouter couldn’t finish. Try another model in Settings.";
+}
+
+static void router_worker(GTask *task, gpointer sender, gpointer data, GCancellable *cancel) {
+    (void)sender;
+    RouterRequest *r = data;
+    struct curl_slist *headers = router_headers(cancel);
+    if (!headers) {
+        g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED, ROUTER_NO_KEY);
+        return;
+    }
     g_autoptr(GString) response = g_string_new(NULL);
     if (r->samples) r->json = speech_body(r);
     long status = 0;
@@ -117,19 +140,13 @@ static void router_worker(GTask *task, gpointer sender, gpointer data, GCancella
         curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &status);
     }
     if (easy) curl_easy_cleanup(easy);
-    if (headers) explicit_bzero(headers->data, strlen(headers->data));
-    curl_slist_free_all(headers);
+    router_forget(headers);
     if (g_task_return_error_if_cancelled(task)) return;
     if (result == CURLE_OK && status == 200 && g_utf8_validate(response->str, response->len, NULL)) {
         g_task_return_pointer(task, g_string_free(g_steal_pointer(&response), FALSE), g_free);
         return;
     }
-    const char *message = result != CURLE_OK ? "Couldn’t reach OpenRouter. Check your connection." :
-        status == 401 || status == 403 ? "OpenRouter declined access. Check your key and privacy settings." :
-        status == 402 ? "OpenRouter needs credits for this model." :
-        status == 429 ? "OpenRouter is busy. Try again in a moment." :
-        "OpenRouter couldn’t finish. Try another model in Settings.";
-    g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, "%s", message);
+    g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, "%s", router_problem(result, status));
 }
 
 static void router_send(RouterRequest *request, GCancellable *cancel, GAsyncReadyCallback done, gpointer data) {
@@ -137,3 +154,132 @@ static void router_send(RouterRequest *request, GCancellable *cancel, GAsyncRead
     g_task_set_task_data(task, request, router_free);
     g_task_run_in_thread(task, router_worker);
 }
+
+// ---------------------------------------------------------------- an answer that comes in pieces
+
+// EV_AI: `id` is the number Blood gave the question, `a` one of these.
+enum { AI_BROKE, AI_PIECE, AI_END, AI_ASKED };
+
+typedef struct { uint32_t run; char *json; GString *rest; } RouterChat;
+typedef struct { uint32_t run; int64_t what; char *text; } RouterNews;
+static GHashTable *router_chats; // number -> GCancellable of those under way
+static gboolean router_rehearses;
+
+static void chat_free(gpointer data) {
+    RouterChat *c = data;
+    explicit_bzero(c->json, strlen(c->json));
+    g_free(c->json);
+    if (c->rest) g_string_free(c->rest, TRUE);
+    g_free(c);
+}
+
+static void news_free(gpointer data) { g_free(((RouterNews *)data)->text); g_free(data); }
+
+static gboolean chat_heard(gpointer data) {
+    RouterNews *n = data;
+    // Nobody waits for one that was stopped.
+    if (!g_hash_table_contains(router_chats, DATA(n->run))) return G_SOURCE_REMOVE;
+    if (n->what != AI_PIECE) g_hash_table_remove(router_chats, DATA(n->run));
+    push(EV_AI, n->run, n->what, 0, n->text);
+    return G_SOURCE_REMOVE;
+}
+
+static void chat_tell(uint32_t run, int64_t what, const char *text) {
+    RouterNews *n = g_new(RouterNews, 1);
+    *n = (RouterNews){ run, what, g_strdup(text) };
+    g_idle_add_full(G_PRIORITY_DEFAULT, chat_heard, n, news_free);
+}
+
+static size_t chat_collect(char *chunk, size_t size, size_t count, void *data) {
+    RouterChat *c = data;
+    if (size != 1 || c->rest->len + count > 256 * 1024) return 0;
+    g_string_append_len(c->rest, chunk, count);
+    for (char *end; (end = memchr(c->rest->str, '\n', c->rest->len)); g_string_erase(c->rest, 0, end - c->rest->str + 1)) {
+        *end = 0;
+        if (g_str_has_prefix(c->rest->str, "data: {") && g_utf8_validate(c->rest->str, -1, NULL)) chat_tell(c->run, AI_PIECE, c->rest->str + 6);
+    }
+    return count;
+}
+
+// Open connections wait here for the next step of a task: greeting the server again takes longer than its answer.
+static GMutex lines_lock;
+static CURL *lines_idle[4];
+
+static CURL *line_take(void) {
+    CURL *line = NULL;
+    g_mutex_lock(&lines_lock);
+    for (guint i = 0; i < G_N_ELEMENTS(lines_idle) && !line; i++) line = g_steal_pointer(&lines_idle[i]);
+    g_mutex_unlock(&lines_lock);
+    return line ? line : curl_easy_init();
+}
+
+static void line_give(CURL *line) {
+    curl_easy_reset(line);
+    g_mutex_lock(&lines_lock);
+    for (guint i = 0; i < G_N_ELEMENTS(lines_idle) && line; i++) if (!lines_idle[i]) lines_idle[i] = g_steal_pointer(&line);
+    g_mutex_unlock(&lines_lock);
+    if (line) curl_easy_cleanup(line);
+}
+
+static void chat_worker(GTask *task, gpointer sender, gpointer data, GCancellable *cancel) {
+    (void)sender;
+    RouterChat *c = data;
+    struct curl_slist *headers = router_headers(cancel);
+    if (!headers) {
+        chat_tell(c->run, AI_BROKE, ROUTER_NO_KEY);
+        g_task_return_boolean(task, FALSE);
+        return;
+    }
+    long status = 0;
+    CURLcode result = CURLE_FAILED_INIT;
+    CURL *line = line_take();
+    if (line) {
+        c->rest = g_string_new(NULL);
+        curl_easy_setopt(line, CURLOPT_URL, ROUTER_ORIGIN "/chat/completions");
+        curl_easy_setopt(line, CURLOPT_PROTOCOLS_STR, "https");
+        curl_easy_setopt(line, CURLOPT_FOLLOWLOCATION, 0L);
+        curl_easy_setopt(line, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(line, CURLOPT_CONNECTTIMEOUT, 6L);
+        curl_easy_setopt(line, CURLOPT_TIMEOUT, 60L);
+        curl_easy_setopt(line, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(line, CURLOPT_LOW_SPEED_TIME, 15L);
+        curl_easy_setopt(line, CURLOPT_HTTPHEADER, headers);
+        curl_easy_setopt(line, CURLOPT_POSTFIELDS, c->json);
+        curl_easy_setopt(line, CURLOPT_WRITEFUNCTION, chat_collect);
+        curl_easy_setopt(line, CURLOPT_WRITEDATA, c);
+        curl_easy_setopt(line, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(line, CURLOPT_XFERINFOFUNCTION, router_cancel);
+        curl_easy_setopt(line, CURLOPT_XFERINFODATA, cancel);
+        result = curl_easy_perform(line);
+        curl_easy_getinfo(line, CURLINFO_RESPONSE_CODE, &status);
+        line_give(line);
+    }
+    router_forget(headers);
+    gboolean fine = result == CURLE_OK && status == 200;
+    chat_tell(c->run, fine ? AI_END : AI_BROKE, fine ? NULL : router_problem(result, status));
+    g_task_return_boolean(task, TRUE);
+}
+
+// Asks the model. `json` is the whole question; the answer comes as EV_AI. Only Blood starts this, and only after the person did.
+void ic_ai_ask(uint32_t run, const uint8_t *json, size_t n) {
+    if (!router_chats) router_chats = g_hash_table_new_full(NULL, NULL, NULL, g_object_unref);
+    GCancellable *cancel = g_cancellable_new();
+    g_hash_table_insert(router_chats, DATA(run), cancel);
+    if (router_rehearses) { push_n(EV_AI, run, AI_ASKED, 0, (const char *)json, n); return; }
+    RouterChat *c = g_new0(RouterChat, 1);
+    c->run = run;
+    c->json = DUP(json, n);
+    g_autoptr(GTask) task = g_task_new(NULL, cancel, NULL, NULL);
+    g_task_set_task_data(task, c, chat_free);
+    g_task_run_in_thread(task, chat_worker);
+}
+
+void ic_ai_stop(uint32_t run) {
+    GCancellable *cancel = router_chats ? g_hash_table_lookup(router_chats, DATA(run)) : NULL;
+    if (!cancel) return;
+    g_cancellable_cancel(cancel);
+    g_hash_table_remove(router_chats, DATA(run));
+}
+
+// For tests: questions go to the test instead of the network. The real program never calls this.
+void ic_ai_rehearse(void) { router_rehearses = TRUE; }

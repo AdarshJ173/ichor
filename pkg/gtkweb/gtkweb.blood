@@ -56,6 +56,14 @@ pub const EV_REMIND: u32 = 36
 pub const EV_RECEIPTS: u32 = 37
 /// A folder or a place for a file, or `a` is 0 when the person changed their mind.
 pub const EV_CHOSEN: u32 = 38
+/// The model says something: `id` is the number of the question, `a` one of the `AI_` words.
+pub const EV_AI: u32 = 39
+
+pub const AI_BROKE: i64 = 0
+pub const AI_PIECE: i64 = 1
+pub const AI_END: i64 = 2
+/// Only in tests: the question itself, which went nowhere.
+pub const AI_ASKED: i64 = 3
 
 /// What an `EV_PREF` changed: how the sidebar looks, or how wide it was pulled.
 pub const PREF_SIDEBAR: i64 = 5
@@ -248,6 +256,9 @@ pub extern service Sys {
     fn view_do(id: u32, what: i32) = "ic_view_do"
     fn view_eval(id: u32, world: [u8], js: [u8], token: i64) = "ic_view_eval"
     fn view_turn(id: u32, moves: [u8], token: i64) = "ic_view_turn"
+    fn ai_ask(run: u32, json: [u8]) = "ic_ai_ask"
+    fn ai_stop(run: u32) = "ic_ai_stop"
+    fn ai_rehearse() = "ic_ai_rehearse"
     fn view_snapshot(id: u32, path: [u8]) = "ic_view_snapshot"
 
     fn fetch(view: u32, jar: i32, url: [u8]) -> u32 = "ic_fetch"
