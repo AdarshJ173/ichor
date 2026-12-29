@@ -74,6 +74,9 @@ static GtkWidget *build_frame(void) {
     static const uint8_t settings[] = {
 #embed "ui/settings.css"
     };
+    static const uint8_t agent[] = {
+#embed "ui/agent.css"
+    };
     static const uint8_t logo[] = {
 #embed "ui/io.github.AdarshJ173.Ichor.svg"
     };
@@ -86,6 +89,7 @@ static GtkWidget *build_frame(void) {
     ic_css(style, sizeof style);
     ic_css(tasks, sizeof tasks);
     ic_css(settings, sizeof settings);
+    ic_css(agent, sizeof agent);
     set_svg(UI("symbol"), logo, sizeof logo);
     AdwStyleManager *m = adw_style_manager_get_default();
     g_signal_connect(m, "notify::dark", G_CALLBACK(sync_theme), NULL);

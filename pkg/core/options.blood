@@ -25,6 +25,7 @@ pub enum Key {
     Custom
     Speech
     VoiceConsent
+    AiConsent
     Notices
     Shield
     LetThrough
@@ -160,6 +161,8 @@ pub fn all() -> Vec<Item> {
         Item { section: SEARCH, group: "Dictation", key: .Speech, kind: .List, title: "Speech to text", note: "Uses your OpenRouter key. Paid choices cost about $0.012 per hour of audio at current rates.", also: "speech microphone dictation audio transcription language voice", names: ["Whisper v3 Turbo", "Nemotron 3.5", "Qwen ASR", "Fish Audio · Free"], lasting: true },
         Item { section: SEARCH, group: "Dictation", key: .VoiceConsent, kind: .Switch, title: "Skip the microphone prompt", note: "Only finished clips go to OpenRouter. Esc discards a recording. Ichor saves no audio.", also: "speech microphone permission privacy consent voice dictation", lasting: true },
 
+        Item { section: SEARCH, group: "AI", key: .AiConsent, kind: .Switch, title: "Let the AI work in your tabs", note: "Ctrl+Space. Only while a task runs, the page’s text goes to OpenRouter, to services that keep nothing.", also: "agent assistant chat openrouter deepseek consent privacy", lasting: true },
+
         Item { section: PRIVACY, group: "Ads and trackers", key: .Shield, kind: .Switch, title: "Block ads and trackers", note: "To let one site through, use the shield next to its address.", also: "adblock ad blocker adblocker protection shields easylist" },
         Item { section: PRIVACY, group: "Ads and trackers", key: .LetThrough, kind: .Act, title: "Sites you let through", names: ["Block there too"], lasting: true },
         Item { section: PRIVACY, group: "What sites leave behind", key: .Cookies, kind: .Pick, title: "Cookies from other sites", note: "They follow you around the web. A few sign-ins need them.", also: "third party tracking", names: ["Blocked", "Allowed"] },
@@ -170,6 +173,7 @@ pub fn all() -> Vec<Item> {
         Item { section: DOWNLOADS, key: .Ask, kind: .Switch, title: "Ask where each file goes", also: "prompt location save as download" },
 
         keys("Tabs", "New tab", "Ctrl T"),
+        keys("Page", "Ask the AI, or tell it what to do", "Ctrl Space"),
         keys("Page", "Dictate in an Ichor field", "Ctrl Shift M"),
         keys("Tabs", "New private tab", "Ctrl Shift N"),
         keys("Tabs", "Close the tab, or put a pin to sleep", "Ctrl W"),

@@ -203,7 +203,11 @@ globalThis.ichor ??= (() => {
         const doc = el.ownerDocument;
         el.focus({ preventScroll: true });
         if (/^(date|time|month|week|datetime-local|color|range|number)$/.test(el.type)) {
-            el.value = words;
+            const day = new Date(words + ' UTC');
+            // "3 January 2027" is fine for a person, but not for the field.
+            el.value = el.type === 'date' && !/^\d{4}-\d\d-\d\d$/.test(words) && !isNaN(day) ? day.toISOString().slice(0, 10) : words;
+            const wants = { date: '2026-12-31', time: '18:30', month: '2026-12', week: '2026-W52', 'datetime-local': '2026-12-31T18:30', color: '#ff8800' }[el.type];
+            if (words && !el.value) throw `wants ${wants ? 'something like ' + wants : 'a number'}`;
             el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
         } else {
             if (el.select) el.select(); else doc.getSelection().selectAllChildren(el);
@@ -262,6 +266,13 @@ globalThis.ichor ??= (() => {
         el.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
+    // The page stays, and the browser opens the link in a tab behind it.
+    function open(el) {
+        const link = el.closest('a[href]') || el.querySelector('a[href]');
+        if (!link || !/^https?:$/.test(link.protocol)) throw 'is not a link, click it instead';
+        notes.push('+ ' + link.href);
+    }
+
     function scroll(where) {
         if (/^\d+$/.test(where)) return void thing(+where).scrollIntoView({ block: 'center', behavior: 'instant' });
         let box = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
@@ -277,6 +288,7 @@ globalThis.ichor ??= (() => {
         case 'click':
             // One finger per number, all in the same moment.
             return void rest.split(/[\s,]+/).filter(Boolean).forEach(n => tell(`click ${n}`, () => click(thing(+n))));
+        case 'open': return void rest.split(/[\s,]+/).filter(Boolean).forEach(n => tell(`open ${n}`, () => open(thing(+n))));
         case 'type': return void write(thing(+n), words);
         case 'send': return send(thing(+n), words);
         case 'pick': return pick(thing(+n), words);
@@ -300,7 +312,7 @@ globalThis.ichor ??= (() => {
         try { await act(); } catch (why) { notes.push(`${name}: ${typeof why === 'string' ? why : why?.message || 'did not work'}`); }
     }
 
-    // All moves at once. The answer is what went wrong, a line of dashes, and the page as it is now.
+    // All moves at once. The answer is what went wrong and which links to open, a line of dashes, and the page as it is now.
     async function turn(moves) {
         notes = [];
         from = 0;
@@ -311,4 +323,4 @@ globalThis.ichor ??= (() => {
 
     return { see, turn };
 })();
-return moves ? ichor.turn(moves) : ichor.see();
+return moves ? ichor.turn(moves) : '\n---\n' + ichor.see();

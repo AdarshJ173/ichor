@@ -45,10 +45,11 @@ def click(action, proof=None):
     g = w.get_geometry()
     assert abs(2 * g.x + g.width - screen.width_in_pixels) <= 2 and g.y < 64, g
     assert len(windows()) == 1, "one at a time"
-    pix = w.composite_name_window_pixmap()
-    buf = pix.get_image(0, 0, g.width, g.height, X.ZPixmap, 0xffffffff)
-    image = Image.frombytes("RGBA", (g.width, g.height), buf.data, "raw", "BGRA")
-    assert len(image.getcolors(1000000)) > 80
+    def drawn():
+        buf = w.composite_name_window_pixmap().get_image(0, 0, g.width, g.height, X.ZPixmap, 0xffffffff)
+        image = Image.frombytes("RGBA", (g.width, g.height), buf.data, "raw", "BGRA")
+        return image if len(image.getcolors(1000000)) > 80 else None
+    image = wait_for("the alert is painted", drawn, 3)
     if proof and os.getenv("PICTURES"):
         image.save(Path(os.environ["PICTURES"]) / (proof + ".png"))
     x = g.x + g.width - {"done": 102, "snooze": 160, "close": 42}[action]

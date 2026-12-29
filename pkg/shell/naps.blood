@@ -40,7 +40,7 @@ pub fn Browser.take_naps(mut b: Browser) needs { gtkweb.Sys } {
 
 priv fn Browser.can_nap(b: Browser, at: u64, now: u64) -> bool needs { gtkweb.Sys } {
     let t = b.tabs[at]
-    if b.prefs.nap == 0 || t.kind != core.session.TAB || t.ephemeral || !t.live || t.own() || t.key == b.shown { return false }
+    if b.prefs.nap == 0 || t.kind != core.session.TAB || t.ephemeral || !t.live || t.own() || t.key == b.shown || b.ai_works(t.key) { return false }
     if t.scripted || t.loading || t.crashed || !t.arrived || now < t.left + b.prefs.nap.to_u64() * 60_000 { return false }
     for child in b.tabs { if child.from == t.key && child.scripted && child.live { return false } }
     for file in b.files { if file.tab == t.key && file.busy() { return false } }

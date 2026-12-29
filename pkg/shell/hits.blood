@@ -119,6 +119,7 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
                 gtkweb.Sys.offer(shell.ids.TODO_SAID, "Added “${core.session.short(d.text, 40)}”${if marks.is_empty() { "" } else { "  ·  $marks" }}", "Show")
             }
         }
+        .Ai => { b.ai_show(true); b.ai_begin(rest) }
         .Space => { if b.find_space(space) is .Some(i) { b.enter(i) } else { b.new_space(rest) } }
         .Downloads => gtkweb.Sys.unroll(shell.ids.FILES)
         .Settings => b.settings()
@@ -128,6 +129,12 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
         .Clear => b.clear()
         .Private => ()
     }
+}
+
+/// Does what a whole command line says, as if it had been typed. For the AI.
+pub fn Browser.run_line(mut b: Browser, line: str) needs { gtkweb.Sys } {
+    b.hits = b.hits_for(line)
+    b.take_hit(0)
 }
 
 /// Closes the field. On the start page it stays, but empty.

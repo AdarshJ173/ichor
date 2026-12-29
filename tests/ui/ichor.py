@@ -222,8 +222,28 @@ class Ichor:
         notes, _, page = answer["value"].rpartition("\n---\n")
         return notes.strip(), page
 
+    def asked(self, seconds=5):
+        """The next question for the model: its number and what it says. Only after `rehearse`."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            all = self.ask("asked")
+            if all:
+                assert len(all) == 1, all
+                return all[0]["ticket"], json.loads(all[0]["json"])
+            time.sleep(.02)
+        raise AssertionError(f"no question: {self.state['ai']}")
+
+    def answer(self, ticket, words):
+        """What the model says to it. `|` separates pieces that arrive one after the other."""
+        self.ask("answer " + json.dumps({"ticket": ticket, "json": words}))
+
     def shot(self, path):
-        assert self.ask("shot " + path)["ok"], f"no picture written to {path}"
+        # While the window lays itself out anew there is nothing to take a picture of.
+        for _ in range(60):
+            if self.ask("shot " + path)["ok"]:
+                return
+            time.sleep(.05)
+        raise AssertionError(f"no picture written to {path}")
 
     def until(self, what, test, seconds=10):
         """Waits for something to become true; a timeout says what was still wrong."""

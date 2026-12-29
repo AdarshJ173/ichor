@@ -3,7 +3,7 @@
 ///
 /// It connects to a Unix socket the test already listens on, then reads one command per line and answers each
 /// with one line of JSON: `state`, `shot PATH`, `eval JS`, `open URL`, `show N`,
-/// `where ID`, `later MINUTES`, `turn "MOVES"`, `quit`.
+/// `where ID`, `later MINUTES`, `turn "MOVES"`, `rehearse`, `asked`, `answer {"ticket":N,"json":"TEXT"}`, `quit`.
 namespace drive
 
 priv const WIRE: u32 = 12
@@ -25,7 +25,15 @@ pub struct FileState { pub number: u32, pub name: str, pub path: str, pub url: s
 
 /// `active` and `strip` are places in `tabs`. With nothing on screen `active` is the number of tabs.
 @derive(std.Json)
-pub struct State { pub mic: i32, pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks, pub files: Vec<FileState>, pub files_open: bool, pub tasks: Vec<core.todo.Task>, pub todo_view: u32, pub editing: u32, pub hits: Vec<HitState>, pub hit: u64, pub prefs: core.preferences.Settings, pub options: Vec<str>, pub sections: Vec<str>, pub searched: str }
+pub struct State { pub mic: i32, pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks, pub files: Vec<FileState>, pub files_open: bool, pub tasks: Vec<core.todo.Task>, pub todo_view: u32, pub editing: u32, pub hits: Vec<HitState>, pub hit: u64, pub prefs: core.preferences.Settings, pub options: Vec<str>, pub sections: Vec<str>, pub searched: str, pub ai: Vec<AiState>, pub ai_open: bool }
+
+/// `tab` is the key of the one it works in. `mood` is the name of what it waits for.
+@derive(std.Json)
+pub struct AiState { pub tab: u32, pub mood: str, pub said: str, pub doing: str, pub done: Vec<str>, pub steps: u32, pub cost: f64, pub ticket: u32 }
+
+/// A question for the model that went nowhere, because this is a rehearsal.
+@derive(std.Json)
+pub struct Asked { pub ticket: u32, pub json: str }
 
 /// One line of what the address field suggests.
 @derive(std.Json)
@@ -58,6 +66,7 @@ priv fn run(args: Vec<str>) needs { gtkweb.Sys, std.sys.Unix, std.sys.Net } fail
     if !b.start(args, 1) { return }
     gtkweb.Sys.window_watch_frame(shell.ids.WINDOW)
 
+    let asked: Vec<Asked> = []
     let inbox = std.bytes.Bytes.new()
     let events = Vec.filled<gtkweb.RawEvent>(128, gtkweb.RawEvent {})
     let text = Vec.filled<u8>(262144, 0)
@@ -69,8 +78,10 @@ priv fn run(args: Vec<str>) needs { gtkweb.Sys, std.sys.Unix, std.sys.Net } fail
             if ev.kind == gtkweb.EV_FD {
                 if std.sys.Net.recv(wire, mut inbox)? == 0 { b.running = false }
                 while next_line(mut inbox) is .Some(line) {
-                    if obey(mut b, marks, line) is .Some(reply) { std.sys.Net.send(wire, "$reply\n")? }
+                    if obey(mut b, mut asked, marks, line) is .Some(reply) { std.sys.Net.send(wire, "$reply\n")? }
                 }
+            } else if ev.kind == gtkweb.EV_AI && ev.a == gtkweb.AI_ASKED {
+                asked.push(Asked { ticket: ev.id, json: gtkweb.event_text(ev, text).clone() })
             } else if ev.kind == gtkweb.EV_RESULT && ev.a == 0 {
                 let value = gtkweb.event_text(ev, text)
                 std.sys.Net.send(wire, "${result(ev.b != 0, value)}\n")?
@@ -95,7 +106,7 @@ priv fn next_line(mut inbox: std.bytes.Bytes) -> Option<str> {
 }
 
 /// Does one command. `.None` means the answer comes later, as an event.
-priv fn obey(mut b: shell.Browser, marks: Marks, line: str) -> Option<str> needs { gtkweb.Sys } {
+priv fn obey(mut b: shell.Browser, mut asked: Vec<Asked>, marks: Marks, line: str) -> Option<str> needs { gtkweb.Sys } {
     if line == "state" { return .Some(std.json.encode(state(b, marks))) }
     if line == "quit" { b.running = false; return .Some("{\"ok\":true}") }
     if line.starts_with("open ") { b.open(line[5..].clone(), true); return .Some("{\"ok\":true}") }
@@ -125,6 +136,17 @@ priv fn obey(mut b: shell.Browser, marks: Marks, line: str) -> Option<str> needs
         gtkweb.Sys.view_eval(b.tabs[at].view(), "", line[5..], 0)
         return .None
     }
+    // From now on questions for the model come here, and the test answers them.
+    if line == "rehearse" { gtkweb.Sys.ai_rehearse(); return .Some("{\"ok\":true}") }
+    if line == "asked" { let all = std.json.encode(asked); asked = []; return .Some(all) }
+    if line.starts_with("answer ") {
+        let a = std.json.decode<Asked>(line[7..]) ?? Asked { ticket: 0, json: "" }
+        let ev = gtkweb.RawEvent { kind: gtkweb.EV_AI, id: a.ticket, a: gtkweb.AI_PIECE }
+        for part in a.json.split("|") { b.on(ev, "{\"choices\":[{\"delta\":{\"content\":${std.json.encode(part.clone())}}}]}") }
+        b.on(ev, "{\"choices\":[],\"usage\":{\"cost\":0.00002}}")
+        b.on(gtkweb.RawEvent { kind: gtkweb.EV_AI, id: a.ticket, a: gtkweb.AI_END }, "")
+        return .Some("{\"ok\":true}")
+    }
     // The AI's own look at the page, or its moves: a JSON string, so that it fits on one line.
     if line.starts_with("turn ") {
         let .Some(at) = b.front() else { return .Some(result(false, "no tab")) }
@@ -148,5 +170,6 @@ priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
     let tasks = [core.todo.Task { id: t.id, text: t.text.clone(), stage: t.stage, important: t.important, urgent: t.urgent, due: t.due, alarm: t.alarm, ticket: t.ticket, made: t.made, done: t.done } for t in b.todo.tasks]
     let hits = [HitState { title: h.title.clone(), more: h.more.clone(), note: h.note.clone(), line: h.line.clone() } for h in b.hits]
     let options = ["${it.key}".replace("Key.", "") for it in b.pane.items]
-    State { mic: gtkweb.Sys.voice_state(), prefs: b.prefs.clone(), options, sections: [s.title.clone() for s in core.options.sections()], searched: b.pane.words.clone(), tasks, todo_view: b.todo.view, editing: b.editing, hits, hit: b.hit, tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
+    let ai = [AiState { tab: a.tab, mood: "${a.mood}".replace("Mood.", "").clone(), said: a.said.clone(), doing: a.doing.clone(), done: a.done.clone(), steps: a.steps, cost: a.cost, ticket: a.ticket } for a in b.agents]
+    State { ai, ai_open: b.ai_open, mic: gtkweb.Sys.voice_state(), prefs: b.prefs.clone(), options, sections: [s.title.clone() for s in core.options.sections()], searched: b.pane.words.clone(), tasks, todo_view: b.todo.view, editing: b.editing, hits, hit: b.hit, tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
 }

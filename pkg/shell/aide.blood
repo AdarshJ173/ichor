@@ -1,0 +1,100 @@
+/// How the AI looks: one line above the bottom edge of the page, and a few words over it. It is built when somebody
+/// first asks for it.
+namespace shell.aide
+
+/// What there is to show of the one in front.
+pub struct Face {
+    pub said: str = ""
+    /// What it is doing, or what it wants a yes for.
+    pub doing: str = ""
+    pub works: bool = false
+    pub asks: bool = false
+    pub doubts: bool = false
+    pub cost: f64 = 0.0
+    pub steps: u32 = 0
+}
+
+pub fn build() needs { gtkweb.Sys } {
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='AdwClamp' id='n${shell.ids.AI_BOX}'>
+            <property name='maximum-size'>560</property>
+            <property name='tightening-threshold'>560</property>
+            <property name='halign'>center</property>
+            <property name='valign'>end</property>
+            <style><class name='aide'/></style>
+            <child>
+              <object class='GtkBox' id='n${shell.ids.AI_CARD}'>
+                <property name='orientation'>vertical</property>
+                <style><class name='aide-card'/></style>
+                <child>
+                  <object class='GtkScrolledWindow' id='n${shell.ids.AI_PORT}'>
+                    <property name='hscrollbar-policy'>never</property>
+                    <property name='propagate-natural-height'>1</property>
+                    <property name='max-content-height'>320</property>
+                    <property name='visible'>0</property>
+                    <child><object class='GtkLabel' id='n${shell.ids.AI_SAID}'><property name='xalign'>0</property><property name='yalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><property name='selectable'>1</property><property name='focusable'>0</property><style><class name='aide-said'/></style></object></child>
+                  </object>
+                </child>
+                <child>
+                  <object class='GtkBox' id='n${shell.ids.AI_ROW}'>
+                    <property name='spacing'>8</property>
+                    <property name='visible'>0</property>
+                    <style><class name='aide-row'/></style>
+                    <child><object class='GtkLabel' id='n${shell.ids.AI_DOING}'><property name='xalign'>0</property><property name='ellipsize'>end</property><property name='hexpand'>1</property></object></child>
+                    <child><object class='GtkLabel' id='n${shell.ids.AI_COST}'><style><class name='aide-cost'/></style></object></child>
+                    <child><object class='GtkButton' id='n${shell.ids.AI_NO}'><property name='label'>No</property><style><class name='set-act'/></style></object></child>
+                    <child><object class='GtkButton' id='n${shell.ids.AI_YES}'><property name='label'>Yes</property><style><class name='set-act'/><class name='sure'/></style></object></child>
+                  </object>
+                </child>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='spacing'>11</property>
+                    <style><class name='aide-line'/></style>
+                    <child><object class='GtkImage' id='n${shell.ids.AI_SIGN}'><property name='icon-name'>ic-sparkles</property></object></child>
+                    <child><object class='GtkEntry' id='n${shell.ids.AI_FIELD}'><property name='hexpand'>1</property><property name='width-chars'>4</property><property name='max-width-chars'>90</property><property name='max-length'>4000</property><property name='placeholder-text'>Ask, or say what to do</property></object></child>
+                    <child><object class='GtkButton' id='n${shell.ids.AI_GO}'><property name='icon-name'>ic-arrow-up</property><property name='valign'>center</property><property name='focus-on-click'>0</property><style><class name='go'/></style></object></child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.add(shell.ids.STAGE, shell.ids.AI_BOX)
+    gtkweb.Sys.voice_bind(shell.ids.AI_FIELD, 1)
+}
+
+/// "3 steps  ·  $0.00006"
+priv fn price(cost: f64, steps: u32) -> str {
+    let millionths = (cost * 1_000_000.0).to_u64()
+    let small = millionths % 1_000_000
+    let zeros = "000000"
+    let digits = "$small"
+    let count = if steps == 1 { "1 step" } else { "$steps steps" }
+    if millionths == 0 { return count }
+    "$count  ·  $$${millionths / 1_000_000}.${zeros[0..6 - digits.len()]}$digits"
+}
+
+pub fn draw(f: Face) needs { gtkweb.Sys } {
+    let busy = if f.works { 1 } else { 0 }
+    let row = f.works || f.doubts || f.steps > 0
+    gtkweb.Sys.text(shell.ids.AI_SAID, f.said)
+    gtkweb.Sys.visible(shell.ids.AI_PORT, if f.said.is_empty() { 0 } else { 1 })
+    gtkweb.Sys.visible(shell.ids.AI_ROW, if row { 1 } else { 0 })
+    gtkweb.Sys.text(shell.ids.AI_DOING, f.doing)
+    // What it cost is worth knowing at the end, not on every step.
+    gtkweb.Sys.text(shell.ids.AI_COST, if f.works || f.doubts { "" } else { price(f.cost, f.steps) })
+    gtkweb.Sys.visible(shell.ids.AI_YES, if f.doubts { 1 } else { 0 })
+    gtkweb.Sys.visible(shell.ids.AI_NO, if f.doubts { 1 } else { 0 })
+    gtkweb.Sys.class(shell.ids.AI_CARD, "busy", busy)
+    gtkweb.Sys.class(shell.ids.AI_CARD, "doubts", if f.doubts { 1 } else { 0 })
+    gtkweb.Sys.icon(shell.ids.AI_GO, if f.works { "square" } else { "arrow-up" })
+    gtkweb.Sys.hint(shell.ids.AI_FIELD, if f.asks { "Your answer" } else { "Ask, or say what to do" })
+}
+
+test "what a task cost" {
+    assert price(0.0000165, 1) == "1 step  ·  $$0.000016"
+    assert price(0.012, 7) == "7 steps  ·  $$0.012000"
+    assert price(0.0, 2) == "2 steps"
+}

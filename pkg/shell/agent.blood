@@ -1,0 +1,502 @@
+/// The AI at work. It lives in a tab: it looks at the page, asks the model what to do, does that, and looks again.
+/// Every tab can have its own, and all of them work at the same time. Nothing here starts by itself, only when the
+/// person asks for something, and nothing goes on after the task is over.
+namespace shell
+
+/// What a page answers to an AI carries this, minus the number of the look.
+pub const SEEN: i64 = -1000
+/// Rings while an AI waits for a page that may never come.
+pub const LATE: u32 = 19
+priv const LATE_MS: u32 = 700
+priv const PATIENCE: u64 = 12_000
+
+/// No task goes on for longer than this: steps, milliseconds and dollars.
+priv const STEPS: u32 = 25
+priv const TIME: u64 = 180_000
+priv const PRICE: f64 = 0.01
+
+@derive(Copy, Eq, Show)
+pub enum Mood {
+    Over
+    /// Waits for the page to answer.
+    Looking
+    /// Waits for another page to arrive.
+    Waiting
+    /// Waits for the model.
+    Thinking
+    /// Waits for words of the person, or for their yes.
+    Asking
+    Doubting
+}
+
+pub struct Agent {
+    /// The key of the tab it works in, or 0 for the start page.
+    pub tab: u32
+    pub mood: Mood = .Over
+    pub task: str = ""
+    /// What else the person said yes to.
+    pub agreed: str = ""
+    pub earlier: Vec<str> = []
+    pub done: Vec<str> = []
+    pub plan: Vec<core.agent.Step> = []
+    pub next: u64 = 0
+    pub page: str = ""
+    /// The number of the question or the look it waits for. What comes back for an older one is ignored.
+    pub ticket: u32 = 0
+    pub reply: str = ""
+    /// The answer and the page of the step before, and how often nothing changed since.
+    pub last: str = ""
+    pub last_page: str = ""
+    pub same: u32 = 0
+    /// The tabs in the order the model saw them.
+    pub keys: Vec<u32> = []
+    pub said: str = ""
+    pub doing: str = ""
+    pub steps: u32 = 0
+    pub since: u64 = 0
+    pub cost: f64 = 0.0
+    /// Another page is on its way, since then.
+    pub leaving: bool = false
+    /// The last moves didn't all work.
+    pub failed: bool = false
+    pub waits: u64 = 0
+}
+
+pub fn Browser.ai_of(b: Browser, key: u32) -> Option<u64> {
+    for i in 0..b.agents.len() { if b.agents[i].tab == key { return .Some(i) } }
+    .None
+}
+
+priv fn Browser.ai_by(b: Browser, ticket: u32) -> Option<u64> {
+    for i in 0..b.agents.len() { if b.agents[i].ticket == ticket && b.agents[i].mood != .Over { return .Some(i) } }
+    .None
+}
+
+/// From now on only what comes back under a new number counts.
+priv fn Browser.ai_ticket(mut b: Browser, i: u64) -> u32 needs { gtkweb.Sys } {
+    if b.agents[i].mood == .Thinking { gtkweb.Sys.ai_stop(b.agents[i].ticket) }
+    b.next_ticket += 1
+    b.agents[i].ticket = b.next_ticket
+    b.next_ticket
+}
+
+/// The person pressed Enter in the AI's line: a new task, or the answer to its question.
+pub fn Browser.ai_begin(mut b: Browser, words: str) needs { gtkweb.Sys } {
+    let task = core.session.short(words.trim(), 4000)
+    if task.is_empty() { return }
+    if !b.prefs.ai_consent {
+        b.ai_words = task
+        gtkweb.Sys.confirm(shell.ids.AI_OK, "Let the AI work in your tabs?",
+            "When you ask it something, your words, the text of the page you are on and the names of your open tabs go to OpenRouter, to services that keep nothing. What you type in password and card fields never does.\n\nIt works only while a task runs, and uses your OpenRouter credit.",
+            "Allow", 0)
+        return
+    }
+    let now = gtkweb.Sys.ticks()
+    let i = b.ai_of(b.shown) ?? b.agents.len()
+    if i == b.agents.len() { b.agents.push(Agent { tab: b.shown }) }
+    if b.agents[i].mood == .Asking {
+        b.agents[i].done.push("asked the person: ${b.agents[i].said}")
+        b.agents[i].done.push("the person answered: $task")
+        b.agents[i].agreed = "${b.agents[i].agreed} $task"
+        b.agents[i].said = ""
+        b.agents[i].since = now
+        b.ai_look(i, "")
+        return
+    }
+    let _old = b.ai_ticket(i)
+    if !b.agents[i].task.is_empty() {
+        b.agents[i].earlier.push("the person: ${core.session.short(b.agents[i].task, 300)}")
+        b.agents[i].earlier.push("you: ${core.session.short(b.agents[i].said, 600)}")
+    }
+    let earlier = newest(b.agents[i].earlier, 6)
+    b.agents[i] = Agent { tab: b.shown, task, earlier, since: now, ticket: b.agents[i].ticket, doing: "Reading the page" }
+    let coming = if b.index_of(b.shown) is .Some(at) { b.tabs[at].loading && !b.tabs[at].arrived } else { false }
+    if coming { b.ai_wait(i, true) } else { b.ai_look(i, "") }
+}
+
+/// The last `n` lines, or fewer.
+priv fn newest(lines: Vec<str>, n: u64) -> Vec<str> {
+    let from: u64 = if lines.len() > n { lines.len() - n } else { 0 }
+    [lines[k].clone() for k in from..lines.len()]
+}
+
+/// Does moves on the page, if there are any, and gets its text.
+priv fn Browser.ai_look(mut b: Browser, i: u64, moves: str) needs { gtkweb.Sys } {
+    let at = b.index_of(b.agents[i].tab) ?? b.tabs.len()
+    if at == b.tabs.len() || b.tabs[at].own() || !b.tabs[at].live || b.tabs[at].crashed {
+        b.agents[i].page = if at < b.tabs.len() && b.tabs[at].own() { "PAGE ${own_page(b.tabs[at].url).title}, a page of the browser itself, not readable. Use go or open for another." } else { "" }
+        b.agents[i].plan = []
+        b.ai_think(i)
+        return
+    }
+    let ticket = b.ai_ticket(i)
+    b.agents[i].mood = .Looking
+    b.agents[i].leaving = false
+    gtkweb.Sys.view_turn(b.tabs[at].view(), moves, SEEN - ticket.to_i64())
+    b.ai_draw(b.agents[i].tab)
+}
+
+/// Another page has to come first. `sure` is false when the page may also stay, and only change.
+priv fn Browser.ai_wait(mut b: Browser, i: u64, sure: bool) needs { gtkweb.Sys } {
+    let _none = b.ai_ticket(i)
+    b.agents[i].mood = .Waiting
+    b.agents[i].leaving = sure
+    b.agents[i].waits = gtkweb.Sys.ticks()
+    gtkweb.Sys.timer(LATE, LATE_MS)
+    b.ai_draw(b.agents[i].tab)
+}
+
+/// A page that never came: what is there has to do.
+pub fn Browser.ai_late(mut b: Browser) needs { gtkweb.Sys } {
+    let now = gtkweb.Sys.ticks()
+    let again = false
+    for i in 0..b.agents.len() {
+        if b.agents[i].mood != .Waiting { continue }
+        if !b.agents[i].leaving || now > b.agents[i].waits + PATIENCE { b.ai_look(i, "ready") } else { again = true }
+    }
+    if again { gtkweb.Sys.timer(LATE, LATE_MS) }
+}
+
+/// The page of a tab goes, or another one is there.
+pub fn Browser.ai_load(mut b: Browser, key: u32, what: i64) needs { gtkweb.Sys } {
+    let .Some(i) = b.ai_of(key) else { return }
+    let mood = b.agents[i].mood
+    if mood == .Over { return }
+    if what == gtkweb.LOAD_STARTED { b.agents[i].leaving = true; return }
+    let here = what == gtkweb.LOAD_COMMITTED || (what == gtkweb.LOAD_FINISHED && b.agents[i].leaving)
+    if !here { return }
+    b.agents[i].leaving = false
+    if mood == .Waiting || mood == .Looking || mood == .Thinking { b.ai_look(i, "ready") }
+}
+
+/// The page has answered: what went wrong, a line of dashes, and its text.
+pub fn Browser.ai_saw(mut b: Browser, ticket: u32, fine: bool, json: str) needs { gtkweb.Sys } {
+    let .Some(i) = b.ai_by(ticket) else { return }
+    if b.agents[i].leaving { b.ai_wait(i, true); return }
+    if !fine { b.ai_wait(i, false); return }
+    let text = std.json.decode<str>(json) ?? ""
+    let mark = text.find("\n---\n") ?? 0
+    b.agents[i].page = if mark + 5 < text.len() { text[mark + 5..].clone() } else { "" }
+    let wrong: Vec<str> = []
+    let notes = text[0..mark].clone()
+    for line in notes.split("\n") {
+        if line.starts_with("+ ") {
+            let link = line[2..].clone()
+            if b.index_of(b.agents[i].tab) is .Some(at) && !core.address.is_own(link) { b.follow(at, 0, true, link) }
+        } else if !line.trim().is_empty() { wrong.push(line.clone()) }
+    }
+    b.agents[i].failed = !wrong.is_empty()
+    if !wrong.is_empty() { b.agents[i].done.push("  went wrong: ${std.text.join(wrong, "; ")}") }
+    b.ai_go_on(i)
+}
+
+/// Asks the model for the next moves.
+priv fn Browser.ai_think(mut b: Browser, i: u64) needs { gtkweb.Sys } {
+    let steps = b.agents[i].steps
+    if steps >= STEPS || gtkweb.Sys.ticks() > b.agents[i].since + TIME || b.agents[i].cost > PRICE {
+        b.ai_rest(i, "I stopped after $steps steps without getting it done. Tell me how to go on.")
+        return
+    }
+    let ticket = b.ai_ticket(i)
+    let tabs = b.ai_tabs(i)
+    b.agents[i].mood = .Thinking
+    b.agents[i].steps = steps + 1
+    b.agents[i].reply = ""
+    b.agents[i].doing = "Thinking"
+    let look = core.agent.Look { task: b.agents[i].task.clone(), earlier: b.agents[i].earlier.clone(), done: newest(b.agents[i].done, 24), tabs, page: b.agents[i].page.clone() }
+    gtkweb.Sys.ai_ask(ticket, core.agent.question(look))
+    b.ai_draw(b.agents[i].tab)
+}
+
+/// The tabs of this space for the model. Private ones only show themselves to an AI that works in one.
+priv fn Browser.ai_tabs(mut b: Browser, i: u64) -> Vec<str> {
+    let mine = b.agents[i].tab
+    let secret = if b.index_of(mine) is .Some(at) { b.tabs[at].ephemeral } else { b.private_window }
+    let keys: Vec<u32> = []
+    let out: Vec<str> = []
+    for at in b.strip() {
+        let t = b.tabs[at]
+        if (t.ephemeral && !secret) || out.len() >= 40 { continue }
+        keys.push(t.key)
+        out.push("${out.len() + 1} ${core.session.short(t.label(), 50)} · ${core.address.site_of(t.url)}${if t.key == mine { "  (you are here)" } else { "" }}")
+    }
+    b.agents[i].keys = keys
+    out
+}
+
+/// The model says something: a few more words, its last ones, or that it can't.
+pub fn Browser.ai_heard(mut b: Browser, ticket: u32, what: i64, text: str) needs { gtkweb.Sys } {
+    let .Some(i) = b.ai_by(ticket) else { return }
+    if b.agents[i].mood != .Thinking { return }
+    if what == gtkweb.AI_BROKE { b.ai_rest(i, text); return }
+    if what == gtkweb.AI_PIECE {
+        let p = core.agent.piece(text)
+        if p.wrong { gtkweb.Sys.ai_stop(ticket); b.ai_rest(i, "The model had trouble just now. Try again."); return }
+        b.agents[i].cost += p.cost
+        if p.text.is_empty() { return }
+        b.agents[i].reply = "${b.agents[i].reply}${p.text}"
+        let words = core.agent.spoken(b.agents[i].reply)
+        if !words.is_empty() { b.agents[i].said = words; b.ai_draw(b.agents[i].tab) }
+        return
+    }
+    if what != gtkweb.AI_END { return }
+    let plan = core.agent.plan(b.agents[i].reply)
+    if plan.is_empty() { b.ai_rest(i, "The model had no answer. Try other words."); return }
+    if b.agents[i].reply == b.agents[i].last && b.agents[i].page == b.agents[i].last_page { b.agents[i].same += 1 } else { b.agents[i].same = 0 }
+    if b.agents[i].same > 1 { b.ai_rest(i, "I’m stuck: the page doesn’t change."); return }
+    if b.agents[i].same == 1 { b.agents[i].done.push("  nothing changed after that, it needs another way") }
+    b.agents[i].last = b.agents[i].reply.clone()
+    b.agents[i].last_page = b.agents[i].page.clone()
+    b.agents[i].plan = plan
+    b.agents[i].next = 0
+    b.agents[i].failed = false
+    b.agents[i].said = ""
+    b.ai_go_on(i)
+}
+
+/// Does the rest of the plan, up to where something has to be waited for. After its end the model gets asked again.
+priv fn Browser.ai_go_on(mut b: Browser, which: u64) needs { gtkweb.Sys } {
+    let i = which
+    // An answer that only talks has nothing to go on with.
+    let talked = !b.agents[i].plan.is_empty()
+    for step in b.agents[i].plan { match step { .Say(_text) => (), _ => { talked = false } } }
+    while b.agents[i].next < b.agents[i].plan.len() {
+        let step = b.agents[i].plan[b.agents[i].next].clone()
+        let doubt = core.agent.doubt(step, b.agents[i].page, "${b.agents[i].task} ${b.agents[i].agreed}")
+        if !doubt.is_empty() {
+            let _none = b.ai_ticket(i)
+            b.agents[i].mood = .Doubting
+            b.agents[i].doing = doubt
+            b.ai_draw(b.agents[i].tab)
+            return
+        }
+        b.agents[i].next += 1
+        let doing = core.agent.shown(step, b.agents[i].page)
+        if !doing.is_empty() { b.agents[i].doing = doing }
+        match step {
+            .Say(text) => { b.agents[i].said = if b.agents[i].said.is_empty() { text } else { "${b.agents[i].said}\n$text" } }
+            .Ask(text) => {
+                let _none = b.ai_ticket(i)
+                b.agents[i].said = text
+                b.agents[i].mood = .Asking
+                b.agents[i].doing = ""
+                b.ai_draw(b.agents[i].tab)
+                return
+            }
+            // It said so before it knew that something went wrong.
+            .Done if b.agents[i].failed => { b.agents[i].said = ""; b.agents[i].plan = [] }
+            .Done => { let words = b.agents[i].said.clone(); b.ai_rest(i, if words.is_empty() { "Done." } else { words }); return }
+            .Page(moves) => {
+                b.agents[i].done.push(moves.replace("\n", "; "))
+                b.ai_look(i, moves)
+                return
+            }
+            .Go(url) => { b.agents[i].done.push("go $url"); b.ai_travel(i, url, false); return }
+            .Open(url) => { b.agents[i].done.push("open $url"); b.ai_travel(i, url, true); return }
+            .Search(words) => { b.agents[i].done.push("search $words"); b.ai_travel(i, core.address.search_url(b.prefs.template(), words), false); return }
+            .Turn(way) => {
+                b.agents[i].done.push(if way < 0 { "back" } else if way > 0 { "forward" } else { "reload" })
+                if b.index_of(b.agents[i].tab) is .Some(at) { gtkweb.Sys.view_do(b.tabs[at].view(), if way < 0 { gtkweb.DO_BACK } else if way > 0 { gtkweb.DO_FORWARD } else { gtkweb.DO_RELOAD }) }
+                b.ai_wait(i, false)
+                return
+            }
+            .Tab(n) => {
+                b.agents[i].done.push("tab $n")
+                if n == 0 || n > b.agents[i].keys.len() { b.agents[i].done.push("  there is no tab $n"); continue }
+                b.ai_move(i, b.agents[i].keys[n - 1])
+                return
+            }
+            .Close(all) => {
+                b.agents[i].done.push("close ${std.text.join(["$n" for n in all], " ")}")
+                let keys = [b.agents[i].keys[n - 1] for n in all if n > 0 && n <= b.agents[i].keys.len()]
+                let mine = b.agents[i].tab
+                let ticket = b.ai_mark(i)
+                for key in keys { if key != mine && b.index_of(key) is .Some(at) { b.shut(at) } }
+                let .Some(now) = b.ai_by(ticket) else { return }
+                i = now
+                // Without its own tab it goes on in the one that comes to the front.
+                if keys.contains(mine) && b.index_of(mine) is .Some(at) {
+                    b.agents[i].tab = 0
+                    b.shut(at)
+                    b.ai_gone_but(b.shown, ticket)
+                    let .Some(now) = b.ai_by(ticket) else { return }
+                    i = now
+                    b.agents[i].tab = b.shown
+                    b.agents[i].page = ""
+                }
+            }
+            .Command(line) => {
+                b.agents[i].done.push(line.clone())
+                let ticket = b.ai_mark(i)
+                b.run_line(line)
+                if b.ai_by(ticket) is .Some(now) { i = now } else { return }
+            }
+        }
+    }
+    if talked { let words = b.agents[i].said.clone(); b.ai_rest(i, words); return }
+    // Moves on the page came back with its text. After anything else it needs a new look.
+    let n = b.agents[i].plan.len()
+    let seen = n == 0 || (match b.agents[i].plan[n - 1] { .Page(_moves) => true, _ => false })
+    b.agents[i].plan = []
+    if seen { b.ai_think(i) } else { b.ai_look(i, "") }
+}
+
+/// A number by which it can be found again when the list changes in between.
+priv fn Browser.ai_mark(mut b: Browser, i: u64) -> u32 needs { gtkweb.Sys } {
+    let ticket = b.ai_ticket(i)
+    b.agents[i].mood = .Looking
+    ticket
+}
+
+/// To an address, in its own tab or in a new one.
+priv fn Browser.ai_travel(mut b: Browser, i: u64, typed: str, fresh: bool) needs { gtkweb.Sys } {
+    let url = match core.address.parse(typed) {
+        .Open(url) => url
+        .Search(words) => core.address.search_url(b.prefs.template(), words)
+        .Nothing => { b.agents[i].done.push("  this address can’t be opened"); b.ai_look(i, ""); return }
+    }
+    if core.address.is_own(url) { b.agents[i].done.push("  this address can’t be opened"); b.ai_look(i, ""); return }
+    let at = b.index_of(b.agents[i].tab) ?? b.tabs.len()
+    let front = b.agents[i].tab == b.shown
+    if at < b.tabs.len() && !b.tabs[at].own() && !fresh {
+        gtkweb.Sys.view_load(b.tabs[at].view(), url)
+        b.ai_wait(i, true)
+        return
+    }
+    if b.is_full() { b.ai_rest(i, "There are too many tabs open."); return }
+    let ticket = b.ai_mark(i)
+    let key = b.next_key
+    if at < b.tabs.len() && !b.tabs[at].own() { b.follow(at, 0, !front, url) }
+    else {
+        let new = b.add(url, url, b.fresh_place(), b.private_window)
+        if front { b.show(new) } else { b.wake(new) }
+    }
+    if b.ai_by(ticket) is .Some(now) { b.ai_settle(now, key); b.ai_wait(now, true) }
+}
+
+/// Goes on in another tab that is there already.
+priv fn Browser.ai_move(mut b: Browser, i: u64, key: u32) needs { gtkweb.Sys } {
+    let .Some(at) = b.index_of(key) else { b.agents[i].done.push("  that tab is gone"); b.ai_look(i, ""); return }
+    let front = b.agents[i].tab == b.shown
+    let ticket = b.ai_mark(i)
+    b.ai_settle(i, key)
+    if front { b.show(at) } else if !b.tabs[at].live { b.wake(at) }
+    if b.ai_by(ticket) is .Some(now) { if b.tabs[at].loading && !b.tabs[at].arrived { b.ai_wait(now, true) } else { b.ai_look(now, "ready") } }
+}
+
+/// It lives in this tab from now on. One that was there before makes room.
+priv fn Browser.ai_settle(mut b: Browser, i: u64, key: u32) needs { gtkweb.Sys } {
+    let from = b.agents[i].tab
+    let ticket = b.agents[i].ticket
+    b.agents[i].tab = 0
+    b.ai_gone(key)
+    if b.ai_by(ticket) is .Some(now) { b.agents[now].tab = key }
+    shell.chrome.working(from, false)
+    b.ai_draw(key)
+}
+
+/// A page that an AI works in opened a window: it goes on there.
+pub fn Browser.ai_follow(mut b: Browser, from: u32, to: u32, behind: bool) needs { gtkweb.Sys } {
+    let .Some(i) = b.ai_of(from) else { return }
+    if behind || b.agents[i].mood != .Looking { return }
+    b.ai_settle(i, to)
+    if b.ai_of(to) is .Some(now) { b.agents[now].done.push("  a new tab opened, you are in it now"); b.agents[now].leaving = true }
+}
+
+/// The task is over.
+priv fn Browser.ai_rest(mut b: Browser, i: u64, said: str) needs { gtkweb.Sys } {
+    let _none = b.ai_ticket(i)
+    b.agents[i].mood = .Over
+    b.agents[i].said = said.clone()
+    b.agents[i].doing = ""
+    b.agents[i].plan = []
+    b.agents[i].page = ""
+    b.agents[i].last_page = ""
+    let key = b.agents[i].tab
+    b.ai_draw(key)
+    if key != b.shown { b.ai_told = key; gtkweb.Sys.offer(shell.ids.AI_TOLD, core.session.short(said, 90), "Show") }
+}
+
+/// The person wants it to stop.
+pub fn Browser.ai_stop(mut b: Browser) -> bool needs { gtkweb.Sys } {
+    let .Some(i) = b.ai_of(b.shown) else { return false }
+    if b.agents[i].mood == .Over { return false }
+    b.ai_rest(i, "Stopped.")
+    true
+}
+
+/// Yes to what it asked about, or no.
+pub fn Browser.ai_agree(mut b: Browser, yes: bool) needs { gtkweb.Sys } {
+    let .Some(i) = b.ai_of(b.shown) else { return }
+    if b.agents[i].mood != .Doubting { return }
+    if !yes { b.ai_rest(i, "Stopped. Nothing was pressed."); return }
+    b.agents[i].agreed = "${b.agents[i].agreed} ${b.agents[i].doing}"
+    b.agents[i].since = gtkweb.Sys.ticks()
+    let _mark = b.ai_mark(i)
+    b.ai_go_on(i)
+}
+
+/// Makes room in a tab for the one with this ticket.
+priv fn Browser.ai_gone_but(mut b: Browser, key: u32, ticket: u32) needs { gtkweb.Sys } {
+    for i in 0..b.agents.len() { if b.agents[i].tab == key && b.agents[i].ticket != ticket { let _none = b.ai_ticket(i); let _gone = b.agents.remove(i) catch { NotFound { .. } => { return } }; return } }
+}
+
+/// Its tab is gone, and so is whatever it was up to.
+pub fn Browser.ai_gone(mut b: Browser, key: u32) needs { gtkweb.Sys } {
+    let .Some(i) = b.ai_of(key) else { return }
+    let _none = b.ai_ticket(i)
+    let _gone = b.agents.remove(i) catch { NotFound { .. } => { return } }
+}
+
+/// Whether one of them is at work in this tab.
+pub fn Browser.ai_works(b: Browser, key: u32) -> bool { if b.ai_of(key) is .Some(i) { b.agents[i].mood != .Over } else { false } }
+
+// ---------------------------------------------------------------- its line at the bottom of the page
+
+/// Ctrl+Space: the line comes, or goes. Work under way goes on without it.
+pub fn Browser.ai_toggle(mut b: Browser) needs { gtkweb.Sys } { b.ai_show(!b.ai_open) }
+
+pub fn Browser.ai_show(mut b: Browser, on: bool) needs { gtkweb.Sys } {
+    if on && b.field_open && b.shown != 0 { b.dismiss() }
+    if on && gtkweb.Sys.exists(shell.ids.AI_BOX) == 0 { shell.aide.build() }
+    b.ai_open = on
+    gtkweb.Sys.visible(shell.ids.AI_BOX, if on { 1 } else { 0 })
+    gtkweb.Sys.class(shell.ids.WINDOW, "aided", if on { 1 } else { 0 })
+    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if on || b.field_open { 1 } else { 0 })
+    if on { b.ai_draw(b.shown); gtkweb.Sys.focus(shell.ids.AI_FIELD) } else { b.focus_page() }
+}
+
+/// Shows how far the one in this tab is, if that tab is in front.
+pub fn Browser.ai_draw(b: Browser, key: u32) needs { gtkweb.Sys } {
+    shell.chrome.working(key, b.ai_works(key))
+    if !b.ai_open || key != b.shown { return }
+    let face = shell.aide.Face {}
+    if b.ai_of(key) is .Some(i) {
+        let a = b.agents[i]
+        face = shell.aide.Face { said: a.said.clone(), doing: a.doing.clone(), works: a.mood != .Over && a.mood != .Asking && a.mood != .Doubting, asks: a.mood == .Asking, doubts: a.mood == .Doubting, cost: a.cost, steps: a.steps }
+    }
+    shell.aide.draw(face)
+}
+
+pub fn Browser.ai_typing(mut b: Browser, text: str) needs { gtkweb.Sys } {
+    b.ai_typed = text.clone()
+    gtkweb.Sys.class(shell.ids.AI_GO, "ready", if text.trim().is_empty() { 0 } else { 1 })
+}
+
+pub fn Browser.ai_enter(mut b: Browser, text: str) needs { gtkweb.Sys } {
+    if text.trim().is_empty() { return }
+    gtkweb.Sys.text(shell.ids.AI_FIELD, "")
+    b.ai_typing("")
+    b.ai_begin(text)
+}
+
+pub fn Browser.ai_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    match id {
+        shell.ids.AI_OK => { b.preference(.AiConsent, 1); let words = b.ai_words.clone(); b.ai_words = ""; b.ai_begin(words) }
+        shell.ids.AI_YES => b.ai_agree(true)
+        shell.ids.AI_NO => b.ai_agree(false)
+        shell.ids.AI_GO => { if !b.ai_stop() { let words = b.ai_typed.clone(); b.ai_enter(words) } }
+        shell.ids.AI_TOLD => { if b.index_of(b.ai_told) is .Some(at) { b.show(at); b.ai_show(true) } }
+        _ => ()
+    }
+}

@@ -159,6 +159,7 @@ pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     gtkweb.Sys.sidebar(2)
     b.fold(b.space)
     b.location()
+    b.ai_draw(key)
     b.focus_page()
 }
 
@@ -260,6 +261,7 @@ pub fn Browser.remove(mut b: Browser, at: u64) needs { gtkweb.Sys } { b.remove_t
 priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkweb.Sys } {
     let place = b.place_of(at)
     let t = b.take(at)
+    b.ai_gone(t.key)
     b.walk = []
     if t.live && !t.own() {
         if remember && !t.ephemeral { gtkweb.Sys.view_keep(t.view()) }

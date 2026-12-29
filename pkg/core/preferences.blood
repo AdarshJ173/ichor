@@ -8,6 +8,7 @@ pub struct Settings {
     pub notices: u32 = 0
     pub speech: u32 = 0
     pub voice_consent: bool = false
+    pub ai_consent: bool = false
     pub engine: u32 = 0
     pub custom: str = ""
     pub restore: bool = true
@@ -87,6 +88,7 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Notices => s.notices
         .Speech => s.speech
         .VoiceConsent => bit(s.voice_consent)
+        .AiConsent => bit(s.ai_consent)
         .Engine => s.engine
         .Shield => bit(s.shield)
         .Cookies => bit(s.cookies)
@@ -117,6 +119,7 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Notices => { s.notices = value }
         .Speech => { s.speech = value }
         .VoiceConsent => { s.voice_consent = on }
+        .AiConsent => { s.ai_consent = on }
         .Engine => { s.engine = value }
         .Shield => { s.shield = on }
         .Cookies => { s.cookies = on }

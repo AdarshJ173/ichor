@@ -25,6 +25,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.MAKE, "make")
     gtkweb.Sys.carousel(shell.ids.SPACES)
     gtkweb.Sys.bind(shell.ids.PAGES, "pages")
+    gtkweb.Sys.bind(shell.ids.STAGE, "stage")
     gtkweb.Sys.bind(shell.ids.BLANK, "blank")
     gtkweb.Sys.bind(shell.ids.FIELD, "field")
     gtkweb.Sys.bind(shell.ids.FIELD_BOX, "field_box")
@@ -75,7 +76,7 @@ pub fn build() needs { gtkweb.Sys } {
 
     let ctrl = gtkweb.CTRL
     let both = gtkweb.CTRL | gtkweb.SHIFT
-    for c in "tlwrqspj,1234567890=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
+    for c in "tlwrqspj, 1234567890=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
     for c in "trnelcs+dk".chars() { gtkweb.Sys.window_chord(c, both, 1) }
     gtkweb.Sys.window_chord('z', gtkweb.CTRL | gtkweb.ALT, 1)
     for c in "123456789".chars() { gtkweb.Sys.window_chord(c, gtkweb.ALT, 1) }
@@ -320,6 +321,11 @@ pub fn mark(key: u32, on: bool) needs { gtkweb.Sys } {
 
 pub fn busy(key: u32, on: bool) needs { gtkweb.Sys } {
     gtkweb.Sys.class(shell.ids.of(key, shell.ids.PART_ROW), "busy", if on { 1 } else { 0 })
+}
+
+/// An AI is at work in this tab.
+pub fn working(key: u32, on: bool) needs { gtkweb.Sys } {
+    gtkweb.Sys.class(shell.ids.of(key, shell.ids.PART_ROW), "works", if on { 1 } else { 0 })
 }
 
 pub fn name(key: u32, title: str) needs { gtkweb.Sys } {

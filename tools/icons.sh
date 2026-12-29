@@ -9,7 +9,7 @@ names=(
     shield shield-check shield-off lock triangle-exclamation-point info sun moon sun-moon hat-glasses undo-2 link printer maximize
     settings log-out download clock-arrow-left bookmark pin pin-off volume-2 volume-x copy pencil trash check
     chevron-left chevron-right chevron-up chevron-down folder folder-open external-link columns-2 rows-2 grid-2x2
-    layers corner-down-left clock eye type sliders-horizontal power monitor camera mic map-pin bell key-round
+    layers corner-down-left square clock eye type sliders-horizontal power monitor camera mic map-pin bell key-round
     file circle-exclamation-point refresh-ccw star-off face-slightly-smiling zoom-in zoom-out book-open-text square-pen circle
     # Tasks.
     list-todo square-kanban flag calendar-days grip-vertical circle-check slash

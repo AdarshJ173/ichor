@@ -74,6 +74,16 @@ if __name__ == "__main__":
         b.turn("scroll bottom")
         assert b.eval("scrollY") > 1000
 
+        # A day written the way people do. One that makes no sense is refused.
+        notes, page = b.turn(f"type {at(page, 'Day')} 3 January 2027")
+        assert not notes and '"Day" = "2027-01-03"' in page, (notes, page)
+        notes, page = b.turn(f"type {at(page, 'Day')} soon")
+        assert "wants something like 2026-12-31" in notes, notes
+
+        # Links for the browser to open.
+        notes, page = b.turn(f"open {at(page, 'Other page')} {at(page, 'New window')} {at(page, 'Place it')}")
+        assert notes.split("\n") == [f"+ {url}/other", f"+ {url}/new", f"open {at(page, 'Place it')}: is not a link, click it instead"], notes
+
         # A new window opens like it does for a person, and a link leads on.
         b.turn("click " + at(page, "New window"))
         b.until("new window", lambda s: len(s["tabs"]) == 2 and s["tabs"][s["active"]]["title"] == "New")

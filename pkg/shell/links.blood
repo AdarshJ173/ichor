@@ -24,6 +24,7 @@ pub fn Browser.follow(mut b: Browser, at: u64, token: u32, behind: bool, url: st
     gtkweb.Sys.add(shell.ids.PAGES, view)
     b.size_up(new)
     if token == 0 { gtkweb.Sys.view_load(view, url) }
+    b.ai_follow(from, key, behind)
     if !behind || b.prefs.jump { b.show(new) } else { b.watch_naps() }
 }
 

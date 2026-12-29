@@ -76,6 +76,8 @@ pub const LEAVE: u32 = 211
 pub const MENU: u32 = 212
 pub const FILE_WRONG: u32 = 213
 pub const VOICE_OK: u32 = 214
+/// Everything that lies over the page.
+pub const STAGE: u32 = 215
 
 pub const TAB_BLOCK: u32 = 16
 pub const FIRST_TAB: u32 = 16
@@ -193,7 +195,7 @@ pub fn task_of(id: u32) -> u32 { (id - TODO_BASE) / TAB_BLOCK }
 pub const HITS: u32 = 0x4000_0000
 pub const HITS_PORT: u32 = 0x4000_0001
 pub const HIT: u32 = 0x4000_0008
-pub const HIT_ROWS: u32 = 9
+pub const HIT_ROWS: u32 = 10
 pub const HIT_BLOCK: u32 = 8
 pub const HIT_ICON: u32 = 1
 pub const HIT_TITLE: u32 = 2
@@ -234,4 +236,22 @@ pub const OPTION_CARD: u32 = 8
 pub const OPTION_CHOICE: u32 = 9
 
 pub fn option(number: u32, part: u32) -> u32 { SET_ITEM + number * TAB_BLOCK + part }
-pub fn is_setting(id: u32) -> bool { id >= SET_BASE && id < 0x6000_0000 }
+pub fn is_setting(id: u32) -> bool { id >= SET_BASE && id < AI_BOX }
+
+/// The AI's line and what stands over it.
+pub const AI_BOX: u32 = 0x6000_0000
+pub const AI_FIELD: u32 = 0x6000_0001
+pub const AI_SAID: u32 = 0x6000_0002
+pub const AI_PORT: u32 = 0x6000_0003
+pub const AI_ROW: u32 = 0x6000_0004
+pub const AI_DOING: u32 = 0x6000_0005
+pub const AI_COST: u32 = 0x6000_0006
+pub const AI_YES: u32 = 0x6000_0007
+pub const AI_NO: u32 = 0x6000_0008
+pub const AI_GO: u32 = 0x6000_0009
+pub const AI_SIGN: u32 = 0x6000_000A
+pub const AI_CARD: u32 = 0x6000_000B
+/// Yes, it may work in my tabs. And: show me the tab where it is ready.
+pub const AI_OK: u32 = 0x6000_000C
+pub const AI_TOLD: u32 = 0x6000_000D
+pub fn is_ai(id: u32) -> bool { id >= AI_BOX }
