@@ -80,6 +80,14 @@ static GtkWidget *protected_view(gboolean ephemeral) {
     g_autoptr(WebKitNetworkSession) session = ephemeral ? new_session(TRUE) : g_object_ref(regular);
     g_autoptr(WebKitUserContentManager) content = webkit_user_content_manager_new();
     webkit_user_content_manager_add_filter(content, base_filter);
+    static const char cosmetic[] = {
+#embed "ui/cosmetic.js" suffix(,)
+        0
+    };
+    WebKitUserScript *script = webkit_user_script_new_for_world(cosmetic, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, "io.ichor.cosmetic", NULL, NULL);
+    webkit_user_content_manager_add_script(content, script);
+    webkit_user_script_unref(script);
     GtkWidget *widget = search_web_view_new(session, content);
     configure_view(WEBKIT_WEB_VIEW(widget));
     return widget;

@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 
 @contextmanager
-def site(pages=None):
+def site(pages=None, host="127.0.0.1"):
     pages = pages or {}
     log = []
 
@@ -37,11 +37,11 @@ def site(pages=None):
             except (ConnectionResetError, BrokenPipeError):
                 pass
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with ThreadingHTTPServer((host, 0), Handler) as server:
         thread = threading.Thread(target=server.serve_forever, args=(.05,), daemon=True)
         thread.start()
         try:
-            yield f"http://127.0.0.1:{server.server_port}", log
+            yield f"http://{host}:{server.server_port}", log
         finally:
             server.shutdown()
             thread.join()

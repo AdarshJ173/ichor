@@ -5,6 +5,7 @@
 
 extern const uint8_t ichor_rules[], ichor_rules_end[];
 static Engine *engine;
+static WebKitScriptWorld *world;
 
 static void leave_mapped(void *data) { (void)data; }
 
@@ -103,6 +104,26 @@ static gboolean pause_site(WebKitWebPage *page, WebKitUserMessage *msg, gpointer
     return TRUE;
 }
 
+static char *css_lookup(const char *classes, const char *ids, gpointer uri) {
+    if (!engine || !classes || !ids || strlen(classes) + strlen(ids) > 512 * 1024) return g_strdup("");
+    Owned css = rust_content_blocker_cosmetic_css(engine, span(uri), span(classes), span(ids));
+    char *copy = css.len ? g_strndup((const char *)css.ptr, css.len) : g_strdup("");
+    release(css);
+    return copy;
+}
+
+static void new_document(WebKitScriptWorld *scope, WebKitWebPage *page, WebKitFrame *frame, gpointer unused) {
+    (void)unused;
+    if (!engine || !webkit_frame_is_main_frame(frame)) return;
+    const char *url = webkit_frame_get_uri(frame);
+    if (!is_http(url)) url = webkit_web_page_get_uri(page);
+    if (!is_http(url) || paused(page, url)) return;
+    g_autoptr(JSCContext) ctx = webkit_frame_get_js_context_for_script_world(frame, scope);
+    g_autoptr(JSCValue) fn = jsc_value_new_function(ctx, "ichorStyles", G_CALLBACK(css_lookup),
+        g_strdup(url), g_free, G_TYPE_STRING, 2, G_TYPE_STRING, G_TYPE_STRING);
+    jsc_context_set_value(ctx, "ichorStyles", fn);
+}
+
 static void created(WebKitWebProcessExtension *ext, WebKitWebPage *page, gpointer unused) {
     (void)ext; (void)unused;
     g_signal_connect(page, "send-request", G_CALLBACK(before_send), NULL);
@@ -112,5 +133,7 @@ static void created(WebKitWebProcessExtension *ext, WebKitWebPage *page, gpointe
 
 G_MODULE_EXPORT void webkit_web_process_extension_initialize(WebKitWebProcessExtension *extension) {
     engine = rust_content_blocker_create(ichor_rules, (uintptr_t)ichor_rules_end - (uintptr_t)ichor_rules, NULL, leave_mapped);
+    world = webkit_script_world_new_with_name("io.ichor.cosmetic");
+    g_signal_connect(world, "window-object-cleared", G_CALLBACK(new_document), NULL);
     g_signal_connect(extension, "page-created", G_CALLBACK(created), NULL);
 }

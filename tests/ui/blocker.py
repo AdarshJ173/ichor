@@ -25,11 +25,20 @@ def pages():
 
 
 if __name__ == "__main__":
-    with site(pages()) as (url, log), Ichor(url) as browser:
+    with site(pages(), host="127.0.0.2") as (url, log), Ichor(url) as browser:
         browser.loaded()
         print("Server received", log, "scripts ran", browser.eval("ran"), "tab", browser.tab)
         browser.until("four blocked requests", lambda s: s["tabs"][0]["blocked"] >= 4, 3)
         assert browser.eval("ran") == ["friend"]
         assert "/flowers.png" in log and "/next" in log
         assert all(p not in log for p in ("/ads.bundle.js", "/_vercel/insights/script.js", "/ads/banners/ad.jpg", "/ads-native.js"))
+        assert browser.eval("typeof ichorStyles") == "undefined"
+        assert browser.eval("[...document.querySelectorAll('p')].map(x=>getComputedStyle(x).display)") == ["none", "block"]
+        browser.eval("document.body.insertAdjacentHTML('beforeend','<div class=ad-wrapper--sidebar>late</div>'); true")
+        browser.until("late ad hidden", lambda _: browser.eval("getComputedStyle(document.querySelector('div')).display") == "none")
         print("Blocked direct, redirected, tracking and image requests before the server")
+    # EasyList explicitly exempts localhost and 127.0.0.1 from generic hiding.
+    with site(pages()) as (url, _), Ichor("--private", url) as browser:
+        browser.loaded()
+        assert browser.eval("getComputedStyle(document.querySelector('.ad-wrapper')).display") == "block"
+        print("EasyList localhost cosmetic exception respected")
