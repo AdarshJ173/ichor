@@ -1,4 +1,6 @@
-/// GTK 4 and WebKitGTK for Blood. C callbacks go into a queue; Blood pulls them, so nothing here needs `std.Unsafe`.
+/// GTK 4 and WebKitGTK for Blood.
+/// Objects are named by numbers the caller picks; an unknown number does nothing. C callbacks go into a
+/// queue that `Sys.poll` drains, so nothing here needs `std.Unsafe` and no C code ever calls into Blood.
 namespace gtkweb
 
 pub const EV_CLOSE: u32 = 1
@@ -7,6 +9,34 @@ pub const EV_TITLE: u32 = 3
 pub const EV_PROGRESS: u32 = 4
 pub const EV_SNAPSHOT: u32 = 5
 pub const EV_FAILED: u32 = 6
+pub const EV_CLICK: u32 = 7
+pub const EV_TEXT: u32 = 8
+pub const EV_ENTER: u32 = 9
+pub const EV_KEY: u32 = 10
+pub const EV_URI: u32 = 11
+pub const EV_FRAME: u32 = 12
+pub const EV_CRASHED: u32 = 13
+pub const EV_TIMER: u32 = 14
+
+pub const LOAD_STARTED: i64 = 0
+pub const LOAD_REDIRECTED: i64 = 1
+pub const LOAD_COMMITTED: i64 = 2
+pub const LOAD_FINISHED: i64 = 3
+
+pub const DO_STOP: i32 = 0
+pub const DO_RELOAD: i32 = 1
+pub const DO_RELOAD_FRESH: i32 = 2
+pub const DO_BACK: i32 = 3
+pub const DO_FORWARD: i32 = 4
+
+pub const SHIFT: u32 = 1
+pub const CTRL: u32 = 4
+pub const ALT: u32 = 8
+
+pub const FILL: i32 = 0
+pub const START: i32 = 1
+pub const END: i32 = 2
+pub const CENTER: i32 = 3
 
 @repr(C) @derive(Copy, Eq, Show)
 pub struct RawEvent {
@@ -20,15 +50,42 @@ pub struct RawEvent {
 
 pub extern service Sys {
     fn init() -> i32 = "ic_init"
-    fn window_new(id: u32, width: i32, height: i32) -> u64 = "ic_window_new"
-    fn window_set_child(win: u64, child: u64) = "ic_window_set_child"
-    fn window_present(win: u64) = "ic_window_present"
-    fn view_new(id: u32) -> u64 = "ic_view_new"
-    fn view_load(view: u64, url: [u8]) = "ic_view_load"
-    fn view_snapshot(view: u64, id: u32, path: [u8]) = "ic_view_snapshot"
     fn poll(may_block: i32, mut out: [RawEvent], mut text: [u8], mut text_len: u64) -> u64 = "ic_poll"
+    fn drop_object(id: u32) = "ic_drop"
+    fn css(sheet: [u8]) = "ic_css"
+    fn timer(id: u32, ms: u32) = "ic_timer"
+
+    fn window(id: u32, width: i32, height: i32) = "ic_window"
+    fn window_chord(id: u32, key: u32, mods: u32) = "ic_window_chord"
+    fn window_present(id: u32) = "ic_window_present"
+    fn window_watch_frame(id: u32) = "ic_window_watch_frame"
+    fn window_title(id: u32, title: [u8]) = "ic_window_title"
+    fn window_snapshot(id: u32, path: [u8]) -> i32 = "ic_window_snapshot"
+
+    fn box_new(id: u32, vertical: i32, gap: i32) = "ic_box"
+    fn stack(id: u32) = "ic_stack"
+    fn overlay(id: u32) = "ic_overlay"
+    fn label(id: u32) = "ic_label"
+    fn button(id: u32) = "ic_button"
+    fn entry(id: u32) = "ic_entry"
+    fn add(parent: u32, child: u32) = "ic_add"
+    fn stack_show(stack: u32, child: u32) = "ic_stack_show"
+    fn text(id: u32, text: [u8]) = "ic_text"
+    fn hint(id: u32, text: [u8]) = "ic_hint"
+    fn visible(id: u32, on: i32) = "ic_visible"
+    fn class(id: u32, name: [u8], on: i32) = "ic_class"
+    fn expand(id: u32, h: i32, v: i32) = "ic_expand"
+    fn align(id: u32, h: i32, v: i32) = "ic_align"
+    fn size(id: u32, width: i32, height: i32) = "ic_size"
+    fn focus(id: u32) = "ic_focus"
+
+    fn view(id: u32) = "ic_view"
+    fn view_load(id: u32, url: [u8]) = "ic_view_load"
+    fn view_do(id: u32, what: i32) = "ic_view_do"
+    fn view_snapshot(id: u32, path: [u8]) = "ic_view_snapshot"
 }
 
+/// The text that came with an event. Pages choose titles and addresses, so bad UTF-8 is replaced, never trusted.
 pub fn event_text(ev: RawEvent, text: [u8]) -> str {
     let off = ev.text_off.to_u64()
     std.text.from_utf8_lossy(text[off..off + ev.text_len.to_u64()])

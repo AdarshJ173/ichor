@@ -1,9 +1,17 @@
-// Ichor's only C: it turns GTK and WebKitGTK callbacks into a queue that Blood pulls from.
-// Compiled against the real headers, so a changed signature is a build error and not a crash.
+// Ichor's only C. It does two things Blood cannot do yet: receive GTK and WebKit callbacks, and own GObjects.
+//
+// Safety rules, kept here so the Blood side stays free of `std.Unsafe`:
+//  * Blood never sees a pointer. Every object lives in a table and is named by a number Blood picks.
+//    A stale, unknown or wrongly typed number is a no-op, so a logic bug cannot become a memory bug.
+//  * Callbacks never call back into Blood. They append to a queue that Blood drains from its own loop.
+//  * Text crosses as (pointer, length) and is copied on both sides.
+// Compiled against the real headers: a changed signature is a build error, not a crash.
 #include <gtk/gtk.h>
 #include <stdint.h>
 #include <string.h>
 #include <webkit/webkit.h>
+
+// ---------------------------------------------------------------- events
 
 typedef struct {
     uint32_t kind;
@@ -14,93 +22,38 @@ typedef struct {
     uint32_t text_len;
 } IcEvent;
 
-enum { EV_CLOSE = 1, EV_LOAD = 2, EV_TITLE = 3, EV_PROGRESS = 4, EV_SNAPSHOT = 5, EV_FAILED = 6 };
+enum {
+    EV_CLOSE = 1,
+    EV_LOAD = 2,
+    EV_TITLE = 3,
+    EV_PROGRESS = 4,
+    EV_SNAPSHOT = 5,
+    EV_FAILED = 6,
+    EV_CLICK = 7,
+    EV_TEXT = 8,
+    EV_ENTER = 9,
+    EV_KEY = 10,
+    EV_URI = 11,
+    EV_FRAME = 12,
+    EV_CRASHED = 13,
+    EV_TIMER = 14,
+};
 
 static GArray *g_events;
 static GByteArray *g_text;
 
-static void push(uint32_t kind, uint32_t id, int64_t a, int64_t b, const char *text) {
-    size_t len = text ? strlen(text) : 0;
+static void push_n(uint32_t kind, uint32_t id, int64_t a, int64_t b, const char *text, size_t len) {
     IcEvent ev = { kind, id, a, b, g_text->len, (uint32_t)len };
     if (len) g_byte_array_append(g_text, (const guint8 *)text, (guint)len);
     g_array_append_val(g_events, ev);
 }
 
-int32_t ic_init(void) {
-    if (!gtk_init_check()) return 0;
-    g_events = g_array_new(FALSE, FALSE, sizeof(IcEvent));
-    g_text = g_byte_array_new();
-    return 1;
-}
-
-static gboolean on_close(GtkWindow *w, gpointer id) {
-    (void)w;
-    push(EV_CLOSE, GPOINTER_TO_UINT(id), 0, 0, NULL);
-    return TRUE;
-}
-
-uint64_t ic_window_new(uint32_t id, int32_t width, int32_t height) {
-    GtkWidget *w = gtk_window_new();
-    gtk_window_set_default_size(GTK_WINDOW(w), width, height);
-    g_signal_connect(w, "close-request", G_CALLBACK(on_close), GUINT_TO_POINTER(id));
-    return (uint64_t)(uintptr_t)w;
-}
-
-static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
-    push(EV_LOAD, GPOINTER_TO_UINT(id), (int64_t)e, 0, webkit_web_view_get_uri(v));
-}
-
-static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent e, const char *uri, GError *err, gpointer id) {
-    (void)v; (void)uri;
-    push(EV_FAILED, GPOINTER_TO_UINT(id), (int64_t)e, err ? err->code : 0, err ? err->message : NULL);
-    return FALSE;
-}
-
-static void on_title(WebKitWebView *v, GParamSpec *p, gpointer id) {
-    (void)p;
-    push(EV_TITLE, GPOINTER_TO_UINT(id), 0, 0, webkit_web_view_get_title(v));
-}
-
-uint64_t ic_view_new(uint32_t id) {
-    GtkWidget *v = webkit_web_view_new();
-    g_signal_connect(v, "load-changed", G_CALLBACK(on_load), GUINT_TO_POINTER(id));
-    g_signal_connect(v, "load-failed", G_CALLBACK(on_failed), GUINT_TO_POINTER(id));
-    g_signal_connect(v, "notify::title", G_CALLBACK(on_title), GUINT_TO_POINTER(id));
-    return (uint64_t)(uintptr_t)v;
-}
-
-void ic_window_set_child(uint64_t win, uint64_t child) {
-    gtk_window_set_child(GTK_WINDOW((void *)(uintptr_t)win), GTK_WIDGET((void *)(uintptr_t)child));
-}
-
-void ic_window_present(uint64_t win) { gtk_window_present(GTK_WINDOW((void *)(uintptr_t)win)); }
-
-void ic_view_load(uint64_t view, const uint8_t *url, size_t len) {
-    g_autofree char *s = g_strndup((const char *)url, len);
-    webkit_web_view_load_uri(WEBKIT_WEB_VIEW((void *)(uintptr_t)view), s);
-}
-
-typedef struct { uint32_t id; char *path; } Snap;
-
-static void on_snapshot(GObject *o, GAsyncResult *r, gpointer data) {
-    Snap *s = data;
-    g_autoptr(GError) err = NULL;
-    g_autoptr(GdkTexture) t = webkit_web_view_get_snapshot_finish(WEBKIT_WEB_VIEW(o), r, &err);
-    gboolean ok = t && gdk_texture_save_to_png(t, s->path);
-    push(EV_SNAPSHOT, s->id, ok, 0, err ? err->message : NULL);
-    g_free(s->path);
-    g_free(s);
-}
-
-void ic_view_snapshot(uint64_t view, uint32_t id, const uint8_t *path, size_t len) {
-    Snap *s = g_new0(Snap, 1);
-    s->id = id;
-    s->path = g_strndup((const char *)path, len);
-    webkit_web_view_get_snapshot(WEBKIT_WEB_VIEW((void *)(uintptr_t)view), WEBKIT_SNAPSHOT_REGION_VISIBLE,
-                                 WEBKIT_SNAPSHOT_OPTIONS_NONE, NULL, on_snapshot, s);
+static void push(uint32_t kind, uint32_t id, int64_t a, int64_t b, const char *text) {
+    push_n(kind, id, a, b, text, text ? strlen(text) : 0);
 }
 
 // Runs the GTK loop until something is queued (or once, when may_block is 0), then hands events over.
+// An event is only handed over with its whole text; what does not fit stays for the next call.
 uint64_t ic_poll(int32_t may_block, IcEvent *out, size_t cap, uint8_t *text, size_t text_cap, uint64_t *text_len) {
     *text_len = 0;
     if (g_events->len == 0) {
@@ -122,4 +75,348 @@ uint64_t ic_poll(int32_t may_block, IcEvent *out, size_t cap, uint8_t *text, siz
     if (g_events->len == 0) g_byte_array_set_size(g_text, 0);
     *text_len = used;
     return n;
+}
+
+// ---------------------------------------------------------------- objects
+
+static GHashTable *g_objects;  // id -> GObject, one strong reference each
+
+static gpointer get(uint32_t id, GType type) {
+    gpointer o = g_hash_table_lookup(g_objects, GUINT_TO_POINTER(id));
+    return o && g_type_is_a(G_OBJECT_TYPE(o), type) ? o : NULL;
+}
+
+static void put(uint32_t id, gpointer object) {
+    g_object_ref_sink(object);
+    g_hash_table_replace(g_objects, GUINT_TO_POINTER(id), object);
+}
+
+#define WIDGET(id) ((GtkWidget *)get((id), GTK_TYPE_WIDGET))
+#define VIEW(id) ((WebKitWebView *)get((id), WEBKIT_TYPE_WEB_VIEW))
+#define ID(data) GPOINTER_TO_UINT(data)
+#define DATA(id) GUINT_TO_POINTER(id)
+#define DUP(p, n) g_strndup((const char *)(p), (n))
+
+int32_t ic_init(void) {
+    if (g_objects) return 1;
+    if (!gtk_init_check()) return 0;
+    g_events = g_array_new(FALSE, FALSE, sizeof(IcEvent));
+    g_text = g_byte_array_new();
+    g_objects = g_hash_table_new_full(NULL, NULL, NULL, g_object_unref);
+    return 1;
+}
+
+// Forgets an object. A widget still inside a window leaves it first.
+void ic_drop(uint32_t id) {
+    GtkWidget *w = WIDGET(id);
+    if (w && GTK_IS_WINDOW(w)) {
+        gtk_window_destroy(GTK_WINDOW(w));
+    } else if (w) {
+        GtkWidget *parent = gtk_widget_get_parent(w);
+        if (GTK_IS_BOX(parent)) gtk_box_remove(GTK_BOX(parent), w);
+        else if (GTK_IS_STACK(parent)) gtk_stack_remove(GTK_STACK(parent), w);
+        else if (GTK_IS_OVERLAY(parent)) gtk_overlay_remove_overlay(GTK_OVERLAY(parent), w);
+        else if (parent) gtk_widget_unparent(w);
+    }
+    g_hash_table_remove(g_objects, DATA(id));
+}
+
+// ---------------------------------------------------------------- widgets
+
+static gboolean on_close(GtkWindow *w, gpointer id) {
+    (void)w;
+    push(EV_CLOSE, ID(id), 0, 0, NULL);
+    return TRUE;
+}
+
+static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
+    (void)code;
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(c));
+    mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
+    guint lower = gdk_keyval_to_lower(key);
+    // The shell claims a fixed set of chords, registered from Blood; everything else belongs to the page.
+    GHashTable *chords = g_object_get_data(G_OBJECT(w), "ic-chords");
+    if (!chords || !g_hash_table_contains(chords, DATA((lower << 4) ^ mods ^ (mods >> 23)))) return FALSE;
+    push(EV_KEY, ID(id), lower, mods, NULL);
+    return TRUE;
+}
+
+void ic_window(uint32_t id, int32_t width, int32_t height) {
+    GtkWidget *w = gtk_window_new();
+    gtk_window_set_default_size(GTK_WINDOW(w), width, height);
+    g_object_set_data_full(G_OBJECT(w), "ic-chords", g_hash_table_new(NULL, NULL), (GDestroyNotify)g_hash_table_unref);
+    GtkEventController *keys = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
+    g_signal_connect(keys, "key-pressed", G_CALLBACK(on_key), DATA(id));
+    gtk_widget_add_controller(w, keys);
+    g_signal_connect(w, "close-request", G_CALLBACK(on_close), DATA(id));
+    put(id, w);
+}
+
+void ic_window_chord(uint32_t id, uint32_t key, uint32_t mods) {
+    GtkWidget *w = WIDGET(id);
+    if (!w || !GTK_IS_WINDOW(w)) return;
+    g_hash_table_add(g_object_get_data(G_OBJECT(w), "ic-chords"), DATA((key << 4) ^ mods ^ (mods >> 23)));
+}
+
+void ic_window_present(uint32_t id) {
+    GtkWidget *w = WIDGET(id);
+    if (w && GTK_IS_WINDOW(w)) gtk_window_present(GTK_WINDOW(w));
+}
+
+static void on_first_frame(GdkFrameClock *clock, gpointer id) {
+    push(EV_FRAME, ID(id), g_get_monotonic_time(), 0, NULL);
+    g_signal_handlers_disconnect_by_func(clock, on_first_frame, id);
+}
+
+// Reports the next frame this window really draws, for honest startup numbers.
+void ic_window_watch_frame(uint32_t id) {
+    GtkWidget *w = WIDGET(id);
+    GdkFrameClock *clock = w ? gtk_widget_get_frame_clock(w) : NULL;
+    if (clock) g_signal_connect(clock, "after-paint", G_CALLBACK(on_first_frame), DATA(id));
+}
+
+void ic_window_title(uint32_t id, const uint8_t *s, size_t n) {
+    GtkWidget *w = WIDGET(id);
+    g_autofree char *t = DUP(s, n);
+    if (w && GTK_IS_WINDOW(w)) gtk_window_set_title(GTK_WINDOW(w), t);
+}
+
+void ic_box(uint32_t id, int32_t vertical, int32_t gap) {
+    put(id, gtk_box_new(vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, gap));
+}
+
+void ic_stack(uint32_t id) { put(id, gtk_stack_new()); }
+
+void ic_overlay(uint32_t id) { put(id, gtk_overlay_new()); }
+
+void ic_label(uint32_t id) {
+    GtkWidget *w = gtk_label_new(NULL);
+    gtk_label_set_ellipsize(GTK_LABEL(w), PANGO_ELLIPSIZE_END);
+    gtk_label_set_xalign(GTK_LABEL(w), 0);
+    put(id, w);
+}
+
+static void on_click(GtkButton *b, gpointer id) {
+    (void)b;
+    push(EV_CLICK, ID(id), 0, 0, NULL);
+}
+
+void ic_button(uint32_t id) {
+    GtkWidget *w = gtk_button_new();
+    gtk_widget_set_focus_on_click(w, FALSE);
+    g_signal_connect(w, "clicked", G_CALLBACK(on_click), DATA(id));
+    put(id, w);
+}
+
+static void on_text(GtkEditable *e, gpointer id) { push(EV_TEXT, ID(id), 0, 0, gtk_editable_get_text(e)); }
+
+static void on_enter(GtkEntry *e, gpointer id) { push(EV_ENTER, ID(id), 0, 0, gtk_editable_get_text(GTK_EDITABLE(e))); }
+
+void ic_entry(uint32_t id) {
+    GtkWidget *w = gtk_entry_new();
+    g_signal_connect(w, "changed", G_CALLBACK(on_text), DATA(id));
+    g_signal_connect(w, "activate", G_CALLBACK(on_enter), DATA(id));
+    put(id, w);
+}
+
+void ic_text(uint32_t id, const uint8_t *s, size_t n) {
+    GtkWidget *w = WIDGET(id);
+    g_autofree char *t = DUP(s, n);
+    if (!w) return;
+    if (GTK_IS_LABEL(w)) gtk_label_set_text(GTK_LABEL(w), t);
+    else if (GTK_IS_BUTTON(w)) gtk_button_set_label(GTK_BUTTON(w), t);
+    else if (GTK_IS_EDITABLE(w)) {
+        g_signal_handlers_block_by_func(w, on_text, DATA(id));
+        gtk_editable_set_text(GTK_EDITABLE(w), t);
+        g_signal_handlers_unblock_by_func(w, on_text, DATA(id));
+    }
+}
+
+void ic_hint(uint32_t id, const uint8_t *s, size_t n) {
+    GtkWidget *w = WIDGET(id);
+    g_autofree char *t = DUP(s, n);
+    if (w && GTK_IS_ENTRY(w)) gtk_entry_set_placeholder_text(GTK_ENTRY(w), t);
+    else if (w) gtk_widget_set_tooltip_text(w, t);
+}
+
+// Puts a child into any container Ichor uses.
+void ic_add(uint32_t parent, uint32_t child) {
+    GtkWidget *p = WIDGET(parent), *c = WIDGET(child);
+    if (!p || !c || gtk_widget_get_parent(c)) return;
+    if (GTK_IS_WINDOW(p)) gtk_window_set_child(GTK_WINDOW(p), c);
+    else if (GTK_IS_BOX(p)) gtk_box_append(GTK_BOX(p), c);
+    else if (GTK_IS_STACK(p)) gtk_stack_add_child(GTK_STACK(p), c);
+    else if (GTK_IS_BUTTON(p)) gtk_button_set_child(GTK_BUTTON(p), c);
+    else if (GTK_IS_OVERLAY(p)) {
+        if (!gtk_overlay_get_child(GTK_OVERLAY(p))) gtk_overlay_set_child(GTK_OVERLAY(p), c);
+        else gtk_overlay_add_overlay(GTK_OVERLAY(p), c);
+    }
+}
+
+void ic_stack_show(uint32_t stack, uint32_t child) {
+    GtkWidget *s = WIDGET(stack), *c = WIDGET(child);
+    if (s && c && GTK_IS_STACK(s) && gtk_widget_get_parent(c) == s) gtk_stack_set_visible_child(GTK_STACK(s), c);
+}
+
+void ic_visible(uint32_t id, int32_t on) {
+    GtkWidget *w = WIDGET(id);
+    if (w) gtk_widget_set_visible(w, on != 0);
+}
+
+void ic_class(uint32_t id, const uint8_t *s, size_t n, int32_t on) {
+    GtkWidget *w = WIDGET(id);
+    g_autofree char *t = DUP(s, n);
+    if (w && on) gtk_widget_add_css_class(w, t);
+    else if (w) gtk_widget_remove_css_class(w, t);
+}
+
+void ic_expand(uint32_t id, int32_t h, int32_t v) {
+    GtkWidget *w = WIDGET(id);
+    if (!w) return;
+    gtk_widget_set_hexpand(w, h != 0);
+    gtk_widget_set_vexpand(w, v != 0);
+}
+
+void ic_align(uint32_t id, int32_t h, int32_t v) {
+    GtkWidget *w = WIDGET(id);
+    if (!w) return;
+    gtk_widget_set_halign(w, (GtkAlign)CLAMP(h, 0, 3));
+    gtk_widget_set_valign(w, (GtkAlign)CLAMP(v, 0, 3));
+}
+
+void ic_size(uint32_t id, int32_t width, int32_t height) {
+    GtkWidget *w = WIDGET(id);
+    if (w) gtk_widget_set_size_request(w, width, height);
+}
+
+void ic_focus(uint32_t id) {
+    GtkWidget *w = WIDGET(id);
+    if (!w) return;
+    gtk_widget_grab_focus(w);
+    if (GTK_IS_EDITABLE(w)) gtk_editable_select_region(GTK_EDITABLE(w), 0, -1);
+}
+
+void ic_css(const uint8_t *s, size_t n) {
+    GtkCssProvider *p = gtk_css_provider_new();
+    g_autofree char *t = DUP(s, n);
+    gtk_css_provider_load_from_string(p, t);
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(p),
+                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(p);
+}
+
+typedef struct { uint32_t id; } Timer;
+
+static gboolean on_timer(gpointer data) {
+    push(EV_TIMER, ((Timer *)data)->id, 0, 0, NULL);
+    return G_SOURCE_REMOVE;
+}
+
+void ic_timer(uint32_t id, uint32_t ms) {
+    Timer *t = g_new(Timer, 1);
+    t->id = id;
+    g_timeout_add_full(G_PRIORITY_DEFAULT, ms, on_timer, t, g_free);
+}
+
+// ---------------------------------------------------------------- web views
+
+static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
+    push(EV_LOAD, ID(id), (int64_t)e, 0, webkit_web_view_get_uri(v));
+}
+
+static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent e, const char *uri, GError *err, gpointer id) {
+    (void)v; (void)uri;
+    push(EV_FAILED, ID(id), (int64_t)e, err ? err->code : 0, err ? err->message : NULL);
+    return FALSE;
+}
+
+static void on_title(WebKitWebView *v, GParamSpec *p, gpointer id) {
+    (void)p;
+    push(EV_TITLE, ID(id), 0, 0, webkit_web_view_get_title(v));
+}
+
+static void on_uri(WebKitWebView *v, GParamSpec *p, gpointer id) {
+    (void)p;
+    push(EV_URI, ID(id), 0, 0, webkit_web_view_get_uri(v));
+}
+
+static void on_progress(WebKitWebView *v, GParamSpec *p, gpointer id) {
+    (void)p;
+    push(EV_PROGRESS, ID(id), (int64_t)(webkit_web_view_get_estimated_load_progress(v) * 1000), 0, NULL);
+}
+
+static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, gpointer id) {
+    (void)v;
+    push(EV_CRASHED, ID(id), (int64_t)why, 0, NULL);
+}
+
+void ic_view(uint32_t id) {
+    GtkWidget *v = webkit_web_view_new();
+    g_signal_connect(v, "load-changed", G_CALLBACK(on_load), DATA(id));
+    g_signal_connect(v, "load-failed", G_CALLBACK(on_failed), DATA(id));
+    g_signal_connect(v, "notify::title", G_CALLBACK(on_title), DATA(id));
+    g_signal_connect(v, "notify::uri", G_CALLBACK(on_uri), DATA(id));
+    g_signal_connect(v, "notify::estimated-load-progress", G_CALLBACK(on_progress), DATA(id));
+    g_signal_connect(v, "web-process-terminated", G_CALLBACK(on_crashed), DATA(id));
+    put(id, v);
+}
+
+void ic_view_load(uint32_t id, const uint8_t *url, size_t n) {
+    WebKitWebView *v = VIEW(id);
+    g_autofree char *s = DUP(url, n);
+    if (v) webkit_web_view_load_uri(v, s);
+}
+
+// 0 stop, 1 reload, 2 reload bypassing the cache, 3 back, 4 forward
+void ic_view_do(uint32_t id, int32_t what) {
+    WebKitWebView *v = VIEW(id);
+    if (!v) return;
+    switch (what) {
+        case 0: webkit_web_view_stop_loading(v); break;
+        case 1: webkit_web_view_reload(v); break;
+        case 2: webkit_web_view_reload_bypass_cache(v); break;
+        case 3: webkit_web_view_go_back(v); break;
+        case 4: webkit_web_view_go_forward(v); break;
+        default: break;
+    }
+}
+
+typedef struct { uint32_t id; char *path; } Snap;
+
+static void on_snapshot(GObject *o, GAsyncResult *r, gpointer data) {
+    Snap *s = data;
+    g_autoptr(GError) err = NULL;
+    g_autoptr(GdkTexture) t = webkit_web_view_get_snapshot_finish(WEBKIT_WEB_VIEW(o), r, &err);
+    gboolean ok = t && gdk_texture_save_to_png(t, s->path);
+    push(EV_SNAPSHOT, s->id, ok, 0, err ? err->message : NULL);
+    g_free(s->path);
+    g_free(s);
+}
+
+void ic_view_snapshot(uint32_t id, const uint8_t *path, size_t n) {
+    WebKitWebView *v = VIEW(id);
+    if (!v) { push(EV_SNAPSHOT, id, 0, 0, "no such view"); return; }
+    Snap *s = g_new0(Snap, 1);
+    s->id = id;
+    s->path = DUP(path, n);
+    webkit_web_view_get_snapshot(v, WEBKIT_SNAPSHOT_REGION_VISIBLE, WEBKIT_SNAPSHOT_OPTIONS_NONE, NULL, on_snapshot, s);
+}
+
+// Draws a whole window, chrome included, into a PNG. For tests: it shows exactly what a person would see.
+int32_t ic_window_snapshot(uint32_t id, const uint8_t *path, size_t n) {
+    GtkWidget *w = WIDGET(id);
+    GtkNative *native = w ? gtk_widget_get_native(w) : NULL;
+    GskRenderer *renderer = native ? gtk_native_get_renderer(native) : NULL;
+    if (!renderer) return 0;
+    int width = gtk_widget_get_width(w), height = gtk_widget_get_height(w);
+    g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(w);
+    GtkSnapshot *snap = gtk_snapshot_new();
+    gdk_paintable_snapshot(paintable, snap, width, height);
+    GskRenderNode *node = gtk_snapshot_free_to_node(snap);
+    if (!node) return 0;
+    g_autoptr(GdkTexture) t = gsk_renderer_render_texture(renderer, node, &GRAPHENE_RECT_INIT(0, 0, width, height));
+    gsk_render_node_unref(node);
+    g_autofree char *p = DUP(path, n);
+    return t && gdk_texture_save_to_png(t, p);
 }
