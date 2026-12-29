@@ -421,6 +421,7 @@ void ic_view(uint32_t id, int32_t ephemeral) {
         if (!configure_extension()) g_printerr("ichor: using built-in WebKit rules only. Run tools/filters.sh for extended blocking.\n");
     }
     GtkWidget *v = protected_view(ephemeral != 0);
+    connect_tab_icon(WEBKIT_WEB_VIEW(v), id);
     g_signal_connect(v, "user-message-received", G_CALLBACK(on_filter_message), DATA(id));
     g_signal_connect(v, "load-changed", G_CALLBACK(on_load), DATA(id));
     g_signal_connect(v, "load-failed", G_CALLBACK(on_failed), DATA(id));

@@ -201,9 +201,13 @@ static void middle_click(GtkGestureClick *press, gint count, double x, double y,
     push(EV_CLICK, ID(id), 0, 0, NULL);
 }
 
-void ic_tab_controls(uint32_t row, uint32_t close) {
+#include "tabs.h"
+
+void ic_tab_controls(uint32_t row, uint32_t close, uint32_t line, uint32_t label, uint32_t view, const uint8_t *url, size_t n) {
     GtkWidget *w = WIDGET(row), *shut = WIDGET(close);
     if (!w || !GTK_IS_BUTTON(shut)) return;
+    g_autofree char *address = DUP(url, n);
+    setup_row(w, WIDGET(line), WIDGET(label), shut, view, address);
     gtk_button_set_icon_name(GTK_BUTTON(shut), "window-close-symbolic");
     gtk_widget_set_tooltip_text(shut, "Close tab  ·  Ctrl+W");
     GtkGesture *g = gtk_gesture_click_new();

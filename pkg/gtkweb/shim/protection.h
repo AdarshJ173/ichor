@@ -41,6 +41,7 @@ static WebKitNetworkSession *new_session(gboolean ephemeral) {
     g_autofree char *cache = g_build_filename(cache_dir, "websites", NULL);
     WebKitNetworkSession *session = ephemeral ? webkit_network_session_new_ephemeral()
                                              : webkit_network_session_new(sites, cache);
+    webkit_website_data_manager_set_favicons_enabled(webkit_network_session_get_website_data_manager(session), TRUE);
     webkit_network_session_set_tls_errors_policy(session, WEBKIT_TLS_ERRORS_POLICY_FAIL);
     webkit_network_session_set_itp_enabled(session, TRUE);
     webkit_network_session_set_persistent_credential_storage_enabled(session, FALSE);

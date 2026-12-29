@@ -123,3 +123,5 @@ window.ichor .sample.day { background: linear-gradient(90deg, #eae5da 22%, #fcfa
 window.ichor .sample.night { background: linear-gradient(90deg, #1d1f1d 22%, #282b28 22%); }
 window.ichor .sample.black { background: #000; }
 window.ichor .swatch-line { min-height: 8px; border: 1px solid rgba(140,140,140,.26); background: rgba(160,160,160,.23); margin: 22px 10px 0 24px; border-radius: 5px; }
+window.ichor .site-icon { min-width: 18px; min-height: 18px; margin-right: 2px; }
+window.ichor .site-icon label { min-width: 18px; min-height: 18px; font-size: 11px; font-weight: 670; border-radius: 5px; background: var(--hover); }

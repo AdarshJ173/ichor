@@ -50,7 +50,7 @@ pub fn Browser.add(mut b: Browser, url: str, title: str, at: u64, ephemeral: boo
     b.next_key += 1
     let label = if title.is_empty() { url.clone() } else { title.clone() }
     b.tabs.insert(at, Tab { key, url: url.clone(), title: label.clone(), ephemeral }) catch { NotFound { .. } => { return } }
-    shell.chrome.add_row(key, at, label)
+    shell.chrome.add_row(key, at, label, url)
     if ephemeral { gtkweb.Sys.class(shell.ids.of(key, shell.ids.PART_ROW), "private", 1) }
     if !ephemeral { b.changed() }
 }

@@ -64,7 +64,7 @@ pub fn field(open: bool, text: str) needs { gtkweb.Sys } {
 
 }
 
-pub fn add_row(key: u32, at: u64, title: str) needs { gtkweb.Sys } {
+pub fn add_row(key: u32, at: u64, title: str, url: str) needs { gtkweb.Sys } {
     let row = shell.ids.of(key, shell.ids.PART_ROW)
     let line = shell.ids.of(key, shell.ids.PART_LINE)
     let label = shell.ids.of(key, shell.ids.PART_NAME)
@@ -77,7 +77,8 @@ pub fn add_row(key: u32, at: u64, title: str) needs { gtkweb.Sys } {
     gtkweb.Sys.text(label, title)
     gtkweb.Sys.button(shut)
     gtkweb.Sys.class(shut, "shut", 1)
-    gtkweb.Sys.tab_controls(row, shut)
+    gtkweb.Sys.tab_controls(row, shut, line, label, shell.ids.of(key, shell.ids.PART_VIEW), url)
+    gtkweb.Sys.hint(row, title)
     gtkweb.Sys.align(shut, gtkweb.CENTER, gtkweb.CENTER)
     gtkweb.Sys.add(line, label)
     gtkweb.Sys.add(line, shut)
@@ -94,6 +95,7 @@ pub fn remove_row(key: u32) needs { gtkweb.Sys } {
 
 pub fn mark(key: u32, on: bool) needs { gtkweb.Sys } {
     gtkweb.Sys.class(shell.ids.of(key, shell.ids.PART_ROW), "on", if on { 1 } else { 0 })
+    if on { gtkweb.Sys.reveal_row(shell.ids.of(key, shell.ids.PART_ROW)) }
 }
 
 pub fn busy(key: u32, on: bool) needs { gtkweb.Sys } {
