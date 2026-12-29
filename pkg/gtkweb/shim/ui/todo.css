@@ -96,5 +96,5 @@ window.ichor .todo-add button.remind:hover { background: var(--hover); color: va
 window.ichor .task button.remind.scheduled, window.ichor .todo-add button.remind.scheduled { color: var(--accent-color); opacity: 1; }
 window.ichor popover.reminder > contents { background: var(--surface); color: var(--ink); padding: 16px; border-radius: 18px; }
 window.ichor popover.reminder button { border-radius: 10px; font-size: 12px; font-weight: 550; padding: 4px 9px; }
-window.ichor popover.reminder calendar { border-radius: 13px; }
+window.ichor popover.reminder calendar { border: none; background: none; }
 window.ichor popover.reminder calendar button { padding: 0; }

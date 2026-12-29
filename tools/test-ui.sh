@@ -12,12 +12,15 @@ if ((${#names[@]} == 0)); then
         [[ $skip == *" $name "* ]] || names+=("$name")
     done
 fi
+if [[ " ${names[*]} " == *" delivery "* ]]; then tools/build-reminders.sh || exit 1; fi
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
 one() {
     local start=$SECONDS
-    if timeout 90 tools/headless.sh python3 "tests/ui/$1.py" >"$2/$1" 2>&1; then
-        printf 'ok    %-14s %2ds  %s\n' "$1" $((SECONDS - start)) "$(tail -1 "$2/$1" | cut -c1-110)"
+    local xwayland=0
+    if [[ $1 == delivery ]]; then xwayland=1; fi
+    if ICHOR_XWAYLAND=$xwayland timeout 90 tools/headless.sh python3 "tests/ui/$1.py" >"$2/$1" 2>&1; then
+        printf 'ok    %-14s %2ds  %s\n' "$1" $((SECONDS - start)) "$(grep -v "^libmutter-Message:" "$2/$1" | sed "/^$/d" | tail -1 | cut -c1-110)"
     else
         printf 'FAIL  %-14s %2ds\n' "$1" $((SECONDS - start))
         sed 's/^/      /' "$2/$1" | tail -25

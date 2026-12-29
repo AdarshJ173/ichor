@@ -37,6 +37,12 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u XDG_CONFIG_HOME
     XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" XDG_RUNTIME_DIR="$root/run" GSETTINGS_BACKEND=memory GTK_A11Y=none NO_AT_BRIDGE=1 \
     ICHOR_ROOT="$root" ICHOR_SIZE="$size" \
     dbus-run-session --config-file="$root/bus.conf" -- bash -c '
+  # For the reminder surface only, get DISPLAY and its matching authority
+  # from this private compositor, never the desktop of the person running it.
+  if [[ ${ICHOR_XWAYLAND:-0} == 1 ]]; then
+    export GDK_BACKEND=wayland GDK_DEBUG=no-portals
+    exec mutter --headless --wayland --virtual-monitor "$ICHOR_SIZE" --wayland-display wayland-0 -- "$@"
+  fi
   mutter --headless --wayland --no-x11 --virtual-monitor "$ICHOR_SIZE" --wayland-display wayland-0 \
     >"$ICHOR_ROOT/mutter.log" 2>&1 &
   compositor=$!
