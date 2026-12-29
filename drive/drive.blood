@@ -19,9 +19,13 @@ pub struct SpaceState { pub id: u32, pub name: str, pub icon: str, pub tint: u32
 @derive(std.Json)
 pub struct TabState { pub key: u32, pub kind: u32, pub space: u32, pub home: str, pub name: str, pub url: str, pub title: str, pub loading: bool, pub live: bool, pub crashed: bool, pub ephemeral: bool, pub blocked: i64, pub zoom: i32 }
 
+/// `state` is one of the numbers in `core.downloads`.
+@derive(std.Json)
+pub struct FileState { pub number: u32, pub name: str, pub path: str, pub url: str, pub site: str, pub state: u32, pub size: u64, pub got: u64, pub note: str, pub there: bool, pub ephemeral: bool }
+
 /// `active` and `strip` are places in `tabs`. With nothing on screen `active` is the number of tabs.
 @derive(std.Json)
-pub struct State { pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks }
+pub struct State { pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks, pub files: Vec<FileState>, pub files_open: bool }
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
@@ -74,6 +78,7 @@ priv fn run(args: Vec<str>) needs { gtkweb.Sys, std.sys.Unix, std.sys.Net } fail
             }
         }
     }
+    b.stop_files()
     b.flush()
 }
 
@@ -123,5 +128,6 @@ priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
         key: t.key, kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone(), zoom: t.zoom, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, crashed: t.crashed, ephemeral: t.ephemeral, blocked: gtkweb.Sys.blocked(shell.ids.of(t.key, shell.ids.PART_VIEW)),
     } for t in b.tabs]
     let spaces = [SpaceState { id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart } for s in b.spaces]
-    State { tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks }
+    let files = [FileState { number: d.number, name: d.file.name.clone(), path: d.file.path.clone(), url: d.file.url.clone(), site: d.file.site.clone(), state: d.file.state, size: d.file.size, got: d.got, note: d.note(), there: d.there, ephemeral: d.ephemeral } for d in b.files]
+    State { tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
 }

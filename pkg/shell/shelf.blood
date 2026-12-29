@@ -1,0 +1,100 @@
+/// How downloads look: one row each in the list, and the ring around the button that opens it.
+namespace shell.shelf
+
+pub fn add(d: shell.Download) needs { gtkweb.Sys } {
+    let n = shell.ids.file(d.number, 0)
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkBox' id='n$n'>
+            <style><class name='file'/></style>
+            <child>
+              <object class='GtkButton' id='n${n + shell.ids.FILE_FACE}'>
+                <property name='hexpand'>1</property>
+                <property name='focus-on-click'>0</property>
+                <style><class name='face'/></style>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='spacing'>11</property>
+                    <child><object class='GtkImage' id='n${n + shell.ids.FILE_ICON}'><property name='valign'>center</property><style><class name='kind'/></style></object></child>
+                    <child>
+                      <object class='GtkBox'>
+                        <property name='orientation'>vertical</property>
+                        <property name='valign'>center</property>
+                        <property name='hexpand'>1</property>
+                        <property name='spacing'>1</property>
+                        <child><object class='GtkLabel' id='n${n + shell.ids.FILE_NAME}'><property name='xalign'>0</property><property name='ellipsize'>middle</property><property name='max-width-chars'>30</property><style><class name='named'/></style></object></child>
+                        <child><object class='GtkProgressBar' id='n${n + shell.ids.FILE_LEVEL}'><property name='visible'>0</property></object></child>
+                        <child><object class='GtkLabel' id='n${n + shell.ids.FILE_NOTE}'><property name='xalign'>0</property><property name='ellipsize'>end</property><property name='max-width-chars'>38</property><style><class name='note'/><class name='numeric'/></style></object></child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            ${tool(n + shell.ids.FILE_YES, "check", "Save it")}
+            ${tool(n + shell.ids.FILE_AGAIN, "rotate-cw", "Try again")}
+            ${tool(n + shell.ids.FILE_SHOW, "folder-open", "Show in folder")}
+            ${tool(n + shell.ids.FILE_NO, "x", "Remove")}
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.presses(n)
+    gtkweb.Sys.insert(shell.ids.FILES_LIST, n, 0)
+}
+
+priv fn tool(id: u32, icon: str, hint: str) -> str {
+    "<child><object class='GtkButton' id='n$id'><property name='icon-name'>ic-$icon</property><property name='tooltip-text'>$hint</property><property name='valign'>center</property><property name='focus-on-click'>0</property><style><class name='shut'/></style></object></child>"
+}
+
+pub fn remove(number: u32) needs { gtkweb.Sys } {
+    for part in 0..shell.ids.FILE_NO + 1 { gtkweb.Sys.drop_object(shell.ids.file(number, part)) }
+}
+
+/// Everything about a row that follows from how its download is doing.
+pub fn draw(d: shell.Download) needs { gtkweb.Sys } {
+    let n = shell.ids.file(d.number, 0)
+    let s = d.file.state
+    let going = s == core.downloads.WAITING || s == core.downloads.RUNNING
+    let held = s == core.downloads.HELD
+    let over = s == core.downloads.FAILED || s == core.downloads.STOPPED
+    let gone = s == core.downloads.DONE && !d.there
+    gtkweb.Sys.icon(n + shell.ids.FILE_ICON, core.downloads.icon(d.file.name))
+    gtkweb.Sys.text(n + shell.ids.FILE_NAME, d.file.name)
+    gtkweb.Sys.hint(n + shell.ids.FILE_FACE, if s == core.downloads.DONE && d.there { "Open  ·  ${d.file.name}" } else { d.file.name })
+    gtkweb.Sys.text(n + shell.ids.FILE_NOTE, d.note())
+    show(n + shell.ids.FILE_LEVEL, going)
+    show(n + shell.ids.FILE_YES, held)
+    show(n + shell.ids.FILE_AGAIN, (over || gone) && !d.file.url.is_empty())
+    show(n + shell.ids.FILE_SHOW, s == core.downloads.DONE && d.there)
+    show(n + shell.ids.FILE_NO, s != core.downloads.DONE || gone)
+    gtkweb.Sys.hint(n + shell.ids.FILE_NO, if going { "Stop" } else if held { "Don’t save" } else { "Remove from this list" })
+    class(n, "going", going)
+    class(n, "asks", held)
+    class(n, "wrong", s == core.downloads.FAILED)
+    class(n, "gone", gone || s == core.downloads.STOPPED)
+    level(d)
+}
+
+/// Only what changes while it comes in.
+pub fn level(d: shell.Download) needs { gtkweb.Sys } {
+    let n = shell.ids.file(d.number, 0)
+    if d.file.state > core.downloads.RUNNING { return }
+    gtkweb.Sys.level(n + shell.ids.FILE_LEVEL, d.thousandths())
+    gtkweb.Sys.text(n + shell.ids.FILE_NOTE, d.note())
+}
+
+/// What the button has to tell: something comes in, something new is done, something waits for a yes.
+@derive(Copy)
+pub struct News { pub going: bool = false, pub fresh: bool = false, pub asks: bool = false }
+
+/// The button: a ring while something comes in, a color when something is done or needs an answer.
+pub fn button(news: News, thousandths: i32) needs { gtkweb.Sys } {
+    show(shell.ids.FILES_RING, news.going)
+    if news.going { gtkweb.Sys.ring(shell.ids.FILES_RING, thousandths) }
+    class(shell.ids.FILES, "busy", news.going)
+    class(shell.ids.FILES, "fresh", news.fresh && !news.going && !news.asks)
+    class(shell.ids.FILES, "asks", news.asks)
+}
+
+priv fn show(id: u32, on: bool) needs { gtkweb.Sys } { gtkweb.Sys.visible(id, if on { 1 } else { 0 }) }
+priv fn class(id: u32, name: str, on: bool) needs { gtkweb.Sys } { gtkweb.Sys.class(id, name, if on { 1 } else { 0 }) }

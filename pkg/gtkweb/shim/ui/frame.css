@@ -18,6 +18,7 @@ window.ichor {
   --window-bg-color: var(--paper);
   --window-fg-color: var(--ink);
   --private: #7354aa;
+  --wrong: #b13a2c;
   background: var(--paper);
   color: var(--ink);
   font-family: "Inter", "Adwaita Sans", sans-serif;
@@ -37,6 +38,7 @@ window.ichor.dark {
   --accent-bg-color: #ed946d;
   --accent-fg-color: #31170b;
   --private: #c1a2fe;
+  --wrong: #ff9d8a;
 }
 window.ichor .rail { background: var(--rail); color: var(--ink); }
 window.ichor .brand { padding: 0 9px 0 17px; min-height: 47px; font-size: 15px; font-weight: 650; letter-spacing: -.3px; }
@@ -89,6 +91,8 @@ window.ichor menubutton.tool > button { min-width: 30px; min-height: 30px; paddi
 window.ichor menubutton.tool > button:hover, window.ichor menubutton.tool > button:checked { background: var(--hover); color: var(--ink); }
 window.ichor .protect { padding: 10px; min-width: 230px; }
 window.ichor .protect .heading { font-size: 15px; font-weight: 650; }
+/* GTK starts popovers with the font of the desktop. */
+window.ichor popover { font-family: "Inter", "Adwaita Sans", sans-serif; font-size: 13px; }
 window.ichor popover > contents { background-color: var(--surface); color: var(--ink); border-radius: 14px; }
 window.ichor .commands { padding: 2px; min-width: 238px; }
 window.ichor .commands separator { margin: 6px; background: var(--edge); }
@@ -179,7 +183,6 @@ window.ichor button.dot:hover { background: var(--hover); opacity: 1; }
 window.ichor button.dot.on { color: var(--accent-color); opacity: 1; }
 
 /* Menus and the space editor. */
-window.ichor popover.menu { font-size: 13px; }
 window.ichor popover.menu > contents { padding: 5px; }
 window.ichor popover.menu modelbutton { min-height: 28px; padding: 0 10px; border-radius: 8px; }
 window.ichor popover.menu modelbutton:hover, window.ichor popover.menu modelbutton:focus-visible, window.ichor popover.menu modelbutton:selected { background: var(--hover); outline: none; }
@@ -229,3 +232,33 @@ window.ichor .caution .site-sign image { color: #c67f30; }
 window.ichor { --card-shadow: 0 0 0 1px rgba(51, 34, 17, .07), 0 2px 6px rgba(51, 34, 17, .08), 0 14px 40px rgba(51, 34, 17, .2); }
 window.ichor.dark { --card-shadow: 0 0 0 1px rgba(255, 246, 219, .09), 0 3px 8px rgba(0, 0, 0, .3), 0 16px 44px rgba(0, 0, 0, .5); }
 window.ichor .rail windowcontrols { margin: 0; }
+
+/* Downloads. */
+window.ichor .foot menubutton.tool > button { margin: 0; }
+window.ichor .ring { min-width: 26px; min-height: 26px; color: var(--accent-color); }
+window.ichor .ring.lost { animation: turn 900ms linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+window.ichor menubutton.busy image { -gtk-icon-size: 12px; }
+window.ichor menubutton.busy > button, window.ichor menubutton.fresh > button { color: var(--accent-color); }
+window.ichor menubutton.fresh image { animation: land 420ms cubic-bezier(.2, .8, .3, 1); }
+@keyframes land { 0% { transform: translateY(-5px) scale(.8); } 60% { transform: translateY(1px) scale(1.12); } }
+window.ichor menubutton.asks > button { color: #c67f30; }
+window.ichor .files { min-width: 316px; padding: 2px; }
+window.ichor .files-head { padding: 0 2px 4px 10px; }
+window.ichor .files-head .heading { font-size: 14px; font-weight: 650; }
+window.ichor .files-head button.clear { min-height: 26px; padding: 0 8px; font-size: 12px; }
+window.ichor .files-empty { padding: 20px 10px 24px; color: var(--dim); }
+window.ichor .file { padding-right: 6px; border-radius: 10px; }
+window.ichor .file:hover { background: var(--hover); }
+window.ichor .file button.face { min-height: 48px; padding: 0 4px 0 10px; color: var(--ink); }
+window.ichor .file .note { font-size: 11.5px; font-weight: 430; color: var(--dim); }
+window.ichor .file .kind { color: var(--dim); -gtk-icon-size: 18px; }
+window.ichor .file.gone .kind, window.ichor .file.gone .named { opacity: .55; }
+window.ichor .file.wrong .note { color: var(--wrong); }
+window.ichor .file.asks .note, window.ichor .file.asks .kind { color: #c67f30; }
+window.ichor .file:hover button.shut { opacity: 1; }
+window.ichor .file button.shut { min-width: 26px; min-height: 26px; }
+window.ichor .file.asks button.shut, window.ichor .file.going button.shut { opacity: .72; }
+window.ichor .file progressbar { margin: 4px 0 3px; }
+window.ichor .file progressbar trough { min-height: 3px; border-radius: 9px; background: var(--hover); }
+window.ichor .file progressbar progress { min-height: 3px; border-radius: 9px; background: var(--accent-color); }

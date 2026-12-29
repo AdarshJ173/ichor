@@ -8,6 +8,7 @@
 // Compiled against the real headers: a changed signature is a build error, not a crash.
 #include <glib-unix.h>
 #include <adwaita.h>
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -53,6 +54,7 @@ enum {
     EV_OPEN = 24,
     EV_SHUT = 25,
     EV_OUTSIDE = 26,
+    EV_FILE = 27,
 };
 
 static GArray *g_events;
@@ -182,42 +184,58 @@ static gboolean on_close(GtkWindow *w, gpointer id) {
 
 #define CHORD(key, mods) GSIZE_TO_POINTER(((gsize)(key) << 32) | (gsize)(mods))
 
-static guint windows_opened;
+static void person_acted(void);
+static GHashTable *chords;  // what the shell claims; everything else belongs to the page
+static GtkWidget *just_shut;  // the menu this shortcut has just closed
+
+static void key_is_done(gpointer data) {
+    (void)data;
+    just_shut = NULL;
+}
 
 static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
     (void)code;
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(c));
-    windows_opened = 0;
+    person_acted();
     if (ADW_IS_WINDOW(w) && adw_window_get_visible_dialog(ADW_WINDOW(w))) return FALSE;
     mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
     guint lower = gdk_keyval_to_lower(key);
-    // The shell claims a fixed set of chords, registered from Blood; everything else belongs to the page.
-    GHashTable *chords = g_object_get_data(G_OBJECT(w), "ic-chords");
-    if (!chords || !g_hash_table_contains(chords, CHORD(lower, mods))) return FALSE;
+    if (!g_hash_table_contains(chords, CHORD(lower, mods))) return FALSE;
+    if (GTK_IS_POPOVER(w)) {
+        just_shut = w;
+        gtk_popover_popdown(GTK_POPOVER(w));
+        g_idle_add_once(key_is_done, NULL);
+    }
     push(EV_KEY, ID(id), lower, mods, NULL);
     return TRUE;
 }
 
-#include "frame.h"
-#include "settings.h"
-
-void ic_window(uint32_t id, int32_t width, int32_t height) {
-    GtkWidget *w = build_frame();
-    gtk_window_set_default_size(GTK_WINDOW(w), width, height);
-    g_object_set_data_full(G_OBJECT(w), "ic-chords", g_hash_table_new(NULL, NULL), (GDestroyNotify)g_hash_table_unref);
+// Listens for the shell's shortcuts. A menu hears keys on its own, so it needs this as well as the window.
+static void hear(GtkWidget *w, uint32_t id) {
     GtkEventController *keys = gtk_event_controller_key_new();
     gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
     g_signal_connect(keys, "key-pressed", G_CALLBACK(on_key), DATA(id));
     gtk_widget_add_controller(w, keys);
+}
+
+#include "ring.h"
+#include "frame.h"
+#include "settings.h"
+#include "downloads.h"
+
+void ic_window(uint32_t id, int32_t width, int32_t height) {
+    GtkWidget *w = build_frame();
+    gtk_window_set_default_size(GTK_WINDOW(w), width, height);
+    chords = g_hash_table_new(NULL, NULL);
+    hear(w, id);
+    g_autoptr(GSList) all = gtk_builder_get_objects(frame);
+    for (GSList *l = all; l; l = l->next) if (GTK_IS_POPOVER(l->data)) hear(l->data, id);
     g_signal_connect(w, "close-request", G_CALLBACK(on_close), DATA(id));
     put(id, w);
 }
 
 // Claims a chord for the shell, or gives it back to the page.
-void ic_window_chord(uint32_t id, uint32_t key, uint32_t mods, int32_t on) {
-    GtkWidget *w = WIDGET(id);
-    if (!w || !GTK_IS_WINDOW(w)) return;
-    GHashTable *chords = g_object_get_data(G_OBJECT(w), "ic-chords");
+void ic_window_chord(uint32_t key, uint32_t mods, int32_t on) {
     if (on) g_hash_table_add(chords, CHORD(key, mods));
     else g_hash_table_remove(chords, CHORD(key, mods));
 }
@@ -371,7 +389,9 @@ void ic_size(uint32_t id, int32_t width, int32_t height) {
 
 void ic_focus(uint32_t id) {
     GtkWidget *w = WIDGET(id);
-    if (!w) return;
+    AdwDialog *d = adw_window_get_visible_dialog(ADW_WINDOW(UI("window")));
+    // A question on screen keeps the keyboard.
+    if (!w || (d && !gtk_widget_is_ancestor(w, GTK_WIDGET(d)))) return;
     gtk_widget_grab_focus(w);
     if (GTK_IS_EDITABLE(w)) gtk_editable_select_region(GTK_EDITABLE(w), 0, -1);
 }
@@ -420,6 +440,7 @@ void ic_watch(uint32_t id, int32_t fd) {
 // ---------------------------------------------------------------- web views
 
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
+    if (e == WEBKIT_LOAD_COMMITTED) g_object_set_data(G_OBJECT(v), "ic-acted", NULL);
     push(EV_LOAD, ID(id), (int64_t)e, g_get_monotonic_time(), webkit_web_view_get_uri(v));
 }
 
@@ -454,6 +475,7 @@ static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, 
 
 static void wire_view(uint32_t id, GtkWidget *v) {
     connect_tab_icon(WEBKIT_WEB_VIEW(v), id);
+    g_object_set_data(G_OBJECT(v), "ic-id", DATA(id));
     g_signal_connect(v, "create", G_CALLBACK(on_create), DATA(id));
     g_signal_connect(v, "close", G_CALLBACK(on_page_done), DATA(id));
     g_signal_connect(v, "decide-policy", G_CALLBACK(on_policy), DATA(id));
@@ -560,6 +582,12 @@ int32_t ic_where(uint32_t id, int32_t *out, size_t n) {
     GtkWidget *w = WIDGET(id);
     graphene_rect_t r;
     if (n < 4 || !w || !gtk_widget_get_mapped(w) || !gtk_widget_compute_bounds(w, UI("window"), &r)) return 0;
+    graphene_point_t middle = GRAPHENE_POINT_INIT((float)gtk_widget_get_width(w) / 2, (float)gtk_widget_get_height(w) / 2), here;
+    for (GtkWidget *p = gtk_widget_get_parent(w); p && !GTK_IS_NATIVE(p); p = gtk_widget_get_parent(p)) {
+        // Scrolled out of sight.
+        if (gtk_widget_get_overflow(p) == GTK_OVERFLOW_HIDDEN && gtk_widget_compute_point(w, p, &middle, &here) &&
+            (here.x < 0 || here.y < 0 || here.x > (float)gtk_widget_get_width(p) || here.y > (float)gtk_widget_get_height(p))) return 0;
+    }
     out[0] = (int32_t)r.origin.x;
     out[1] = (int32_t)r.origin.y;
     out[2] = (int32_t)r.size.width;

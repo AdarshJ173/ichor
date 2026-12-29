@@ -33,7 +33,6 @@ static void sync_theme(AdwStyleManager *m, GParamSpec *pspec, gpointer data) {
     if (gtk_picture_get_paintable(GTK_PICTURE(UI("landscape")))) set_landscape(dark);
     if (dark) gtk_widget_add_css_class(UI("window"), "dark");
     else gtk_widget_remove_css_class(UI("window"), "dark");
-    set_icon(UI("theme"), dark ? "sun" : "moon");
     sync_shade();
 }
 
@@ -74,6 +73,7 @@ static GtkWidget *build_frame(void) {
     };
     adw_init();
     g_type_ensure(ic_shade_get_type());
+    g_type_ensure(ic_ring_get_type());
     frame = gtk_builder_new_from_string((const char *)layout, sizeof layout);
     use_icons(frame);
     ic_css(base, sizeof base);
@@ -114,7 +114,22 @@ static void on_toast_button(AdwToast *t, gpointer id) {
     push(EV_CLICK, ID(id), 0, 0, NULL);
 }
 
-// A toast that offers one thing to do about it, such as taking it back.
+static void on_toast_gone(gpointer table, GObject *t) {
+    GHashTableIter all;
+    gpointer now;
+    g_hash_table_iter_init(&all, table);
+    while (g_hash_table_iter_next(&all, NULL, &now)) if (now == t) g_hash_table_iter_remove(&all);
+}
+
+static GHashTable *toasts;  // object id -> the toast that offers it
+
+// Takes back an offer that is no longer needed.
+void ic_hush(uint32_t id) {
+    AdwToast *t = toasts ? g_hash_table_lookup(toasts, DATA(id)) : NULL;
+    if (t) adw_toast_dismiss(t);
+}
+
+// A toast that offers one thing to do about it, such as taking it back. A newer one of the same kind replaces it.
 void ic_offer(uint32_t id, const uint8_t *s, size_t n, const uint8_t *button, size_t button_n) {
     g_autofree char *message = DUP(s, n), *label = DUP(button, button_n);
     AdwToast *t = adw_toast_new(message);
@@ -122,6 +137,10 @@ void ic_offer(uint32_t id, const uint8_t *s, size_t n, const uint8_t *button, si
     adw_toast_set_button_label(t, label);
     adw_toast_set_timeout(t, 6);
     g_signal_connect(t, "button-clicked", G_CALLBACK(on_toast_button), DATA(id));
+    if (!toasts) toasts = g_hash_table_new(NULL, NULL);
+    ic_hush(id);
+    g_hash_table_insert(toasts, DATA(id), t);
+    g_object_weak_ref(G_OBJECT(t), on_toast_gone, toasts);
     adw_toast_overlay_add_toast(ADW_TOAST_OVERLAY(UI("toasts")), t);
 }
 
@@ -232,9 +251,27 @@ void ic_command(uint32_t id, int group, const uint8_t *title, size_t title_n, co
     put(id, button);
 }
 
-void ic_menu(void) {
-    call_bar(all_in_side() ? &side_bar : &top_bar);
-    gtk_menu_button_popup(GTK_MENU_BUTTON(UI("menu")));
+// The desktop turns a menu away when the key that asked for it is up again before the menu is ready, as happens on a
+// busy computer. GTK then takes it for open while nobody can see it, so it is asked for once more.
+static gboolean really_open(gpointer button) {
+    GtkPopover *hangs = gtk_menu_button_get_popover(button);
+    if (hangs && gtk_menu_button_get_active(button) && !gtk_widget_get_mapped(GTK_WIDGET(hangs))) {
+        gtk_menu_button_popdown(button);
+        gtk_menu_button_popup(button);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+// Opens what hangs from a button, after bringing out the bar the button is in. If it hangs there already, it goes.
+void ic_unroll(uint32_t id) {
+    GtkWidget *w = WIDGET(id);
+    if (!w || !GTK_IS_MENU_BUTTON(w)) return;
+    if (gtk_menu_button_get_active(GTK_MENU_BUTTON(w))) { gtk_menu_button_popdown(GTK_MENU_BUTTON(w)); return; }
+    // The shortcut that opens a menu came from inside it, so it means "close".
+    if (just_shut && just_shut == GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(w)))) return;
+    call_bar(gtk_widget_is_ancestor(w, UI("side")) ? &side_bar : &top_bar);
+    gtk_menu_button_popup(GTK_MENU_BUTTON(w));
+    g_idle_add_full(G_PRIORITY_DEFAULT, really_open, g_object_ref(w), g_object_unref);
 }
 
 void ic_copy(const uint8_t *s, size_t n) {
@@ -253,6 +290,14 @@ void ic_print_page(uint32_t id) {
     if (!web) return;
     g_autoptr(WebKitPrintOperation) job = webkit_print_operation_new(web);
     webkit_print_operation_run_dialog(job, GTK_WINDOW(UI("window")));
+}
+
+// A bar of its own, for something in a list. Less than 0 means nobody knows how far it is.
+void ic_level(uint32_t id, int32_t thousandths) {
+    GtkWidget *w = WIDGET(id);
+    if (!w || !GTK_IS_PROGRESS_BAR(w)) return;
+    if (thousandths < 0) gtk_progress_bar_pulse(GTK_PROGRESS_BAR(w));
+    else gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(w), MIN(thousandths, 1000) / 1000.0);
 }
 
 void ic_progress(int64_t value) {

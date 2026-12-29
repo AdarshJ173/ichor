@@ -280,7 +280,49 @@
                         </property>
                       </object>
                     </child>
-                    <child><object class="GtkButton" id="theme"><property name="icon-name">ic-moon</property><property name="tooltip-text">Switch color scheme  ·  Ctrl+Shift+L</property><style><class name="tool"/></style></object></child>
+                    <child>
+                      <object class="GtkMenuButton" id="downloads">
+                        <property name="tooltip-text">Downloads  ·  Ctrl+J</property>
+                        <property name="valign">center</property>
+                        <style><class name="tool"/></style>
+                        <property name="child">
+                          <object class="GtkOverlay">
+                            <property name="child"><object class="GtkImage" id="downloads_icon"><property name="icon-name">ic-download</property></object></property>
+                            <child type="overlay"><object class="IcRing" id="ring"><property name="visible">false</property><property name="halign">center</property><property name="valign">center</property><property name="can-target">false</property><style><class name="ring"/></style></object></child>
+                          </object>
+                        </property>
+                        <property name="popover">
+                          <object class="GtkPopover" id="files_panel">
+                            <property name="has-arrow">false</property>
+                            <property name="position">top</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <style><class name="files"/></style>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="spacing">2</property>
+                                    <style><class name="files-head"/></style>
+                                    <child><object class="GtkLabel"><property name="label">Downloads</property><property name="xalign">0</property><property name="hexpand">true</property><style><class name="heading"/></style></object></child>
+                                    <child><object class="GtkButton" id="files_clear"><property name="label">Clear</property><property name="tooltip-text">Empty this list. The files stay.</property><property name="valign">center</property><style><class name="clear"/></style></object></child>
+                                    <child><object class="GtkButton" id="files_folder"><property name="icon-name">ic-folder-open</property><property name="tooltip-text">Open the downloads folder</property><property name="valign">center</property><style><class name="tool"/></style></object></child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkScrolledWindow">
+                                    <property name="propagate-natural-height">true</property>
+                                    <property name="max-content-height">360</property>
+                                    <property name="hscrollbar-policy">never</property>
+                                    <property name="child"><object class="GtkBox" id="files_list"><property name="orientation">vertical</property><property name="spacing">1</property></object></property>
+                                  </object>
+                                </child>
+                                <child><object class="GtkLabel" id="files_empty"><property name="label">Files you download show up here.</property><style><class name="files-empty"/></style></object></child>
+                              </object>
+                            </property>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>

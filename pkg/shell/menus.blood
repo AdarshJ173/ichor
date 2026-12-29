@@ -33,6 +33,13 @@ pub const ZEN: u32 = 45
 pub const TOOLS_TOP: u32 = 46
 pub const TOOLS_SIDE: u32 = 47
 
+pub const FILE_OPEN: u32 = 50
+pub const FILE_SHOW: u32 = 51
+pub const FILE_LINK: u32 = 52
+pub const FILE_AGAIN: u32 = 53
+pub const FILE_FORGET: u32 = 54
+pub const FILE_TRASH: u32 = 55
+
 /// On a page.
 pub const LINK_OPEN: u32 = 60
 pub const LINK_PRIVATE: u32 = 61

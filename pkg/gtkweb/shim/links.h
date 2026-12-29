@@ -34,9 +34,25 @@ static gboolean ours(const char *uri) {
     return FALSE;
 }
 
+// The engine drops whatever it can't show. People expect to get it as a file.
+static gboolean on_response(WebKitWebView *v, WebKitPolicyDecision *d) {
+    WebKitResponsePolicyDecision *answer = WEBKIT_RESPONSE_POLICY_DECISION(d);
+    WebKitURIResponse *r = webkit_response_policy_decision_get_response(answer);
+    SoupMessageHeaders *headers = webkit_uri_response_get_http_headers(r);
+    g_autofree char *how = NULL;
+    g_autoptr(GHashTable) rest = NULL;
+    gboolean offered = headers && soup_message_headers_get_content_disposition(headers, &how, &rest) && !g_ascii_strcasecmp(how, "attachment");
+    if (!offered && webkit_response_policy_decision_is_mime_type_supported(answer)) return FALSE;
+    guint code = webkit_uri_response_get_status_code(r);
+    if (code == 204 || code == 205) return FALSE;
+    if (!webkit_response_policy_decision_is_main_frame_main_resource(answer) && !g_object_get_data(G_OBJECT(v), "ic-acted"))
+        g_object_set_data(G_OBJECT(v), "ic-unasked", v);
+    webkit_policy_decision_download(d);
+    return TRUE;
+}
+
 static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolicyDecisionType type, gpointer id) {
-    (void)v;
-    if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) return FALSE;
+    if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) return on_response(v, d);
     WebKitNavigationAction *a = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(d));
     const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(a));
     if (!ours(uri)) {

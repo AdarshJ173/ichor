@@ -25,6 +25,20 @@ pub struct Browser {
     pub running: bool = true
     /// An address for another program, while the person is asked about it.
     pub outside: str = ""
+    /// Downloads, the newest last.
+    pub files: Vec<Download> = []
+    pub next_file: u32 = 1
+    /// The list of them is open.
+    pub files_open: bool = false
+    /// Which ones the last toast was about.
+    pub said: Vec<u32> = []
+    /// The program the person is asked about before it opens.
+    pub asked: u32 = 0
+    /// The file the last toast asked about, before it may come.
+    pub offered: u32 = 0
+    /// Sites that may save more than one file per click, until Ichor closes.
+    pub generous: Vec<str> = []
+    pub ticking: bool = false
     pub prefs: core.preferences.Settings = core.preferences.Settings {}
 }
 
@@ -101,7 +115,8 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     let alt = mods & 8 != 0
     if key == shell.chrome.ESCAPE { if b.shown != 0 { b.dismiss() } }
     else if ctrl && key == ',' { b.settings() }
-    else if key == shell.chrome.F10 { gtkweb.Sys.menu() }
+    else if key == shell.chrome.F10 { gtkweb.Sys.unroll(shell.ids.MENU) }
+    else if ctrl && key == 'j' { gtkweb.Sys.unroll(shell.ids.FILES) }
     else if key == shell.chrome.F11 { gtkweb.Sys.fullscreen() }
     else if ctrl && alt && key == 'z' { b.toggle_zen() }
     else if key == shell.chrome.F2 { if b.front() is .Some(i) { b.ask_name(i) } }
@@ -135,7 +150,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if alt && key == shell.chrome.LEFT { b.act(gtkweb.DO_BACK) }
     else if alt && key == shell.chrome.RIGHT { b.act(gtkweb.DO_FORWARD) }
     else if ctrl && key == 's' { b.toggle_sidebar(shift) }
-    else if ctrl && key == 'q' { b.running = false }
+    else if ctrl && key == 'q' { b.leave() }
 }
 
 pub fn Browser.act(b: Browser, what: i32) needs { gtkweb.Sys } {
@@ -145,9 +160,10 @@ pub fn Browser.act(b: Browser, what: i32) needs { gtkweb.Sys } {
 /// One event from GTK or WebKit.
 pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
     match ev.kind {
-        gtkweb.EV_TIMER => { if ev.id == SAVE { b.flush() } }
+        gtkweb.EV_TIMER => { if ev.id == SAVE { b.flush() } else if ev.id == TICK { b.tick() } }
         gtkweb.EV_PREF => { if ev.a == 4 { b.custom_engine(text) } else { b.preference(ev.a.to_u32(), ev.b.to_u32()) } }
-        gtkweb.EV_CLOSE => { b.running = false }
+        gtkweb.EV_CLOSE => { b.leave() }
+        gtkweb.EV_FILE => { b.file_event(ev, text) }
         gtkweb.EV_KEY => { b.key(ev.a.to_u32(), ev.b.to_u32()) }
         gtkweb.EV_ENTER => {
             if ev.id == shell.ids.FIELD { b.go(text) }
@@ -160,11 +176,12 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         }
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
         gtkweb.EV_CLOSED => { b.closed_window(ev.id) }
-        gtkweb.EV_TOGGLE => { if ev.id == shell.ids.EDIT_APART { b.edit_apart(ev.a != 0) } }
+        gtkweb.EV_TOGGLE => { if ev.id == shell.ids.EDIT_APART { b.edit_apart(ev.a != 0) } else if ev.id == shell.ids.FILES { b.show_files(ev.a != 0) } }
         gtkweb.EV_PAGE => { if ev.id == shell.ids.SPACES && ev.a >= 0 { b.enter(ev.a.to_u64()) } }
         gtkweb.EV_PRESS => { b.press(ev) }
         gtkweb.EV_CLICK => {
             if shell.ids.is_space(ev.id) { b.space_click(ev.id) }
+            else if shell.ids.is_file(ev.id) { b.file_click(ev.id) }
             else if shell.ids.is_tab(ev.id) { b.tab_click(ev.id) }
             else { b.click(ev.id) }
         }
@@ -192,7 +209,15 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.FULLSCREEN => gtkweb.Sys.fullscreen()
         shell.ids.ZEN => b.toggle_zen()
         shell.ids.SETTINGS => b.settings()
-        shell.ids.QUIT => { b.running = false }
+        shell.ids.QUIT => b.leave()
+        shell.ids.LEAVE => { b.running = false }
+        shell.ids.FILES_OPEN => gtkweb.Sys.unroll(shell.ids.FILES)
+        shell.ids.FILES_CLEAR => b.clear_files()
+        shell.ids.FILES_FOLDER => b.open_folder()
+        shell.ids.FILE_SAID => b.open_said()
+        shell.ids.FILE_ALLOW => b.allow(b.offered)
+        shell.ids.FILE_WRONG => gtkweb.Sys.unroll(shell.ids.FILES)
+        shell.ids.FILE_TRUST => b.open_file(b.asked, true)
         shell.ids.EDIT_DELETE => b.remove_space()
         shell.ids.LAUNCH => { gtkweb.Sys.launch(b.outside); b.outside = "" }
         _ => { if id >= shell.ids.EDIT_TINT { b.edit_click(id) } else { b.page_action(id) } }
@@ -228,6 +253,7 @@ priv fn Browser.press(mut b: Browser, ev: gtkweb.RawEvent) needs { gtkweb.Sys } 
         if ev.a == 3 { b.space_menu(shell.ids.space_of(ev.id), ev.id, x, y) }
         return
     }
+    if shell.ids.is_file(ev.id) { if ev.a == 3 { b.file_menu(ev.id, x, y) }; return }
     if ev.id == shell.ids.FOLD || ev.id == shell.ids.UNFOLD { if ev.a == 3 { b.layout_menu(ev.id, x, y) }; return }
     if !shell.ids.is_tab(ev.id) { return }
     let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { return }
@@ -259,7 +285,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         }
         gtkweb.EV_LOAD => {
             b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
-            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false }
+            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false; b.tabs[at].arrived = true }
             shell.chrome.busy(key, b.tabs[at].loading)
             if front { b.location() }
         }

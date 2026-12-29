@@ -56,6 +56,23 @@ pub const EDIT_ICON: u32 = 64
 pub const RENAME: u32 = 44
 pub const RENAME_TEXT: u32 = 45
 
+/// Downloads: the button in the sidebar and the list that hangs from it.
+pub const FILES: u32 = 200
+pub const FILES_LIST: u32 = 201
+pub const FILES_EMPTY: u32 = 202
+pub const FILES_ICON: u32 = 203
+pub const FILES_RING: u32 = 204
+pub const FILES_FOLDER: u32 = 205
+pub const FILES_CLEAR: u32 = 206
+pub const FILES_OPEN: u32 = 207
+/// What the toast about a finished one offers, the one about a page that wants to save more, and two questions.
+pub const FILE_SAID: u32 = 208
+pub const FILE_ALLOW: u32 = 209
+pub const FILE_TRUST: u32 = 210
+pub const LEAVE: u32 = 211
+pub const MENU: u32 = 212
+pub const FILE_WRONG: u32 = 213
+
 pub const TAB_BLOCK: u32 = 16
 pub const FIRST_TAB: u32 = 16
 
@@ -96,5 +113,23 @@ pub const SPACE_GRID: u32 = 13
 pub const SPACE_FACE: u32 = 14
 
 pub fn space(id: u32, part: u32) -> u32 { SPACE_BASE + id * TAB_BLOCK + part }
-pub fn is_space(id: u32) -> bool { id >= SPACE_BASE }
+pub fn is_space(id: u32) -> bool { id >= SPACE_BASE && id < FILE_BASE }
 pub fn space_of(id: u32) -> u32 { (id - SPACE_BASE) / TAB_BLOCK }
+
+/// So does a download.
+pub const FILE_BASE: u32 = 0x2000_0000
+
+pub const FILE_ROW: u32 = 0
+pub const FILE_FACE: u32 = 1
+pub const FILE_ICON: u32 = 2
+pub const FILE_NAME: u32 = 3
+pub const FILE_NOTE: u32 = 4
+pub const FILE_LEVEL: u32 = 5
+pub const FILE_YES: u32 = 6
+pub const FILE_AGAIN: u32 = 7
+pub const FILE_SHOW: u32 = 8
+pub const FILE_NO: u32 = 9
+
+pub fn file(number: u32, part: u32) -> u32 { FILE_BASE + number * TAB_BLOCK + part }
+pub fn is_file(id: u32) -> bool { id >= FILE_BASE }
+pub fn file_of(id: u32) -> u32 { (id - FILE_BASE) / TAB_BLOCK }

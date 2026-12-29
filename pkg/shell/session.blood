@@ -24,6 +24,7 @@ pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { 
     b.apply_sidebar()
     shell.chrome.add_grid(0)
     let front = b.restore()
+    b.restore_files()
     let first: Option<u64> = .None
     for i in skip..args.len() {
         if args[i].starts_with("--") { continue }

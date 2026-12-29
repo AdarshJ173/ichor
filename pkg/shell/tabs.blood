@@ -26,6 +26,8 @@ pub struct Tab {
     pub from: u32 = 0
     /// A script opened it, so a script may close it.
     pub scripted: bool = false
+    /// It has shown a page. One that never did, because its address was a file, goes away again.
+    pub arrived: bool = false
 }
 
 /// What it takes to bring a closed tab back where it was. Tabs closed in one go share a `batch`.

@@ -11,7 +11,13 @@ void ic_check(uint32_t id, int32_t on) {
     g_signal_handlers_unblock_by_func(w, on_check, DATA(id));
 }
 
+static void on_unrolled(GtkMenuButton *b, GParamSpec *spec, gpointer id) {
+    (void)spec;
+    push(EV_TOGGLE, ID(id), gtk_menu_button_get_active(b), 0, NULL);
+}
+
 static void wire(uint32_t id, GtkWidget *w) {
+    if (GTK_IS_MENU_BUTTON(w)) g_signal_connect(w, "notify::active", G_CALLBACK(on_unrolled), DATA(id));
     if (GTK_IS_CHECK_BUTTON(w)) g_signal_connect(w, "toggled", G_CALLBACK(on_check), DATA(id));
     else if (GTK_IS_BUTTON(w)) g_signal_connect(w, "clicked", G_CALLBACK(on_click), DATA(id));
     if (GTK_IS_ENTRY(w)) {
@@ -90,8 +96,10 @@ static void on_popover_closed(GtkPopover *p, gpointer id) {
 }
 
 // Opens a popover at a point of some widget. It hangs from the window's own layer, so it survives that widget.
+// From inside another popover it has to hang from that one.
 static void pop_at(GtkPopover *p, uint32_t anchor, int32_t x, int32_t y, uint32_t id) {
-    GtkWidget *w = WIDGET(anchor), *layer = UI("layers");
+    GtkWidget *w = WIDGET(anchor), *outer = w ? gtk_widget_get_ancestor(w, GTK_TYPE_POPOVER) : NULL;
+    GtkWidget *layer = outer ? gtk_popover_get_child(GTK_POPOVER(outer)) : UI("layers");
     graphene_point_t at = GRAPHENE_POINT_INIT(0, 0);
     if (!w || !gtk_widget_compute_point(w, layer, &GRAPHENE_POINT_INIT(MAX(x, 0), MAX(y, 0)), &at)) return;
     GdkRectangle spot = { (int)at.x, (int)at.y, 1, 1 };

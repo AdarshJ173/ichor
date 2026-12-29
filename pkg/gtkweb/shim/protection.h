@@ -42,12 +42,15 @@ static char *jar_path(const char *root, int32_t jar, const char *name) {
     return jar > 0 ? g_build_filename(root, "spaces", number, name, NULL) : g_build_filename(root, name, NULL);
 }
 
+static void on_download(WebKitNetworkSession *session, WebKitDownload *d, gpointer data);
+
 static WebKitNetworkSession *new_session(int32_t jar) {
     gboolean ephemeral = jar < 0;
     g_autofree char *sites = jar_path(data_dir, jar, "websites");
     g_autofree char *cache = jar_path(cache_dir, jar, "websites");
     WebKitNetworkSession *session = ephemeral ? webkit_network_session_new_ephemeral()
                                              : webkit_network_session_new(sites, cache);
+    g_signal_connect(session, "download-started", G_CALLBACK(on_download), NULL);
     webkit_website_data_manager_set_favicons_enabled(webkit_network_session_get_website_data_manager(session), TRUE);
     webkit_network_session_set_tls_errors_policy(session, WEBKIT_TLS_ERRORS_POLICY_FAIL);
     webkit_network_session_set_itp_enabled(session, TRUE);

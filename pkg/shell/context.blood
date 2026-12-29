@@ -68,6 +68,7 @@ pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs
         if b.find_space(shell.ids.space_of(anchor)) is .Some(at) { b.enter(at); b.choose_space(action) }
         return
     }
+    if shell.ids.is_file(anchor) { b.file_choice(anchor, action); return }
     if !shell.ids.is_tab(anchor) { return }
     let .Some(at) = b.index_of(shell.ids.tab(anchor)) else { return }
     if action >= shell.menus.TO_SPACE { b.send(at, action - shell.menus.TO_SPACE); return }

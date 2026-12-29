@@ -119,6 +119,7 @@ static void place_tools(gboolean side) {
     gtk_widget_set_visible(UI("spring"), side);
     // The menu opens over the page, not out of the window.
     gtk_widget_set_halign(UI("main_menu"), side && !at_right() ? GTK_ALIGN_START : GTK_ALIGN_END);
+    gtk_widget_set_halign(UI("files_panel"), at_right() ? GTK_ALIGN_END : GTK_ALIGN_START);
 }
 
 static int side_width(void) { return compact_rail() ? 56 : rail_width ? rail_width : 230; }
@@ -190,6 +191,7 @@ void ic_sidebar(int32_t show) {
 // Something that hangs from a bar is open, so the bar has to stay.
 static gboolean in_use(void) {
     return open_menus || gtk_menu_button_get_active(GTK_MENU_BUTTON(UI("menu"))) ||
+           gtk_menu_button_get_active(GTK_MENU_BUTTON(UI("downloads"))) ||
            gtk_menu_button_get_active(GTK_MENU_BUTTON(UI("shield"))) || adw_window_get_visible_dialog(ADW_WINDOW(UI("window")));
 }
 
@@ -312,13 +314,19 @@ static void on_pointer_left(GtkEventControllerMotion *motion, gpointer data) {
     left_past(&top_bar, last_y + 2 * step_y <= 0 && step_y != 0);
 }
 
-// Windows that scripts opened since the last click or key press.
-static guint windows_opened;
+// What pages did since the last click or key press. More than one of a kind is not what the person asked for.
+static guint windows_opened, files_started;
+
+static void person_acted(void) {
+    windows_opened = files_started = 0;
+    GtkWidget *page = gtk_stack_get_visible_child(GTK_STACK(UI("pages")));
+    if (page) g_object_set_data(G_OBJECT(page), "ic-acted", page);
+}
 
 // A click on the page sends away a sidebar that a key or button called. The page still gets the click.
 static void on_page_press(GtkGestureClick *g, int count, double x, double y, gpointer data) {
     (void)g; (void)count; (void)x; (void)y; (void)data;
-    windows_opened = 0;
+    person_acted();
     if (floats(&side_bar) && is_out(&side_bar) && !side_bar.visiting) put_out(&side_bar, FALSE);
 }
 

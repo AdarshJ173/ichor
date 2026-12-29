@@ -36,8 +36,25 @@ pub const EV_OPEN: u32 = 24
 pub const EV_SHUT: u32 = 25
 /// A link leads to another program.
 pub const EV_OUTSIDE: u32 = 26
+/// Something about a download. `id` is its number, `a` one of the `FILE_` constants below.
+pub const EV_FILE: u32 = 27
 
 pub const BEHIND: i64 = 1
+
+/// It began. `b` holds the view it came from and, above that, how many began since the last click. The text is its address.
+pub const FILE_STARTED: i64 = 0
+/// The server answered: `b` is the size, the text holds address, kind and suggested name, one per line.
+/// It waits for `fetch_to` or `fetch_stop`.
+pub const FILE_ANSWERED: i64 = 1
+pub const FILE_PLACED: i64 = 2
+pub const FILE_DONE: i64 = 3
+/// `b` is `FILE_CANCELLED` when it was stopped on purpose.
+pub const FILE_FAILED: i64 = 4
+pub const FILE_CANCELLED: i64 = 400
+
+pub const OPEN_FILE: i32 = 0
+pub const SHOW_FILE: i32 = 1
+pub const TRASH_FILE: i32 = 2
 
 pub const LOAD_STARTED: i64 = 0
 pub const LOAD_REDIRECTED: i64 = 1
@@ -96,6 +113,7 @@ pub extern service Sys {
     fn popover(id: u32, anchor: u32, x: i32, y: i32) = "ic_popover"
     fn popdown(id: u32) = "ic_popdown"
     fn offer(id: u32, message: [u8], button: [u8]) = "ic_offer"
+    fn hush(id: u32) = "ic_hush"
     fn confirm(id: u32, title: [u8], body: [u8], button: [u8], destroys: i32) = "ic_confirm"
     fn check(id: u32, on: i32) = "ic_check"
     fn carousel(id: u32) = "ic_carousel"
@@ -104,7 +122,10 @@ pub extern service Sys {
     fn page_tint(page: u32, day: u32, night: u32) = "ic_page_tint"
     fn grid_place(grid: u32, child: u32, column: i32, row: i32) = "ic_grid_place"
     fn command(id: u32, group: i32, label: [u8], icon: [u8], keys: [u8]) = "ic_command"
-    fn menu() = "ic_menu"
+    fn unroll(id: u32) = "ic_unroll"
+    fn to_top(id: u32) = "ic_to_top"
+    fn ring(id: u32, thousandths: i32) = "ic_ring"
+    fn level(id: u32, thousandths: i32) = "ic_level"
     fn copy(text: [u8]) = "ic_copy"
     fn fullscreen() = "ic_fullscreen"
     fn print_page(id: u32) = "ic_print_page"
@@ -125,7 +146,7 @@ pub extern service Sys {
     fn reveal_row(id: u32) = "ic_reveal_row"
     fn site_icon(id: u32, view: u32, url: [u8], home: [u8]) = "ic_site_icon"
     fn window(id: u32, width: i32, height: i32) = "ic_window"
-    fn window_chord(id: u32, key: u32, mods: u32, on: i32) = "ic_window_chord"
+    fn window_chord(key: u32, mods: u32, on: i32) = "ic_window_chord"
     fn window_present(id: u32) = "ic_window_present"
     fn window_watch_frame(id: u32) = "ic_window_watch_frame"
     fn window_title(id: u32, title: [u8]) = "ic_window_title"
@@ -164,6 +185,16 @@ pub extern service Sys {
     fn view_do(id: u32, what: i32) = "ic_view_do"
     fn view_eval(id: u32, world: [u8], js: [u8], token: i64) = "ic_view_eval"
     fn view_snapshot(id: u32, path: [u8]) = "ic_view_snapshot"
+
+    fn fetch(view: u32, jar: i32, url: [u8]) -> u32 = "ic_fetch"
+    fn fetch_to(number: u32, path: [u8]) -> i32 = "ic_fetch_to"
+    fn fetch_stop(number: u32) = "ic_fetch_stop"
+    fn fetch_state(number: u32, mut out: [i64]) -> i32 = "ic_fetch_state"
+    fn fetch_wipe(path: [u8], size: u64) = "ic_fetch_wipe"
+    fn downloads_folder(mut out: [u8]) -> u64 = "ic_downloads_folder"
+    fn file_there(path: [u8]) -> i32 = "ic_file_there"
+    fn file_do(path: [u8], what: i32) -> i32 = "ic_file_do"
+    fn now() -> i64 = "ic_now"
 }
 
 /// The text that came with an event. Pages choose titles and addresses, so bad UTF-8 is replaced, never trusted.

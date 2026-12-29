@@ -111,3 +111,13 @@ void ic_reveal_row(uint32_t id) {
     GtkWidget *row = WIDGET(id);
     if (row) gtk_widget_add_tick_callback(row, scroll_row, NULL, NULL);
 }
+
+// Back to the start of a list, however far it was scrolled.
+void ic_to_top(uint32_t id) {
+    GtkWidget *list = WIDGET(id), *scroller = list ? gtk_widget_get_ancestor(list, GTK_TYPE_SCROLLED_WINDOW) : NULL;
+    if (!scroller) return;
+    // A wheel that was still gliding when the list closed would glide on when it opens. This stops it.
+    gtk_scrolled_window_set_kinetic_scrolling(GTK_SCROLLED_WINDOW(scroller), FALSE);
+    gtk_scrolled_window_set_kinetic_scrolling(GTK_SCROLLED_WINDOW(scroller), TRUE);
+    gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller)), 0);
+}
