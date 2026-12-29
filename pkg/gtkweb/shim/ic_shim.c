@@ -63,6 +63,8 @@ enum {
     EV_LET_GO = 33,
     EV_MIC = 34,
     EV_SPEECH = 35,
+    EV_REMIND = 36,
+    EV_RECEIPTS = 37,
 };
 
 static GArray *g_events;
@@ -256,6 +258,7 @@ static void hear(GtkWidget *w, uint32_t id) {
 #include "pull.h"
 #include "router.h"
 #include "voice.h"
+#include "reminders.h"
 
 void ic_window(uint32_t id, int32_t width, int32_t height) {
     GtkWidget *w = build_frame();

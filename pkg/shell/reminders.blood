@@ -1,0 +1,94 @@
+/// The browser owns todo.json. The background notifier only writes receipts,
+/// keyed by the individual reminder so a late click cannot alter a new one.
+namespace shell
+
+@derive(std.Json, Copy)
+priv struct Receipt { pub ticket: i64, pub until: i64 = 0, pub done: i64 = 0 }
+
+pub fn Browser.receipts(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.todo_read || b.private_window { return }
+    let list = std.json.decode<Vec<Receipt>>(read_profile(6)) ?? []
+    if list.is_empty() { return }
+    let changed = false
+    let items = Map.new<i64, u64>()
+    for i in 0..list.len() { if list[i].ticket > 0 { items.insert(list[i].ticket, i) } }
+    for t in mut b.todo.tasks {
+        if t.stage == core.todo.DONE || t.ticket == 0 { continue }
+        let .Some(at) = items.lookup(t.ticket) else { continue }
+        let r = list[at]
+        if r.done > 0 && r.done < 253_402_300_800 { t.advance(core.todo.DONE, r.done); changed = true }
+        else if r.until > t.alarm && r.until < 253_402_300_800 {
+            let same_day = t.due == gtkweb.Sys.local_minutes(t.alarm) / 1440
+            t.alarm = r.until
+            if same_day { t.due = gtkweb.Sys.local_minutes(t.alarm) / 1440 }
+            changed = true
+        }
+    }
+    if changed {
+        b.todo_dirty = true
+        b.todo_flush()
+        b.todo_draw(true)
+    }
+}
+
+/// A time without a date means its next occurrence. An explicit past date
+/// remains an error, so the person can fix it without losing the task.
+pub fn draft(typed: str, today: i64, picked: i64) -> core.todo.Draft needs { gtkweb.Sys } {
+    let d = core.todo.read(typed, today)
+    let now = gtkweb.Sys.now()
+    if picked >= 0 { d.alarm = picked }
+    else if d.delay > 0 { d.alarm = now + d.delay }
+    else if d.minute >= 0 {
+        d.alarm = gtkweb.Sys.at_time(if d.due == 0 { today } else { d.due }, d.minute)
+        if d.due == 0 && d.alarm > 0 && d.alarm <= now { d.alarm = gtkweb.Sys.at_time(today + 1, d.minute) }
+        if d.alarm == 0 { d.alarm = -1 }
+    }
+    if d.alarm != 0 {
+        if d.alarm <= now { d.alarm = -1; return d }
+        let local = gtkweb.Sys.local_minutes(d.alarm)
+        d.minute = local % 1440
+        d.due = local / 1440
+    }
+    d
+}
+
+pub fn alarm_text(stamp: i64, today: i64) -> str needs { gtkweb.Sys } {
+    let local = gtkweb.Sys.local_minutes(stamp)
+    let day = core.todo.day_text(local / 1440, today)
+    let when = core.reminders.clock(local % 1440)
+    "$day · $when"
+}
+
+pub fn Browser.pick_time(b: Browser, number: u32) needs { gtkweb.Sys } {
+    if number == 0 {
+        let d = draft(b.composing, gtkweb.Sys.today(), b.picked)
+        gtkweb.Sys.remind(shell.ids.TODO_BELL, 0, d.alarm, d.due)
+        return
+    }
+    let .Some(i) = b.todo.find(number) else { return }
+    let t = b.todo.tasks[i]
+    if t.stage == core.todo.DONE { return }
+    gtkweb.Sys.remind(shell.ids.task(number, shell.ids.TASK_BELL), number, t.alarm, t.due)
+}
+
+pub fn Browser.remind_at(mut b: Browser, number: u32, stamp: i64) needs { gtkweb.Sys } {
+    if b.private_window { return }
+    if number == 0 {
+        b.picked = stamp
+        let today = gtkweb.Sys.today()
+        shell.tasks.understood(draft(b.composing, today, stamp), today)
+        gtkweb.Sys.focus(shell.ids.TODO_ADD)
+        gtkweb.Sys.caret(shell.ids.TODO_ADD)
+        return
+    }
+    let .Some(i) = b.todo.find(number) else { return }
+    if b.todo.tasks[i].stage == core.todo.DONE { return }
+    let old = b.todo.tasks[i].alarm
+    if stamp > 0 && (b.todo.tasks[i].due == 0 || b.todo.tasks[i].due == gtkweb.Sys.local_minutes(old) / 1440) {
+        b.todo.tasks[i].due = gtkweb.Sys.local_minutes(stamp) / 1440
+    }
+    b.todo.tasks[i].alarm = stamp
+    b.todo.tasks[i].ticket = if stamp == 0 { 0 } else { gtkweb.Sys.ticket() }
+    b.todo_redraw(number)
+    b.todo_flush()
+}

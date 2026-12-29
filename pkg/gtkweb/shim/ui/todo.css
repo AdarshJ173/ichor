@@ -89,3 +89,12 @@ window.ichor button.hit .note { color: var(--dim); font-size: 12px; font-weight:
 window.ichor button.hit:hover { background: var(--hover); }
 window.ichor button.hit.on { background: alpha(var(--accent-color), .11); }
 window.ichor button.hit.on image { color: var(--accent-color); }
+
+/* Reminders. A set bell stays visible even when its card is idle. */
+window.ichor .todo-add button.remind { min-width: 28px; min-height: 28px; padding: 0; margin-left: -9px; border-radius: 50%; color: var(--dim); background: transparent; box-shadow: none; }
+window.ichor .todo-add button.remind:hover { background: var(--hover); color: var(--ink); }
+window.ichor .task button.remind.scheduled, window.ichor .todo-add button.remind.scheduled { color: var(--accent-color); opacity: 1; }
+window.ichor popover.reminder > contents { background: var(--surface); color: var(--ink); padding: 16px; border-radius: 18px; }
+window.ichor popover.reminder button { border-radius: 10px; font-size: 12px; font-weight: 550; padding: 4px 9px; }
+window.ichor popover.reminder calendar { border-radius: 13px; }
+window.ichor popover.reminder calendar button { padding: 0; }

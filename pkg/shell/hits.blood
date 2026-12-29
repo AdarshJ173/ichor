@@ -68,7 +68,7 @@ priv fn Browser.hits_for(b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys }
         let line = "/${c.name}"
         if c.what == .Todo && !rest.is_empty() {
             let today = gtkweb.Sys.today()
-            let d = core.todo.read(rest, today)
+            let d = draft(rest, today, -1)
             out.push(Hit { icon: "plus", title: "Add “${core.session.short(d.text, 80)}”", note: marks_of(d, today), line: "$line $rest" })
         } else if c.what == .Space && (!rest.is_empty() || text.ends_with(" ")) {
             for s in b.spaces {
@@ -86,7 +86,9 @@ priv fn Browser.hits_for(b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys }
 /// "Friday  ·  Important  ·  Urgent"
 pub fn marks_of(d: core.todo.Draft, today: i64) -> str {
     let marks: Vec<str> = []
-    if d.due > 0 { marks.push(core.todo.day_text(d.due, today)) }
+    if d.alarm < 0 { marks.push("Choose a future time") }
+    else if d.alarm > 0 { marks.push(core.todo.day_text(d.due, today)); marks.push(core.reminders.clock(d.minute)) }
+    else if d.due > 0 { marks.push(core.todo.day_text(d.due, today)) }
     if d.important { marks.push("Important") }
     if d.urgent { marks.push("Urgent") }
     std.text.join(marks, "  ·  ")
@@ -106,12 +108,13 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
         if rest.is_empty() { b.ask_private(); b.suggest("") } else { b.field_new = true; b.private_field = true; b.suggest(""); b.go(rest) }
         return
     }
+    if what == .Todo && draft(rest, gtkweb.Sys.today(), -1).alarm < 0 { gtkweb.Sys.toast("Choose a future time"); return }
     b.put_away()
     match what {
         .Todo => {
             if rest.is_empty() { b.open_todo(); return }
             if b.private_window { gtkweb.Sys.toast("Your tasks are in the normal window"); return }
-            if b.write_task(rest, -1) is .Some(d) {
+            if b.write_task(rest, -1, -1) is .Some(d) {
                 let marks = marks_of(d, gtkweb.Sys.today())
                 gtkweb.Sys.offer(shell.ids.TODO_SAID, "Added “${core.session.short(d.text, 40)}”${if marks.is_empty() { "" } else { "  ·  $marks" }}", "Show")
             }

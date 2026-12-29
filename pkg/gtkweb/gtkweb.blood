@@ -52,6 +52,8 @@ pub const EV_PICK: u32 = 32
 pub const EV_LET_GO: u32 = 33
 pub const EV_MIC: u32 = 34
 pub const EV_SPEECH: u32 = 35
+pub const EV_REMIND: u32 = 36
+pub const EV_RECEIPTS: u32 = 37
 
 /// What an `EV_PREF` changed: how the sidebar looks, or how wide it was pulled.
 pub const PREF_SIDEBAR: i64 = 5
@@ -253,6 +255,11 @@ pub extern service Sys {
     fn file_there(path: [u8]) -> i32 = "ic_file_there"
     fn file_do(path: [u8], what: i32) -> i32 = "ic_file_do"
     fn now() -> i64 = "ic_now"
+    fn at_time(day: i64, minute: i64) -> i64 = "ic_at_time"
+    fn local_minutes(stamp: i64) -> i64 = "ic_local_minutes"
+    fn ticket() -> i64 = "ic_ticket"
+    fn remind(anchor: u32, task: u32, previous: i64, due: i64) = "ic_remind"
+    fn watch_reminders() = "ic_watch_reminders"
     fn today() -> i64 = "ic_today"
     fn ticks() -> u64 = "ic_ticks"
 }

@@ -38,14 +38,15 @@ pub fn Browser.todo_next_day(mut b: Browser) needs { gtkweb.Sys } {
 priv fn Browser.todo_load(mut b: Browser) needs { gtkweb.Sys } {
     if b.todo_read { return }
     b.todo_read = true
+    gtkweb.Sys.watch_reminders()
     let text = read_profile(TASKS)
-    if !text.is_empty() { if core.todo.decode(text) is .Some(saved) { b.todo = move saved; return } }
+    if !text.is_empty() { if core.todo.decode(text) is .Some(saved) { b.todo = move saved; b.receipts(); return } }
     // Nothing is there, or nothing that can be read. In that case the file is put aside, not written over.
     if gtkweb.Sys.keep_profile(TASKS) != 0 { gtkweb.Sys.toast("Your tasks couldn’t be read. The old file is kept in Ichor’s folder.") }
 }
 
 /// Shows how things are: all cards when their looks may have changed, else only where they are.
-priv fn Browser.todo_draw(mut b: Browser, all: bool) needs { gtkweb.Sys } {
+pub fn Browser.todo_draw(mut b: Browser, all: bool) needs { gtkweb.Sys } {
     if !b.todo_built { return }
     let today = gtkweb.Sys.today()
     if all || today != b.todo_day { for t in b.todo.tasks { shell.tasks.draw(t, b.todo.view, today) } }
@@ -53,7 +54,7 @@ priv fn Browser.todo_draw(mut b: Browser, all: bool) needs { gtkweb.Sys } {
     shell.tasks.arrange(b.todo, today, b.todo_dragging)
 }
 
-priv fn Browser.todo_redraw(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+pub fn Browser.todo_redraw(mut b: Browser, number: u32) needs { gtkweb.Sys } {
     if b.todo.find(number) is .Some(i) { shell.tasks.draw(b.todo.tasks[i], b.todo.view, gtkweb.Sys.today()) }
     b.todo_draw(false)
     b.todo_changed()
@@ -68,18 +69,22 @@ priv fn Browser.todo_changed(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.todo_flush(mut b: Browser) needs { gtkweb.Sys } {
     if !b.todo_dirty || b.private_window { return }
     b.todo_dirty = gtkweb.Sys.write_profile(TASKS, std.json.encode(b.todo)) == 0
+    if b.todo_dirty { gtkweb.Sys.toast("Couldn’t save tasks or reminders. Check disk space."); gtkweb.Sys.timer(TODO_SAVE, 5000) }
 }
 
 /// Writes down what was typed, in the place picked for it if there is one. Returns how it was understood.
-pub fn Browser.write_task(mut b: Browser, typed: str, into: i64) -> Option<core.todo.Draft> needs { gtkweb.Sys } {
+pub fn Browser.write_task(mut b: Browser, typed: str, into: i64, picked: i64) -> Option<core.todo.Draft> needs { gtkweb.Sys } {
     b.todo_load()
     let today = gtkweb.Sys.today()
     let now = gtkweb.Sys.now()
-    let d = core.todo.read(typed, today)
+    let d = draft(typed, today, picked)
+    if d.alarm < 0 { gtkweb.Sys.toast("Choose a future time for the reminder"); return .None }
+    if d.alarm > 0 { d.ticket = gtkweb.Sys.ticket() }
     let number = b.todo.add(d, now)
     if number == 0 { return .None }
     if into >= 0 { b.todo.put(number, b.todo.view, into.to_u64(), 0, today, now) }
     b.todo_redraw(number)
+    if d.alarm > 0 { b.todo_flush() }
     .Some(d)
 }
 
@@ -103,6 +108,7 @@ pub fn Browser.todo_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     let number = shell.ids.task_of(id)
     if number >= core.todo.FIRST {
         match shell.ids.part(id) {
+            shell.ids.TASK_BELL => b.pick_time(number)
             shell.ids.TASK_FACE => b.rewrite(number)
             shell.ids.TASK_MORE => b.task_menu(id, -1, -1)
             shell.ids.TASK_GONE => b.delete_task(number)
@@ -112,6 +118,7 @@ pub fn Browser.todo_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     }
     if id >= shell.ids.TODO_SWITCH && id < shell.ids.TODO_SWITCH + 3 { b.todo_view(id - shell.ids.TODO_SWITCH) }
     else if shell.ids.is_place(id, shell.ids.PLACE_PLUS) { b.todo_place(((id - shell.ids.PLACE_PLUS) % 4).to_i64()) }
+    else if id == shell.ids.TODO_BELL { b.pick_time(0) }
     else if id == shell.ids.TODO_CLEAR { b.clear_done() }
     else if id == shell.ids.TODO_UNDO { b.undelete() }
     else if id == shell.ids.TODO_SAID || id == shell.ids.TODO_OPEN { b.open_todo() }
@@ -129,15 +136,18 @@ pub fn Browser.todo_tick(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys }
 pub fn Browser.todo_settle(mut b: Browser) needs { gtkweb.Sys } { b.todo_draw(false) }
 
 /// Something is typed in the line for new tasks.
-pub fn Browser.todo_typing(b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
+pub fn Browser.todo_typing(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
     if id != shell.ids.TODO_ADD { return }
     let today = gtkweb.Sys.today()
-    shell.tasks.understood(core.todo.read(text, today), today)
+    b.composing = text.clone()
+    shell.tasks.understood(draft(text, today, b.picked), today)
 }
 
 pub fn Browser.todo_enter(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
     if id != shell.ids.TODO_ADD { b.rewritten(shell.ids.task_of(id), text, true); return }
-    if b.write_task(text, b.todo_into).is_none() { return }
+    if b.write_task(text, b.todo_into, b.picked).is_none() { return }
+    b.picked = -1
+    b.composing = ""
     gtkweb.Sys.text(id, "")
     shell.tasks.understood(core.todo.Draft { text: "" }, 0)
 }
@@ -164,7 +174,12 @@ priv fn Browser.rewritten(mut b: Browser, number: u32, text: str, entered: bool)
     b.stop_rewriting()
     if entered { gtkweb.Sys.focus(shell.ids.task(number, shell.ids.TASK_FACE)) }
     let .Some(i) = b.todo.find(number) else { return }
-    let d = core.todo.read(text, gtkweb.Sys.today())
+    let d = draft(text, gtkweb.Sys.today(), -1)
+    if d.alarm < 0 { gtkweb.Sys.toast("Choose a future time. The task hasn’t changed."); return }
+    if d.alarm > 0 && b.todo.tasks[i].stage != core.todo.DONE {
+        b.todo.tasks[i].ticket = gtkweb.Sys.ticket()
+        b.todo.tasks[i].alarm = d.alarm
+    }
     if d.text.is_empty() || (d.text == b.todo.tasks[i].text && d.due == 0 && !d.important) { return }
     b.todo.tasks[i].text = d.text.clone()
     if d.due > 0 { b.todo.tasks[i].due = d.due }

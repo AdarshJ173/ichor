@@ -73,6 +73,10 @@ if __name__ == "__main__":
             b.until("saved", lambda s: len(s["tasks"]) == 4)
             print("New task", b.state["tasks"][0], flush=True)
             assert "project notes" in b.state["tasks"][0]["text"].lower()
+            t = b.state["tasks"][0]
+            assert t["ticket"] and time.strftime("%H:%M", time.localtime(t["alarm"])) == "17:30"
+            saved = json.loads((path / "todo.json").read_text())["tasks"][0]
+            assert saved["alarm"] == t["alarm"] and saved["ticket"] == t["ticket"]
         seat.press("ctrl+t")
         b.until("field", lambda s: s["field_open"])
         seat.press("ctrl+shift+m")
