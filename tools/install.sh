@@ -2,6 +2,7 @@
 # User-local install. Leave running browsers, profile data and default handlers alone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+tools/build-reminders.sh
 app=io.github.AdarshJ173.Ichor
 base="$HOME/.local/opt/ichor"
 launcher="$HOME/.local/bin/ichor"
@@ -19,10 +20,10 @@ fi
 mkdir -p "$base" "$(dirname "$launcher")" "$(dirname "$desktop")" "$(dirname "$icon")"
 stage=$(mktemp -d "$base/.install.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-tag=$(sha256sum build/ichor build/extensions/ichor-filter.so | sha256sum | cut -c1-20)
+tag=$(sha256sum build/ichor build/ichor-reminders build/ichor-island build/extensions/ichor-filter.so | sha256sum | cut -c1-20)
 dest="$base/$tag"
 mkdir -m 755 -p "$stage/bin/extensions"
-install -m 755 build/ichor "$stage/bin/ichor"
+install -m 755 build/ichor build/ichor-reminders build/ichor-island "$stage/bin/"
 install -m 644 build/extensions/ichor-filter.so "$stage/bin/extensions/"
 python3 - "$launcher" "$stage/$app.desktop" "$app" <<'PY'
 from pathlib import Path
@@ -40,4 +41,15 @@ if [[ ! -L "$launcher" ]]; then ln -s "$base/current/ichor" "$launcher"; fi
 install -m 644 "pkg/gtkweb/shim/ui/$app.svg" "$icon"
 install -m 644 "$stage/$app.desktop" "$desktop"
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$share/applications" || true; fi
+unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+mkdir -p "$unit_dir"
+install -m 644 packaging/ichor-reminders.service "$unit_dir/"
+if command -v systemctl >/dev/null && systemctl --user is-active --quiet graphical-session.target; then
+    systemctl --user daemon-reload
+    systemctl --user enable ichor-reminders.service
+    systemctl --user restart ichor-reminders.service
+    systemctl --user is-active --quiet ichor-reminders.service
+else
+    printf 'A running systemd user session is required to enable desktop reminders.\n' >&2
+fi
 printf 'Installed %s\nLauncher %s\nMenu %s\n' "$dest" "$launcher" "$desktop"
