@@ -1,0 +1,136 @@
+namespace core.todo.tests
+
+/// Tuesday, 29 December 2026.
+priv const TODAY: i64 = 20_816
+
+test "days and dates agree" {
+    assert core.todo.day_of(2026, 12, 29) == TODAY
+    assert core.todo.day_of(1970, 1, 1) == 0
+    for day in [0i64, 59, 60, 789, 10_957, 11_016, TODAY, 47_540] {
+        let d = core.todo.date_of(day)
+        assert core.todo.day_of(d.year, d.month, d.day) == day
+    }
+    assert core.todo.date_of(core.todo.day_of(2028, 2, 29)) == (core.todo.Date { year: 2028, month: 2, day: 29 })
+    assert core.todo.full_day(TODAY) == "Tuesday, 29 December"
+}
+
+priv fn due(text: str) -> i64 { core.todo.read("pay rent $text", TODAY).due - TODAY }
+
+test "a day at the end is when it is due" {
+    assert due("today") == 0
+    assert due("tomorrow") == 1
+    assert due("Friday") == 3
+    assert due("on fri") == 3
+    assert due("tuesday") == 7
+    assert due("next friday") == 10
+    assert due("next week") == 6
+    assert due("in 3 days") == 3
+    assert due("in 2 weeks") == 14
+    assert due("this weekend") == 4
+    assert due("by 1 jan") == 3
+    assert due("jan 1st") == 3
+    assert due("28 december") == 364
+    assert due("4 March 2027") == 65
+    assert due("2027-01-04") == 6
+    assert core.todo.read("pay rent by 1 jan", TODAY).text == "pay rent"
+    assert core.todo.read("pay rent this weekend", TODAY).text == "pay rent"
+}
+
+test "words that only look like a day stay words" {
+    for text in ["look at the sun", "where she sat", "buy 12", "31 february", "read chapter 4", "meet in may", "2027-13-01 x"] {
+        let d = core.todo.read(text, TODAY)
+        assert d.due == 0
+        assert d.text == text
+    }
+    // The task itself never vanishes.
+    assert core.todo.read("tomorrow", TODAY).text == "tomorrow"
+    assert core.todo.read("!!", TODAY).text == "!!"
+    assert core.todo.read("   ", TODAY).text == ""
+    assert core.todo.read("Friday tomorrow", TODAY) == (core.todo.Draft { text: "Friday", due: TODAY + 1 })
+}
+
+test "marks say what matters" {
+    assert core.todo.read("call mom !", TODAY) == (core.todo.Draft { text: "call mom", important: true })
+    assert core.todo.read("call mom !! friday", TODAY) == (core.todo.Draft { text: "call mom", due: TODAY + 3, important: true, urgent: true })
+    assert core.todo.read("call mom friday !!", TODAY) == core.todo.read("call mom !! friday", TODAY)
+    assert core.todo.read("shout hey!", TODAY).important == false
+}
+
+test "days the way people say them" {
+    let said = [core.todo.day_text(TODAY + n, TODAY) for n in [0i64, 1, -1, 3, 7, -9, 400]]
+    assert std.text.join(said, "|") == "Today|Tomorrow|Yesterday|Friday|5 Jan 2027|20 Dec|2 Feb 2028"
+}
+
+priv fn some() -> core.todo.Shape {
+    let s = core.todo.Shape {}
+    for text in ["d", "c tomorrow", "b today", "a !!"] { let _id = s.add(core.todo.read(text, TODAY), 5) }
+    s
+}
+
+priv fn words(s: core.todo.Shape, view: u32) -> str {
+    let out: Vec<str> = []
+    for g in 0..core.todo.groups(view) {
+        let line = ""
+        for id in s.members(view, g, TODAY) { if s.find(id) is .Some(i) { line.push(s.tasks[i].text) } }
+        out.push(line)
+    }
+    std.text.join(out, "|")
+}
+
+test "one set of tasks, three views" {
+    let s = some()
+    assert words(s, core.todo.LIST) == "b|c|ad|"
+    assert words(s, core.todo.BOARD) == "abcd||"
+    assert words(s, core.todo.MATRIX) == "a|||bcd"
+}
+
+priv fn id_of(s: core.todo.Shape, text: str) -> u32 {
+    for t in s.tasks { if t.text == text { return t.id } }
+    0
+}
+
+test "a move in one view shows in the others" {
+    let s = some()
+    s.put(id_of(s, "d"), core.todo.BOARD, 1, 0, TODAY, 9)
+    assert words(s, core.todo.BOARD) == "abc|d|"
+    s.put(id_of(s, "d"), core.todo.MATRIX, 1, 0, TODAY, 9)
+    assert words(s, core.todo.MATRIX) == "a|d||bc"
+    s.put(id_of(s, "d"), core.todo.LIST, 0, 0, TODAY, 9)
+    assert words(s, core.todo.LIST) == "db|c|a|" || words(s, core.todo.LIST) == "bd|c|a|"
+    s.put(id_of(s, "d"), core.todo.LIST, 3, 0, TODAY, 9)
+    assert words(s, core.todo.LIST) == "b|c|a|d"
+    assert words(s, core.todo.BOARD) == "abc||d"
+    assert words(s, core.todo.MATRIX) == "a|||bc"
+    // Back out of the done ones: open again, and no longer done at any time.
+    s.put(id_of(s, "d"), core.todo.LIST, 2, 9, TODAY, 9)
+    assert words(s, core.todo.LIST) == "b|c|ad|"
+    assert s.tasks[s.find(id_of(s, "d")) ?? 0].done == 0
+}
+
+test "order holds where the person put it" {
+    let s = some()
+    s.put(id_of(s, "d"), core.todo.BOARD, 0, 1, TODAY, 9)
+    assert words(s, core.todo.BOARD) == "adbc||"
+    s.put(id_of(s, "a"), core.todo.BOARD, 0, 9, TODAY, 9)
+    assert words(s, core.todo.BOARD) == "dbca||"
+    // What is late stays late when it is put with today's.
+    let late = s.add(core.todo.Draft { text: "e", due: TODAY - 2 }, 5)
+    s.put(late, core.todo.LIST, 0, 5, TODAY, 9)
+    assert s.tasks[s.find(late) ?? 0].due == TODAY - 2
+    assert s.sum(TODAY) == "5 open  ·  1 for today  ·  1 late"
+}
+
+test "a saved list comes back, and a damaged one is no empty one" {
+    let s = some()
+    s.view = core.todo.MATRIX
+    let back = core.todo.decode(std.json.encode(s)) ?? core.todo.Shape {}
+    assert back.view == core.todo.MATRIX
+    assert words(back, core.todo.LIST) == "b|c|ad|"
+    assert core.todo.decode("{\"tasks\": [{").is_none()
+    assert core.todo.decode("").is_some()
+    // Whatever else is in the file, only sound tasks come in, and no two share a number.
+    let odd = core.todo.decode("{\"tasks\": [{\"id\": 1, \"text\": \"x\", \"stage\": 9, \"due\": -4}, {\"id\": 1, \"text\": \"y\"}, {\"id\": 2, \"text\": \"  \"}]}") ?? core.todo.Shape {}
+    assert odd.tasks.len() == 2 && odd.tasks[1].text == "y"
+    assert odd.tasks[0].id != odd.tasks[1].id
+    assert odd.tasks[0].stage == core.todo.OPEN && odd.tasks[0].due == 0
+}
