@@ -26,6 +26,8 @@ globalThis.ichor ??= (() => {
         case 'button': case 'summary': return KINDS[el.getAttribute('role')] || 'button';
         case 'select': return 'list';
         case 'textarea': return 'field';
+        // Not the silent loops that only decorate.
+        case 'video': case 'audio': return el.muted && el.loop ? '' : el.localName;
         case 'input':
             if (el.type === 'hidden') return '';
             return PLAIN.has(el.type) ? 'button' : el.type === 'checkbox' ? 'box' : el.type === 'radio' ? 'choice'
@@ -52,7 +54,10 @@ globalThis.ichor ??= (() => {
             || inside(el) || flat(el.getAttribute('data-tooltip')) || flat(el.name) || '';
     }
 
+    const clock = s => isFinite(s) ? `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}` : '?';
+
     function state(el, what) {
+        if (what === 'video' || what === 'audio') return ` ${el.paused ? 'paused' : el.readyState < 3 ? 'starting' : 'playing'} ${clock(el.currentTime)} of ${clock(el.duration)}`;
         const out = [], on = el.getAttribute('aria-checked') ?? el.getAttribute('aria-pressed');
         if (what === 'box' || what === 'choice') out.push((el.checked ?? on === 'true') ? 'on' : 'off');
         else if (on) out.push(on === 'true' ? 'on' : 'off');
@@ -180,6 +185,7 @@ globalThis.ichor ??= (() => {
     }
 
     function click(el) {
+        if (/^(video|audio)$/.test(el.localName)) return void (el.paused ? el.play() : el.pause());
         const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
         const top = el.getRootNode().elementFromPoint?.(x, y), at = top && el.contains(top) ? top : el;
         const point = { bubbles: true, cancelable: true, composed: true, view: el.ownerDocument.defaultView, clientX: x, clientY: y, detail: 1 };
@@ -294,7 +300,7 @@ globalThis.ichor ??= (() => {
         case 'pick': return pick(thing(+n), words);
         case 'press': return void press(rest);
         case 'scroll': return scroll(rest || 'down');
-        case 'wait': return calm(400, 6000);
+        case 'wait': return calm(400, 2500);
         case 'read': from = +rest; return;
         case 'ready': return ready();
         }

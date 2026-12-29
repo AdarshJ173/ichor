@@ -224,14 +224,19 @@ class Ichor:
 
     def asked(self, seconds=5):
         """The next question for the model: its number and what it says. Only after `rehearse`."""
+        return self.asked_all(1, seconds)[0]
+
+    def asked_all(self, n, seconds=5):
+        """The next `n` questions, of several AIs at work."""
         end = time.monotonic() + seconds
+        all = []
         while time.monotonic() < end:
-            all = self.ask("asked")
-            if all:
-                assert len(all) == 1, all
-                return all[0]["ticket"], json.loads(all[0]["json"])
+            all += self.ask("asked")
+            if len(all) >= n:
+                assert len(all) == n, all
+                return [(a["ticket"], json.loads(a["json"])) for a in all]
             time.sleep(.02)
-        raise AssertionError(f"no question: {self.state['ai']}")
+        raise AssertionError(f"{len(all)} questions of {n}: {self.state['ai']}")
 
     def answer(self, ticket, words):
         """What the model says to it. `|` separates pieces that arrive one after the other."""

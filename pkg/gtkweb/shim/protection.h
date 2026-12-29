@@ -113,11 +113,11 @@ void ic_calm(int32_t on) {
 }
 
 // Switches the engine has but doesn't show.
-static void turn_on(WebKitSettings *s, const char *name) {
+static void feature(WebKitSettings *s, const char *name, gboolean on) {
     g_autoptr(WebKitFeatureList) all = webkit_settings_get_all_features();
     for (gsize i = 0; i < webkit_feature_list_get_length(all); i++) {
         WebKitFeature *f = webkit_feature_list_get(all, i);
-        if (!strcmp(webkit_feature_get_identifier(f), name)) { webkit_settings_set_feature_enabled(s, f, TRUE); return; }
+        if (!strcmp(webkit_feature_get_identifier(f), name)) { webkit_settings_set_feature_enabled(s, f, on); return; }
     }
 }
 
@@ -135,11 +135,14 @@ static WebKitSettings *engine_settings(void) {
     webkit_settings_set_enable_media_stream(s, FALSE);
     webkit_settings_set_media_playback_requires_user_gesture(s, TRUE);
     webkit_settings_set_enable_page_cache(s, TRUE);
-    turn_on(s, "GlobalPrivacyControl");  // tells sites not to sell or share what they learn
+    feature(s, "GlobalPrivacyControl", TRUE);  // tells sites not to sell or share what they learn
     webkit_settings_set_enable_back_forward_navigation_gestures(s, TRUE);
     for (guint i = 0; i < ENGINE_LAST; i++) if (engine_said[i]) engine_apply(i);
     return s;
 }
+
+// The clock of a page behind another one ticks once a second. While an AI works there, it runs as in front.
+void ic_hurry(int32_t on) { if (engine) feature(engine, "HiddenPageDOMTimerThrottling", !on); }
 
 static GtkWidget *configure_view(GtkWidget *v) {
     g_signal_connect(v, "permission-request", G_CALLBACK(deny_request), NULL);

@@ -5,6 +5,14 @@ namespace shell
 pub fn Browser.follow(mut b: Browser, at: u64, token: u32, behind: bool, url: str) needs { gtkweb.Sys } {
     if b.is_full() { gtkweb.Sys.refuse(token); return }
     let from = b.tabs[at].key
+    let new = b.beside(at, token, url)
+    b.ai_follow(from, b.tabs[new].key, behind)
+    if !behind || b.prefs.jump { b.show(new) } else { b.watch_naps() }
+}
+
+/// A new tab right under another one, that already loads. The page in front stays there.
+pub fn Browser.beside(mut b: Browser, at: u64, token: u32, url: str) -> u64 needs { gtkweb.Sys } {
+    let from = b.tabs[at].key
     let opener = b.tabs[at].view()
     let hidden = b.tabs[at].ephemeral
     let space = if b.tabs[at].kind == core.session.STAR { b.here() } else { b.tabs[at].space }
@@ -24,8 +32,7 @@ pub fn Browser.follow(mut b: Browser, at: u64, token: u32, behind: bool, url: st
     gtkweb.Sys.add(shell.ids.PAGES, view)
     b.size_up(new)
     if token == 0 { gtkweb.Sys.view_load(view, url) }
-    b.ai_follow(from, key, behind)
-    if !behind || b.prefs.jump { b.show(new) } else { b.watch_naps() }
+    new
 }
 
 /// `window.close()`. Only what a script opened may go this way, and there is nothing to bring back.

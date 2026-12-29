@@ -1,4 +1,4 @@
-"""The AI's whole loop with a model played by this test: ask, look, act, stop, follow a link, need a yes, work in two tabs."""
+"""The AI's whole loop with a model played by this test: ask, look, act, stop, follow a link, need a yes, work in two tabs, send helpers."""
 import os
 import time
 
@@ -55,8 +55,8 @@ def begin(seat, b, url, log, pictures):
     assert q["reasoning"] == {"enabled": False} and q["provider"]["zdr"] and q["stream"], q
     assert "# Bread" in text and "1 Shop" in text and "(you are here)" in text and text.endswith("TASK like it, then tell me what they bake"), text
     assert b.state["prefs"]["ai_consent"]
-    # Two moves in one answer, that comes in pieces. The second one leads to another page.
-    b.answer(ticket, f"click {at(text, 'Like')}|\nclick {at(text, 'More bread')}")
+    # Two moves in one answer, that comes in pieces. The second one leads to another page, so "done" is too early.
+    b.answer(ticket, f"click {at(text, 'Like')}|\nclick {at(text, 'More bread')}\ndone")
     ticket, q = b.asked()
     text = look(q)
     assert "PAGE More" in text and "Rye and oat" in text and "YOU DID\nclick " in text and log.count("/more") == 1, text
@@ -146,6 +146,47 @@ def together(seat, b):
     assert {"One is ready.", "So is two."} <= {a["said"] for a in s["ai"]} and b.ask("asked") == []
 
 
+def helpers(seat, b, url, pictures):
+    """One sends three others out, all at once. Their tabs come and go behind the page, and it gets what they found."""
+    b.ask("open " + url)
+    b.until("the shop", lambda s: front(s)["title"] == "Shop" and not front(s)["loading"])
+    before = titles(b.state)
+    ticket, text = tell(b, seat, "what do they all say?")
+    # "Done" is too early here: nobody has read anything yet.
+    b.answer(ticket, f"help {at(text, 'More bread')} {at(text, 'A window')}: what is there?\nhelp {url}/other: what is there?\nsay They all agree.\ndone")
+    three = b.asked_all(3)
+    s = b.state
+    assert front(s)["title"] == "Shop" and len(s["tabs"]) == len(before) + 3 and mine(s)["doing"] == "3 helpers are reading", s["ai"]
+    if pictures:
+        b.shot(pictures + "/ai-helpers.png")
+    looks = {look(q).split("\n")[0]: ticket for ticket, q in three}
+    assert set(looks) == {"PAGE More", "PAGE Window", "PAGE Other"} and all("TASK what is there?\nYou are a helper" in look(q) for _, q in three), looks
+    # One is quick, one goes on to another page first, and one wants something that only the person may do.
+    b.answer(looks["PAGE More"], "say Rye and oat.\ndone")
+    b.until("two left", lambda s: mine(s)["doing"] == "2 helpers are reading" and len(s["tabs"]) == len(before) + 2)
+    b.answer(looks["PAGE Window"], f"go {url}/")
+    again, q = b.asked()
+    b.answer(again, f"click {at(look(q), 'Buy now')}")
+    b.until("one left", lambda s: mine(s)["doing"] == "One helper is reading")
+    assert b.ask("asked") == []
+    b.answer(looks["PAGE Other"], "Another shop.")
+    ticket, q = b.asked()
+    text = look(q)
+    assert "helper on More (" + url + "/more): Rye and oat." in text and "This needs the person: Click “Buy now”?" in text and "Another shop." in text and "They all agree" not in text, text
+    assert titles(b.state) == before
+    b.answer(ticket, "say Bread, everywhere.\ndone")
+    s = b.until("its answer", lambda s: mine(s)["mood"] == "Over")
+    assert mine(s)["said"] == "Bread, everywhere." and abs(mine(s)["cost"] - .00012) < 1e-9, s["ai"]
+
+    # Escape ends the helpers too, and takes their tabs away.
+    ticket, text = tell(b, seat, "again")
+    b.answer(ticket, f"help {at(text, 'More bread')} {at(text, 'A window')}: what is there?")
+    b.asked_all(2)
+    seat.press("esc")
+    s = b.until("all gone", lambda s: titles(s) == before and mine(s)["said"] == "Stopped.")
+    assert all(a["mood"] == "Over" for a in s["ai"]) and b.ask("asked") == []
+
+
 if __name__ == "__main__":
     seat = Seat()
     pages = {"/": SHOP, "/more": "<title>More</title><h1>Rye and oat</h1>", "/window": "<title>Window</title>Hello", "/other": "<title>Other</title><h1>Other shop</h1>"}
@@ -156,4 +197,5 @@ if __name__ == "__main__":
         ticket, text = doubt(seat, b, os.environ.get("PICTURES"))
         tabs(seat, b, url, ticket, text)
         together(seat, b)
-        print("Ask, look, act, stream, stop, yes or no, new windows, links behind, two at once, and silence when idle passed")
+        helpers(seat, b, url, os.environ.get("PICTURES"))
+        print("Ask, look, act, stream, stop, yes or no, new windows, links behind, two at once, three helpers, and silence when idle passed")
