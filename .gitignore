@@ -5,3 +5,5 @@
 *.profdata
 
 __pycache__/
+
+/blocker/target/
