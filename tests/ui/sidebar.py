@@ -19,6 +19,7 @@ if __name__ == "__main__":
                 time.sleep(.3)
                 b.shot("build/compact.png")
             assert "/second" not in log
+            time.sleep(.1)  # Input sent within a frame of a layout change can still hit the old layout.
             seat.click(28, 155)
             b.until("select icon", lambda s: s["active"] == 1 and s["tabs"][1]["title"] == "Reading")
             seat.press("ctrl+s")

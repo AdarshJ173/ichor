@@ -1,13 +1,53 @@
-/// Search Linux's JSON format. Treat a saved file as untrusted, even inside a profile.
+/// Search Linux's JSON format, extended with spaces, pins and favorites.
+/// Treat a saved file as untrusted, even inside a profile: `decode` always returns something the browser can show.
 namespace core.session
 
 pub const LIMIT: u64 = 512
+pub const SPACES: u64 = 24
+/// Favorites in one grid. More than this stops being a shortcut.
+pub const STARS: u64 = 16
+pub const TINTS: u32 = 10
+
+/// An open tab goes away when it is closed. A pin and a favorite stay, and only go to sleep.
+pub const TAB: u32 = 0
+pub const PIN: u32 = 1
+pub const STAR: u32 = 2
 
 @derive(std.Json)
-pub struct Entry { pub url: str, pub title: str }
+pub struct Entry {
+    pub url: str
+    pub title: str
+    pub kind: u32 = 0
+    /// The space of a tab or pin. For a favorite, the space whose sign-ins it uses, or 0 for the shared ones.
+    pub space: u32 = 0
+    /// The page a pin or favorite returns to.
+    pub home: str = ""
+    /// A name the person gave it, instead of the page's title.
+    pub name: str = ""
+}
 
 @derive(std.Json)
-pub struct Shape { pub tabs: Vec<Entry> = [], pub active: u64 = 0 }
+pub struct Space {
+    pub id: u32
+    pub name: str = ""
+    pub icon: str = ""
+    pub tint: u32 = 0
+    /// Its pins are folded away.
+    pub folded: bool = false
+    /// It keeps its own cookies and sign-ins, apart from the other spaces.
+    pub apart: bool = false
+    /// Where in `tabs` the one it was showing is, or -1.
+    pub last: i64 = -1
+}
+
+@derive(std.Json)
+pub struct Shape {
+    pub tabs: Vec<Entry> = []
+    pub active: u64 = 0
+    pub spaces: Vec<Space> = []
+    /// Which of `spaces` is in front.
+    pub space: u64 = 0
+}
 
 /// Local files, inline documents and addresses carrying user info are never auto-opened.
 pub fn restorable(url: str) -> bool {
@@ -22,19 +62,80 @@ pub fn restorable(url: str) -> bool {
     start < url.len()
 }
 
-pub fn caption(text: str) -> str {
-    core.address.clean(text[0..text.floor_char_boundary(std.num.min(text.len(), 512))])
+pub fn caption(text: str) -> str { short(text, 512) }
+
+/// A cleaned copy of at most `limit` bytes, never cut inside a character.
+pub fn short(text: str, limit: u64) -> str {
+    core.address.clean(text[0..text.floor_char_boundary(std.num.min(text.len(), limit))])
 }
 
 pub fn decode(text: str) -> Shape {
     let saved = std.json.decode<Shape>(text) ?? Shape {}
     let result = Shape {}
+    for i in 0..saved.spaces.len() {
+        let s = saved.spaces[i]
+        if result.spaces.len() >= SPACES || s.id == 0 || s.id >= 1_000_000 || result.find(s.id).is_some() { continue }
+        if i <= saved.space { result.space = result.spaces.len() }
+        result.spaces.push(Space {
+            id: s.id, name: named(s.name), icon: short(s.icon, 32), tint: if s.tint < TINTS { s.tint } else { 0 }, folded: s.folded, apart: s.apart,
+        })
+    }
+    // A file from before there were spaces, or from Search.
+    let old = result.spaces.is_empty()
+    if old { result.spaces.push(Space { id: 1, name: "Home", icon: ":home" }) }
+
+    let active = Option<u64>.None
     for i in 0..saved.tabs.len() {
         if result.tabs.len() >= LIMIT { break }
         let item = saved.tabs[i]
         if !restorable(item.url) { continue }
-        if i <= saved.active { result.active = result.tabs.len() }
-        result.tabs.push(Entry { url: item.url.clone(), title: caption(item.title) })
+        let kind = if item.kind <= STAR { item.kind } else { TAB }
+        let space = result.place(kind, item.space)
+        if kind == STAR && result.count(STAR, space) >= STARS { continue }
+        let at = result.tabs.len()
+        if i <= saved.active { active = .Some(at) }
+        for j in 0..saved.spaces.len() {
+            if saved.spaces[j].last != i.to_i64() { continue }
+            if result.find(saved.spaces[j].id) is .Some(k) { if result.shows(k, kind, space) { result.spaces[k].last = at.to_i64() } }
+        }
+        let home = if kind == TAB { "" } else if restorable(item.home) { item.home.clone() } else { item.url.clone() }
+        result.tabs.push(Entry { url: item.url.clone(), title: caption(item.title), kind, space, home, name: short(item.name, 128) })
     }
+    // The old format says which tab was in front, but not in which space.
+    if old && !result.tabs.is_empty() { result.spaces[0].last = (active ?? 0).to_i64() }
+    let front = result.spaces[result.space].last
+    result.active = if front >= 0 { front.to_u64() } else { result.tabs.len() }
     result
+}
+
+pub fn named(name: str) -> str {
+    let clean = short(name, 48)
+    if clean.is_empty() { "Space" } else { clean }
+}
+
+pub fn Shape.find(s: Shape, id: u32) -> Option<u64> {
+    for i in 0..s.spaces.len() { if s.spaces[i].id == id { return .Some(i) } }
+    .None
+}
+
+pub fn Shape.count(s: Shape, kind: u32, space: u32) -> u64 {
+    let n: u64 = 0
+    for t in s.tabs { if t.kind == kind && t.space == space { n += 1 } }
+    n
+}
+
+/// The owner a tab really gets: spaces that are gone hand their tabs to the one in front.
+priv fn Shape.place(s: Shape, kind: u32, wanted: u32) -> u32 {
+    let there = s.find(wanted)
+    if kind == STAR {
+        if there is .Some(i) { if s.spaces[i].apart { return wanted } }
+        return 0
+    }
+    if there.is_some() { wanted } else { s.spaces[s.space].id }
+}
+
+/// Whether space number `at` can have such a tab in front.
+priv fn Shape.shows(s: Shape, at: u64, kind: u32, owner: u32) -> bool {
+    let space = s.spaces[at]
+    if kind == STAR { owner == (if space.apart { space.id } else { 0 }) } else { owner == space.id }
 }

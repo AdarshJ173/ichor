@@ -1,5 +1,81 @@
 namespace core.session
 
+test "a Search session becomes one space with the same tab in front" {
+    let s = decode(r#"{"tabs":[{"url":"https://a.net/","title":"A"},{"url":"https://b.net/","title":"B"},{"url":"https://c.net/","title":"C"}],"active":1}"#)
+    assert s.spaces.len() == 1 && s.spaces[0].name == "Home" && s.spaces[0].id == 1
+    assert s.tabs.len() == 3 && s.active == 1 && s.spaces[0].last == 1
+    for t in s.tabs { assert t.kind == TAB && t.space == 1 && t.home.is_empty() }
+    assert decode(r#"{"tabs":[{"url":"file:///x","title":""},{"url":"https://b.net/","title":"B"}],"active":0}"#).active == 0
+}
+
+test "nothing at all still gives a space to start in" {
+    for bad in ["", "{", "[]", "{}", r#"{"tabs":7}"#, r#"{"spaces":[{"id":0}]}"#] {
+        let s = decode(bad)
+        assert s.spaces.len() == 1 && s.space == 0 && s.tabs.is_empty() && s.active == 0 && s.spaces[0].last == -1
+    }
+}
+
+test "corrupt entries are skipped without losing the nearest restored tab" {
+    let s = decode(r#"{"tabs":[{"url":"https://a.net/","title":"A"},{"url":"file:///etc/passwd","title":"local"},{"url":"https://u:p@b.net/","title":"secret"}],"active":2}"#)
+    assert s.tabs.len() == 1 && s.active == 0
+    assert !restorable("javascript:alert(1)") && !restorable("https://") && !restorable("data:text/html,hi")
+    assert restorable("about:blank") && restorable("http://localhost:3000/a?b=c@d")
+}
+
+test "spaces keep their pins, favorites and the tab they were showing" {
+    let s = Shape {
+        tabs: [
+            Entry { url: "https://mail.example/inbox/7", title: "Mail", kind: STAR, home: "https://mail.example/" },
+            Entry { url: "https://docs.example/a", title: "Docs", kind: PIN, space: 4, home: "https://docs.example/", name: "Handbook" },
+            Entry { url: "https://one.example/", title: "One", space: 1 },
+            Entry { url: "https://two.example/", title: "Two", space: 4 },
+        ],
+        active: 3,
+        spaces: [Space { id: 1, name: "Home", last: 2 }, Space { id: 4, name: "Work", icon: "🌿", tint: 3, folded: true, last: 3 }],
+        space: 1,
+    }
+    let back = decode(std.json.encode(s))
+    assert back.space == 1 && back.active == 3
+    assert back.spaces[1].name == "Work" && back.spaces[1].icon == "🌿" && back.spaces[1].tint == 3 && back.spaces[1].folded
+    assert back.spaces[0].last == 2 && back.spaces[1].last == 3
+    assert back.tabs[0].kind == STAR && back.tabs[0].space == 0 && back.tabs[0].home == "https://mail.example/"
+    assert back.tabs[1].kind == PIN && back.tabs[1].name == "Handbook" && back.tabs[1].home == "https://docs.example/"
+}
+
+test "a damaged file can't point outside itself" {
+    let s = decode(r#"{"tabs":[
+        {"url":"https://a.net/","title":"A","kind":9,"space":77},
+        {"url":"https://b.net/","title":"B","kind":1,"space":2,"home":"javascript:1"},
+        {"url":"https://c.net/","title":"C","kind":2,"space":2}],
+        "active":900,"space":900,
+        "spaces":[{"id":1,"name":"\u202e  ","last":1},{"id":2,"name":"Two","tint":99,"last":2},{"id":2,"name":"Twin"},{"id":3,"name":"Three","last":-9}]}"#)
+    assert s.spaces.len() == 3 && s.space == 2
+    // A nameless space gets a name, a second space with the same number is dropped, a color that doesn't exist is the plain one.
+    assert s.spaces[0].name == "Space" && s.spaces[1].name == "Two" && s.spaces[1].tint == 0
+    // The first tab's space is gone, so it moves to the one in front. The favorite falls back to the shared sign-ins.
+    assert s.tabs[0].kind == TAB && s.tabs[0].space == 3
+    assert s.tabs[1].home == "https://b.net/" && s.tabs[2].space == 0
+    // Space 1 can't be showing a pin of space 2; space 2 can show a shared favorite.
+    assert s.spaces[0].last == -1 && s.spaces[1].last == 2 && s.spaces[2].last == -1
+    assert s.active == 3
+}
+
+test "a space with its own sign-ins has its own favorites" {
+    let s = decode(r#"{"tabs":[{"url":"https://a.net/","title":"A","kind":2},{"url":"https://b.net/","title":"B","kind":2,"space":2}],
+        "spaces":[{"id":1,"last":0},{"id":2,"apart":true,"last":1}],"space":1}"#)
+    assert s.tabs[0].space == 0 && s.tabs[1].space == 2
+    assert s.spaces[0].last == 0 && s.spaces[1].last == 1 && s.active == 1
+    assert decode(r#"{"tabs":[{"url":"https://a.net/","title":"A","kind":2}],"spaces":[{"id":2,"apart":true,"last":0}]}"#).spaces[0].last == -1
+}
+
+test "limits hold whatever the file claims" {
+    let s = Shape {}
+    for i in 0..40 { s.spaces.push(Space { id: i.to_u32() + 1, name: "n" }) }
+    for i in 0..700 { s.tabs.push(Entry { url: "https://a.net/$i", title: "", kind: if i < 60 { STAR } else { TAB }, space: 1 }) }
+    let back = decode(std.json.encode(s))
+    assert back.spaces.len() == SPACES && back.tabs.len() == LIMIT && back.count(STAR, 0) == STARS
+}
+
 test "the Search session shape restores URLs in order and keeps the active page" {
     let s = decode(r#"{"tabs":[{"url":"https://one.org/","title":"First"},{"url":"about:blank","title":"Last"}],"active":1}"#)
     assert s.tabs.len() == 2
@@ -24,4 +100,9 @@ test "window captions have a UTF-8-safe bound" {
     for _ in 0..200 { t.push("🌿") }
     assert caption(t).len() == 512
     assert caption("name\u{202e}evil") == "nameevil"
+}
+
+test "a file from a newer Ichor still opens" {
+    let s = decode(r#"{"tabs":[{"url":"https://a.net/","title":"A","later":{"x":[1]}}],"active":0,"future":true}"#)
+    assert s.tabs.len() == 1 && s.active == 0
 }
