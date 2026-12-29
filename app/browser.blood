@@ -1,0 +1,174 @@
+/// The browser's state and what each event does to it. Everything visible follows from here.
+namespace ichor.browser
+
+pub struct Tab {
+    pub key: u32
+    pub url: str = ""
+    pub title: str = ""
+    pub loading: bool = false
+    /// Whether a web view (and so a web process) exists. A restored tab costs nothing until it is shown.
+    pub live: bool = false
+    pub crashed: bool = false
+}
+
+/// What it takes to bring a closed tab back where it was.
+pub struct Closed { pub url: str, pub title: str, pub at: u64 }
+
+pub struct Browser {
+    pub tabs: Vec<Tab> = []
+    pub closed: Vec<Closed> = []
+    pub active: u64 = 0
+    pub next_key: u32 = ichor.ids.FIRST_TAB
+    /// The field is up to open a page in a new tab, not in the current one.
+    pub field_new: bool = false
+    pub field_open: bool = false
+    pub running: bool = true
+    pub search: str = "https://duckduckgo.com/?q=%s"
+}
+
+pub fn Browser.index_of(b: Browser, key: u32) -> Option<u64> {
+    for i in 0..b.tabs.len() { if b.tabs[i].key == key { return .Some(i) } }
+    .None
+}
+
+/// Adds a tab after the current one. It gets a web view when it is first shown.
+pub fn Browser.open(mut b: Browser, url: str, show: bool) needs { gtkweb.Sys } {
+    let key = b.next_key
+    b.next_key += 1
+    let at = if b.tabs.is_empty() { 0 } else { b.active + 1 }
+    b.tabs.insert(at, Tab { key, url: url.clone(), title: url.clone() }) catch { NotFound { .. } => { return } }
+    ichor.chrome.add_row(key, at, url)
+    if show || b.tabs.len() == 1 { b.show(at) }
+}
+
+pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if at >= b.tabs.len() { return }
+    if b.active < b.tabs.len() { ichor.chrome.mark(b.tabs[b.active].key, false) }
+    b.active = at
+    let key = b.tabs[at].key
+    ichor.chrome.mark(key, true)
+    if !b.tabs[at].live {
+        b.tabs[at].live = true
+        gtkweb.Sys.view(ichor.ids.of(key, ichor.ids.PART_VIEW))
+        gtkweb.Sys.add(ichor.ids.PAGES, ichor.ids.of(key, ichor.ids.PART_VIEW))
+        if !b.tabs[at].url.is_empty() {
+            gtkweb.Sys.view_load(ichor.ids.of(key, ichor.ids.PART_VIEW), b.tabs[at].url)
+        }
+    }
+    gtkweb.Sys.stack_show(ichor.ids.PAGES, ichor.ids.of(key, ichor.ids.PART_VIEW))
+    gtkweb.Sys.window_title(ichor.ids.WINDOW, b.tabs[at].title)
+    if !b.field_open { gtkweb.Sys.focus(ichor.ids.of(key, ichor.ids.PART_VIEW)) }
+}
+
+pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if at >= b.tabs.len() { return }
+    let gone = b.tabs.remove(at) catch { NotFound { .. } => { return } }
+    b.closed.push(Closed { url: gone.url.clone(), title: gone.title.clone(), at })
+    if b.closed.len() > 50 { b.closed = b.closed.slice(1, b.closed.len()) }
+    if gone.live { gtkweb.Sys.drop_object(ichor.ids.of(gone.key, ichor.ids.PART_VIEW)) }
+    ichor.chrome.remove_row(gone.key)
+    if b.tabs.is_empty() {
+        b.running = false
+        return
+    }
+    if at < b.active { b.active -= 1 }
+    else if at == b.active {
+        let next = if at < b.tabs.len() { at } else { b.tabs.len() - 1 }
+        b.show(next)
+    }
+}
+
+pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
+    let last = b.closed.pop() catch { NotFound { .. } => { return } }
+    if !b.tabs.is_empty() { b.active = std.num.min(b.active, b.tabs.len() - 1) }
+    b.open(last.url, true)
+}
+
+pub fn Browser.ask(mut b: Browser, fresh: bool) needs { gtkweb.Sys } {
+    b.field_new = fresh
+    b.field_open = true
+    let now = if fresh || b.tabs.is_empty() { "" } else { b.tabs[b.active].url.clone() }
+    gtkweb.Sys.text(ichor.ids.FIELD, now)
+    gtkweb.Sys.visible(ichor.ids.FIELD_BOX, 1)
+    gtkweb.Sys.focus(ichor.ids.FIELD)
+}
+
+pub fn Browser.dismiss(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.field_open { return }
+    b.field_open = false
+    gtkweb.Sys.visible(ichor.ids.FIELD_BOX, 0)
+    if !b.tabs.is_empty() { gtkweb.Sys.focus(ichor.ids.of(b.tabs[b.active].key, ichor.ids.PART_VIEW)) }
+}
+
+/// Goes where the typed text means.
+pub fn Browser.go(mut b: Browser, typed: str) needs { gtkweb.Sys } {
+    let url = match core.address.parse(typed) {
+        .Nothing => { return }
+        .Open(url) => url
+        .Search(words) => core.address.search_url(b.search, words)
+    }
+    let fresh = b.field_new || b.tabs.is_empty()
+    b.dismiss()
+    if fresh { b.open(url, true) }
+    else {
+        b.tabs[b.active].url = url.clone()
+        gtkweb.Sys.view_load(ichor.ids.of(b.tabs[b.active].key, ichor.ids.PART_VIEW), url)
+    }
+}
+
+pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
+    let ctrl = mods & 4 != 0
+    let shift = mods & 1 != 0
+    let alt = mods & 8 != 0
+    let n = b.tabs.len()
+    if key == ichor.chrome.ESCAPE { b.dismiss() }
+    else if ctrl && key >= '1' && key <= '8' { b.show((key - '1').to_u64()) }
+    else if ctrl && key == '9' { if n > 0 { b.show(n - 1) } }
+    else if ctrl && (key == ichor.chrome.TAB || key == ichor.chrome.BACKTAB) {
+        if n > 1 { b.show(if shift { (b.active + n - 1) % n } else { (b.active + 1) % n }) }
+    }
+    else if ctrl && shift && key == 't' { b.reopen() }
+    else if ctrl && key == 't' { b.ask(true) }
+    else if ctrl && key == 'l' { b.ask(false) }
+    else if ctrl && key == 'w' { if n > 0 { b.close(b.active) } }
+    else if ctrl && key == 'r' { b.act(if shift { gtkweb.DO_RELOAD_FRESH } else { gtkweb.DO_RELOAD }) }
+    else if key == ichor.chrome.F5 { b.act(gtkweb.DO_RELOAD) }
+    else if alt && key == ichor.chrome.LEFT { b.act(gtkweb.DO_BACK) }
+    else if alt && key == ichor.chrome.RIGHT { b.act(gtkweb.DO_FORWARD) }
+    else if ctrl && key == 'q' { b.running = false }
+}
+
+pub fn Browser.act(b: Browser, what: i32) needs { gtkweb.Sys } {
+    if b.active < b.tabs.len() { gtkweb.Sys.view_do(ichor.ids.of(b.tabs[b.active].key, ichor.ids.PART_VIEW), what) }
+}
+
+/// One event from GTK or WebKit.
+pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
+    if ev.kind == gtkweb.EV_CLOSE { b.running = false; return }
+    if ev.kind == gtkweb.EV_KEY { b.key(ev.a.to_u32(), ev.b.to_u32()); return }
+    if ev.kind == gtkweb.EV_ENTER && ev.id == ichor.ids.FIELD { b.go(text); return }
+    if ev.kind == gtkweb.EV_CLICK && ev.id == ichor.ids.NEW_TAB { b.ask(true); return }
+    if !ichor.ids.is_tab(ev.id) { return }
+    let .Some(at) = b.index_of(ichor.ids.tab(ev.id)) else { return }
+    if ev.kind == gtkweb.EV_CLICK {
+        if ichor.ids.part(ev.id) == ichor.ids.PART_CLOSE { b.close(at) } else { b.show(at) }
+        return
+    }
+    let key = b.tabs[at].key
+    if ev.kind == gtkweb.EV_TITLE {
+        if text.is_empty() { return }
+        b.tabs[at].title = text.clone()
+        ichor.chrome.name(key, text)
+        if at == b.active { gtkweb.Sys.window_title(ichor.ids.WINDOW, text) }
+    } else if ev.kind == gtkweb.EV_URI {
+        if !text.is_empty() { b.tabs[at].url = text.clone() }
+    } else if ev.kind == gtkweb.EV_LOAD {
+        b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
+        if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false }
+        ichor.chrome.busy(key, b.tabs[at].loading)
+    } else if ev.kind == gtkweb.EV_CRASHED {
+        b.tabs[at].crashed = true
+        b.tabs[at].loading = false
+        ichor.chrome.busy(key, false)
+    }
+}

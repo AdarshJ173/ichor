@@ -1,0 +1,109 @@
+/// The frame around the page: a quiet column of tabs, and one field that comes up when it is asked for.
+namespace ichor.chrome
+
+pub const ESCAPE: u32 = 0xFF1B
+pub const TAB: u32 = 0xFF09
+pub const BACKTAB: u32 = 0xFE20
+pub const LEFT: u32 = 0xFF51
+pub const RIGHT: u32 = 0xFF53
+pub const F5: u32 = 0xFFC2
+
+priv const STYLE: str = "
+window { background: @theme_bg_color; }
+.side { padding: 8px; min-width: 212px; }
+.row { padding: 0 6px 0 10px; min-height: 32px; border-radius: 8px; background: none; border: none; box-shadow: none; outline: none; font-weight: 400; }
+.row:hover { background: alpha(currentColor, 0.06); }
+.row.on { background: alpha(currentColor, 0.10); }
+.row label { font-size: 13px; }
+.row.busy label { opacity: 0.55; }
+.shut { min-width: 20px; min-height: 20px; padding: 0; border-radius: 6px; background: none; border: none; box-shadow: none; opacity: 0; font-size: 12px; }
+.row:hover .shut { opacity: 0.6; }
+.shut:hover { background: alpha(currentColor, 0.12); opacity: 1; }
+.pages { border-radius: 10px; margin: 8px 8px 8px 0; }
+.ask { margin-top: 140px; }
+.field { min-width: 560px; min-height: 48px; padding: 0 18px; border-radius: 14px; font-size: 16px; background: @theme_base_color; box-shadow: 0 12px 40px alpha(black, 0.28); }
+"
+
+pub fn build() needs { gtkweb.Sys } {
+    gtkweb.Sys.css(STYLE)
+    gtkweb.Sys.window(ichor.ids.WINDOW, 1280, 820)
+    gtkweb.Sys.overlay(ichor.ids.LAYERS)
+    gtkweb.Sys.box_new(ichor.ids.ROOT, 0, 0)
+    gtkweb.Sys.box_new(ichor.ids.SIDE, 1, 2)
+    gtkweb.Sys.class(ichor.ids.SIDE, "side", 1)
+    gtkweb.Sys.box_new(ichor.ids.TABS, 1, 2)
+    gtkweb.Sys.button(ichor.ids.NEW_TAB)
+    gtkweb.Sys.text(ichor.ids.NEW_TAB, "New tab")
+    gtkweb.Sys.class(ichor.ids.NEW_TAB, "row", 1)
+    gtkweb.Sys.stack(ichor.ids.PAGES)
+    gtkweb.Sys.class(ichor.ids.PAGES, "pages", 1)
+    gtkweb.Sys.expand(ichor.ids.PAGES, 1, 1)
+    gtkweb.Sys.box_new(ichor.ids.FIELD_BOX, 1, 0)
+    gtkweb.Sys.align(ichor.ids.FIELD_BOX, gtkweb.CENTER, gtkweb.START)
+    gtkweb.Sys.class(ichor.ids.FIELD_BOX, "ask", 1)
+    gtkweb.Sys.entry(ichor.ids.FIELD)
+    gtkweb.Sys.class(ichor.ids.FIELD, "field", 1)
+    gtkweb.Sys.hint(ichor.ids.FIELD, "Search or type an address")
+
+    gtkweb.Sys.add(ichor.ids.WINDOW, ichor.ids.LAYERS)
+    gtkweb.Sys.add(ichor.ids.LAYERS, ichor.ids.ROOT)
+    gtkweb.Sys.add(ichor.ids.LAYERS, ichor.ids.FIELD_BOX)
+    gtkweb.Sys.add(ichor.ids.FIELD_BOX, ichor.ids.FIELD)
+    gtkweb.Sys.add(ichor.ids.ROOT, ichor.ids.SIDE)
+    gtkweb.Sys.add(ichor.ids.ROOT, ichor.ids.PAGES)
+    gtkweb.Sys.add(ichor.ids.SIDE, ichor.ids.TABS)
+    gtkweb.Sys.add(ichor.ids.SIDE, ichor.ids.NEW_TAB)
+    gtkweb.Sys.visible(ichor.ids.FIELD_BOX, 0)
+
+    let ctrl = gtkweb.CTRL
+    let both = gtkweb.CTRL | gtkweb.SHIFT
+    for c in "tlwrq123456789".chars() { gtkweb.Sys.window_chord(ichor.ids.WINDOW, c, ctrl) }
+    for c in "tr".chars() { gtkweb.Sys.window_chord(ichor.ids.WINDOW, c, both) }
+    gtkweb.Sys.window_chord(ichor.ids.WINDOW, TAB, ctrl)
+    gtkweb.Sys.window_chord(ichor.ids.WINDOW, BACKTAB, both)
+    gtkweb.Sys.window_chord(ichor.ids.WINDOW, ESCAPE, 0)
+    gtkweb.Sys.window_chord(ichor.ids.WINDOW, F5, 0)
+    gtkweb.Sys.window_chord(ichor.ids.WINDOW, LEFT, gtkweb.ALT)
+    gtkweb.Sys.window_chord(ichor.ids.WINDOW, RIGHT, gtkweb.ALT)
+}
+
+pub fn add_row(key: u32, at: u64, title: str) needs { gtkweb.Sys } {
+    let row = ichor.ids.of(key, ichor.ids.PART_ROW)
+    let line = ichor.ids.of(key, ichor.ids.PART_LINE)
+    let label = ichor.ids.of(key, ichor.ids.PART_NAME)
+    let shut = ichor.ids.of(key, ichor.ids.PART_CLOSE)
+    gtkweb.Sys.button(row)
+    gtkweb.Sys.class(row, "row", 1)
+    gtkweb.Sys.box_new(line, 0, 6)
+    gtkweb.Sys.label(label)
+    gtkweb.Sys.expand(label, 1, 0)
+    gtkweb.Sys.text(label, title)
+    gtkweb.Sys.button(shut)
+    gtkweb.Sys.class(shut, "shut", 1)
+    gtkweb.Sys.text(shut, "×")
+    gtkweb.Sys.align(shut, gtkweb.CENTER, gtkweb.CENTER)
+    gtkweb.Sys.add(line, label)
+    gtkweb.Sys.add(line, shut)
+    gtkweb.Sys.add(row, line)
+    gtkweb.Sys.insert(ichor.ids.TABS, row, at.to_i32())
+}
+
+pub fn remove_row(key: u32) needs { gtkweb.Sys } {
+    gtkweb.Sys.drop_object(ichor.ids.of(key, ichor.ids.PART_ROW))
+    gtkweb.Sys.drop_object(ichor.ids.of(key, ichor.ids.PART_LINE))
+    gtkweb.Sys.drop_object(ichor.ids.of(key, ichor.ids.PART_NAME))
+    gtkweb.Sys.drop_object(ichor.ids.of(key, ichor.ids.PART_CLOSE))
+}
+
+pub fn mark(key: u32, on: bool) needs { gtkweb.Sys } {
+    gtkweb.Sys.class(ichor.ids.of(key, ichor.ids.PART_ROW), "on", if on { 1 } else { 0 })
+}
+
+pub fn busy(key: u32, on: bool) needs { gtkweb.Sys } {
+    gtkweb.Sys.class(ichor.ids.of(key, ichor.ids.PART_ROW), "busy", if on { 1 } else { 0 })
+}
+
+pub fn name(key: u32, title: str) needs { gtkweb.Sys } {
+    gtkweb.Sys.text(ichor.ids.of(key, ichor.ids.PART_NAME), title)
+    gtkweb.Sys.hint(ichor.ids.of(key, ichor.ids.PART_ROW), title)
+}

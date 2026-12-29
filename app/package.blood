@@ -3,6 +3,7 @@ Package {
     version: "0.0.1"
     entry: "ichor.main"
     deps: [
+        Dep { name: "core" },
         Dep { name: "gtkweb", allow_ffi: true },
     ]
 }

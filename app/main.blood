@@ -1,42 +1,31 @@
 namespace ichor
 
-/// First proof: a real web page in a real window, with every decision made in Blood.
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
-    let url = if args.len() > 0 { args[0].clone() } else { "https://example.com" }
-    let shot: Option<str> = if args.len() > 1 { .Some(args[1].clone()) } else { .None }
-    provide { gtkweb.Sys } { run(url, shot) }
+    provide { gtkweb.Sys } {
+        if gtkweb.Sys.init() == 0 {
+            std.sys.Stdio.eprintln("ichor: no display to open a window on")
+            return 1
+        }
+        run(args)
+    }
 }
 
-priv fn run(url: str, shot: Option<str>) -> u8 needs { gtkweb.Sys, std.sys.Stdio } {
-    let started = std.perf.now_ns()
-    if gtkweb.Sys.init() == 0 {
-        std.sys.Stdio.eprintln("ichor: no display")
-        return 1
+priv fn run(args: Vec<str>) -> u8 needs { gtkweb.Sys } {
+    let b = ichor.browser.Browser {}
+    ichor.chrome.build()
+    for a in args {
+        if core.address.parse(a) is .Open(url) { b.open(url, b.tabs.is_empty()) }
     }
-    let win = gtkweb.Sys.window_new(1, 1200, 780)
-    let view = gtkweb.Sys.view_new(1)
-    gtkweb.Sys.window_set_child(win, view)
-    gtkweb.Sys.window_present(win)
-    gtkweb.Sys.view_load(view, url)
+    gtkweb.Sys.window_present(ichor.ids.WINDOW)
+    if b.tabs.is_empty() { b.ask(true) }
 
-    let events = Vec.filled<gtkweb.RawEvent>(64, gtkweb.RawEvent {})
-    let text = Vec.filled<u8>(65536, 0)
-    while true {
+    let events = Vec.filled<gtkweb.RawEvent>(128, gtkweb.RawEvent {})
+    let text = Vec.filled<u8>(262144, 0)
+    while b.running {
         let written: u64 = 0
         let n = gtkweb.Sys.poll(1, mut events, mut text, mut written)
-        for i in 0..n {
-            let ev = events[i]
-            let ms = (std.perf.now_ns() - started) / 1000000
-            let what = gtkweb.event_text(ev, text)
-            std.sys.Stdio.eprintln("${ms} ms  kind=${ev.kind} a=${ev.a} $what")
-            if ev.kind == gtkweb.EV_CLOSE { return 0 }
-            if ev.kind == gtkweb.EV_FAILED { return 2 }
-            if ev.kind == gtkweb.EV_LOAD && ev.a == 3 {
-                if shot is .Some(path) { gtkweb.Sys.view_snapshot(view, 1, path) }
-            }
-            if ev.kind == gtkweb.EV_SNAPSHOT { return if ev.a == 1 { 0 } else { 3 } }
-        }
+        for i in 0..n { b.on(events[i], gtkweb.event_text(events[i], text)) }
     }
     0
 }
