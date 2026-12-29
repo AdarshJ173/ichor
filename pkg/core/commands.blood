@@ -1,0 +1,56 @@
+/// What a line that starts with `/` means in the address field. No address starts that way, and no search has to.
+namespace core.commands
+
+@derive(Copy, Eq, Show)
+pub enum What { Todo, Downloads, Settings, Private, Space, Zen, Theme, Reopen, Clear }
+
+/// `takes` says what may follow the name.
+pub struct Command { pub name: str, pub what: What, pub icon: str, pub says: str, pub takes: str = "" }
+
+pub fn all() -> Vec<Command> {
+    [
+        Command { name: "todo", what: .Todo, icon: "list-todo", says: "Open your tasks, or write one down", takes: "buy milk tomorrow" },
+        Command { name: "space", what: .Space, icon: "layers", says: "Go to another space", takes: "name" },
+        Command { name: "private", what: .Private, icon: "hat-glasses", says: "Open a private tab", takes: "address or words" },
+        Command { name: "downloads", what: .Downloads, icon: "download", says: "Show what you downloaded" },
+        Command { name: "zen", what: .Zen, icon: "leaf", says: "Only the page, everything else hides" },
+        Command { name: "theme", what: .Theme, icon: "sun-moon", says: "Switch between light and dark" },
+        Command { name: "reopen", what: .Reopen, icon: "undo-2", says: "Bring back the tab closed last" },
+        Command { name: "clear", what: .Clear, icon: "arrow-down", says: "Close the open tabs of this space" },
+        Command { name: "settings", what: .Settings, icon: "settings", says: "Change how Ichor looks and works" },
+    ]
+}
+
+pub fn is_command(text: str) -> bool { text.trim().starts_with("/") }
+
+/// The name in front, in small letters, and what follows it.
+pub fn split(text: str) -> (str, str) {
+    let line = text.trim()
+    if !line.starts_with("/") { return ("", "") }
+    let end: u64 = 1
+    while end < line.len() && line.byte(end) != ' ' { end += 1 }
+    (core.address.lower(line[1..end]), line[end..].trim().clone())
+}
+
+/// The commands a half typed line can still become. With something behind the name, only that very one.
+pub fn matching(text: str) -> Vec<Command> {
+    if !is_command(text) { return [] }
+    let (name, rest) = split(text)
+    let whole = !rest.is_empty() || text.ends_with(" ")
+    let found: Vec<Command> = []
+    for c in all() {
+        if c.name == name || (!whole && c.name.starts_with(name)) { found.push(Command { name: c.name.clone(), what: c.what, icon: c.icon.clone(), says: c.says.clone(), takes: c.takes.clone() }) }
+    }
+    found
+}
+
+test "a slash lists the commands, letters narrow them down" {
+    assert matching("/").len() == all().len()
+    assert matching("/t").len() == 2
+    assert matching("/TODO")[0].what == .Todo
+    assert matching("/todo buy milk").len() == 1
+    assert matching("/to buy").is_empty()
+    assert matching("todo").is_empty()
+    assert matching("/etc/passwd").is_empty()
+    assert split(" /Todo  buy  milk ") == ("todo", "buy  milk")
+}

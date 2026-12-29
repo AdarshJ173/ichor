@@ -26,6 +26,17 @@ pub fn clean(url: str) -> str {
     "${url[0..q]}$query${url[end..]}"
 }
 
+/// The first web address in a line of text, ready to open, or nothing.
+pub fn first(text: str) -> str {
+    for word in text.split(" ") {
+        if !word.starts_with("https://") && !word.starts_with("http://") && !word.starts_with("www.") { continue }
+        let end = word.len()
+        while end > 0 && ".,;:!?)".contains(word[end - 1..end]) { end -= 1 }
+        if core.address.parse(word[0..end]) is .Open(url) { return url }
+    }
+    ""
+}
+
 priv fn tracking(name: str, host: str) -> bool {
     if name.starts_with("utm_") { return true }
     if name == "si" {
@@ -43,6 +54,13 @@ test "copy preserves encoding, position, duplicate keys and fragments" {
     assert clean("https://example.org/?gclid#abc") == "https://example.org/#abc"
     assert clean("https://a.net/#?utm_campaign=a") == "https://a.net/#?utm_campaign=a"
     assert clean("about:blank") == "about:blank"
+}
+
+test "a link inside a text is found" {
+    assert first("read https://a.example/x?y=1, then rest") == "https://a.example/x?y=1"
+    assert first("see www.example.org.") == "https://www.example.org"
+    assert first("buy milk") == ""
+    assert first("http://") == ""
 }
 
 test "signed URLs survive and si is only removed on known hosts" {

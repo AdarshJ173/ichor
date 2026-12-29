@@ -12,6 +12,10 @@ pub enum Intent {
     Search { words: str }
 }
 
+/// The tasks, one of Ichor's own pages. Only the person can go there: no web page can open it or link to it.
+pub const TODO: str = "ichor:todo"
+pub fn is_own(url: str) -> bool { url == TODO }
+
 pub fn parse(typed: str) -> Intent {
     let text = clean(typed)
     if text.is_empty() { return .Nothing }
@@ -61,6 +65,7 @@ priv fn with_scheme(text: str, scheme: str) -> Intent {
         }
         "file" if text.starts_with("file:///") => .Open(text.clone())
         "about" if lower(text) == "about:blank" => .Open("about:blank")
+        "ichor" if is_own(lower(text)) => .Open(TODO)
         "site" | "filetype" | "inurl" | "intitle" | "before" | "after" => .Search(text.clone())
         // Never send an unhandled URL (which may contain tokens) to a search service.
         _ => .Nothing
