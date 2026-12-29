@@ -1,0 +1,47 @@
+"""A local origin with a request log. Never needs the public internet."""
+
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
+from urllib.parse import urlsplit
+
+
+@contextmanager
+def site(pages=None):
+    pages = pages or {}
+    log = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            log.append(self.path)
+            path = urlsplit(self.path).path
+            response = pages.get(path, "<title>Missing</title>")
+            if callable(response):
+                response = response(self)
+            if isinstance(response, tuple):
+                code, headers, text = response
+            else:
+                code, headers, text = 200, {"Content-Type": "text/html; charset=utf-8"}, response
+            body = text.encode() if isinstance(text, str) else text
+            self.send_response(code)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (ConnectionResetError, BrokenPipeError):
+                pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, args=(.05,), daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}", log
+        finally:
+            server.shutdown()
+            thread.join()

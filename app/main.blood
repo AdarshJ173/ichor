@@ -4,7 +4,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
     provide { gtkweb.Sys } {
         if gtkweb.Sys.init() == 0 {
-            std.sys.Stdio.eprintln("ichor: no display to open a window on")
+            std.sys.Stdio.eprintln("ichor: initialization failed")
             return 1
         }
         run(args)

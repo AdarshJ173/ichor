@@ -10,7 +10,9 @@
 #include <gtk/gtk.h>
 #include <stdint.h>
 #include <string.h>
-#include <webkit/webkit.h>
+#include <sys/stat.h>
+#include "search/shim.h"
+#include "protection.h"
 
 // ---------------------------------------------------------------- events
 
@@ -69,7 +71,7 @@ uint64_t ic_poll(int32_t may_block, IcEvent *out, size_t cap, uint8_t *text, siz
             if (n) break;
             ev.text_len = (uint32_t)text_cap;
         }
-        memcpy(text + used, g_text->data + ev.text_off, ev.text_len);
+        if (ev.text_len) memcpy(text + used, g_text->data + ev.text_off, ev.text_len);
         ev.text_off = (uint32_t)used;
         used += ev.text_len;
         out[n++] = ev;
@@ -103,7 +105,20 @@ static void put(uint32_t id, gpointer object) {
 
 int32_t ic_init(void) {
     if (g_objects) return 1;
-    if (!gtk_init_check()) return 0;
+    umask(0077);
+    g_unsetenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
+    g_unsetenv("WEBKIT_INSPECTOR_SERVER");
+    g_unsetenv("WEBKIT_INSPECTOR_HTTP_SERVER");
+    g_set_prgname("ichor");
+    g_set_application_name("Ichor");
+    if (!gtk_init_check()) { g_printerr("ichor: no graphical display\n"); return 0; }
+    data_dir = g_build_filename(g_get_user_data_dir(), "ichor", NULL);
+    cache_dir = g_build_filename(g_get_user_cache_dir(), "ichor", NULL);
+    if (g_mkdir_with_parents(data_dir, 0700) || g_mkdir_with_parents(cache_dir, 0700)) {
+        g_printerr("ichor: cannot create profile directories\n");
+        return 0;
+    }
+    if (!prepare_filter()) return 0;
     g_events = g_array_new(FALSE, FALSE, sizeof(IcEvent));
     g_text = g_byte_array_new();
     g_objects = g_hash_table_new_full(NULL, NULL, NULL, g_object_unref);
@@ -390,7 +405,7 @@ static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, 
 }
 
 void ic_view(uint32_t id) {
-    GtkWidget *v = webkit_web_view_new();
+    GtkWidget *v = protected_view(FALSE);
     g_signal_connect(v, "load-changed", G_CALLBACK(on_load), DATA(id));
     g_signal_connect(v, "load-failed", G_CALLBACK(on_failed), DATA(id));
     g_signal_connect(v, "notify::title", G_CALLBACK(on_title), DATA(id));
