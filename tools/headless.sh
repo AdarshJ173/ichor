@@ -33,7 +33,8 @@ XML
 status=0
 env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u XDG_CONFIG_HOME -u XDG_DATA_HOME \
     -u XDG_CACHE_HOME -u XDG_STATE_HOME -u XAUTHORITY -u DESKTOP_STARTUP_ID -u XDG_ACTIVATION_TOKEN \
-    HOME="$home" XDG_RUNTIME_DIR="$root/run" GSETTINGS_BACKEND=memory GTK_A11Y=none NO_AT_BRIDGE=1 \
+    HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" \
+    XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" XDG_RUNTIME_DIR="$root/run" GSETTINGS_BACKEND=memory GTK_A11Y=none NO_AT_BRIDGE=1 \
     ICHOR_ROOT="$root" ICHOR_SIZE="$size" \
     dbus-run-session --config-file="$root/bus.conf" -- bash -c '
   mutter --headless --wayland --no-x11 --virtual-monitor "$ICHOR_SIZE" --wayland-display wayland-0 \
