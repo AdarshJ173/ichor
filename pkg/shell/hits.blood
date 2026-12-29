@@ -13,6 +13,9 @@ pub struct Hit {
     pub open: bool = false
     /// The space it leads to.
     pub space: u32 = 0
+    /// The setting it changes, and to what.
+    pub key: core.options.Key = .None
+    pub value: u32 = 0
 }
 
 /// Shows what the text in the field can become.
@@ -75,6 +78,12 @@ priv fn Browser.hits_for(b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys }
                 if core.address.lower(s.name).starts_with(core.address.lower(rest)) { out.push(Hit { icon: "layers", title: s.name.clone(), note: "Space", line: "$line ${s.name}", space: s.id }) }
             }
             if out.is_empty() && !b.private_window { out.push(Hit { icon: "plus", title: "New space “${core.session.named(rest)}”", note: "", line: "$line $rest" }) }
+        } else if c.what == .Settings && !rest.is_empty() {
+            for w in core.options.wishes(rest) {
+                if w.lasting && b.private_window { continue }
+                out.push(Hit { icon: c.icon.clone(), title: w.says.clone(), note: if b.prefs.get(w.key) == w.value { "Now" } else { "" }, line: "$line ${w.says}", key: w.key, value: w.value })
+            }
+            if out.is_empty() { out.push(Hit { icon: c.icon.clone(), title: line.clone(), note: c.says.clone(), line }) }
         } else {
             out.push(Hit { icon: c.icon.clone(), title: line.clone(), more: if rest.is_empty() { c.takes.clone() } else { rest.clone() }, note: c.says.clone(), line: if rest.is_empty() { line } else { "$line $rest" }, open: c.what == .Space })
         }
@@ -100,6 +109,7 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if b.hits[at].open { b.hit = at; b.complete(); return }
     let line = b.hits[at].line.clone()
     let space = b.hits[at].space
+    let (key, value, says) = (b.hits[at].key, b.hits[at].value, b.hits[at].title.clone())
     let (name, rest) = core.commands.split(line)
     let found = core.commands.matching("/$name ")
     if found.is_empty() { return }
@@ -122,7 +132,7 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
         .Ai => { b.ai_show(true); b.ai_begin(rest) }
         .Space => { if b.find_space(space) is .Some(i) { b.enter(i) } else { b.new_space(rest) } }
         .Downloads => gtkweb.Sys.unroll(shell.ids.FILES)
-        .Settings => b.settings()
+        .Settings => if key == .None { b.settings() } else { b.preference(key, value); gtkweb.Sys.toast(says) }
         .Zen => b.toggle_zen()
         .Theme => b.switch_theme()
         .Reopen => b.reopen()

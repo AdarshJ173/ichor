@@ -178,6 +178,18 @@ def helpers(seat, b, url, pictures):
     s = b.until("its answer", lambda s: mine(s)["mood"] == "Over")
     assert mine(s)["said"] == "Bread, everywhere." and abs(mine(s)["cost"] - .00012) < 1e-9, s["ai"]
 
+    # The browser's own settings: it reads them all, changes one, and asks before it touches the person's protection.
+    ticket, text = tell(b, seat, "make it dark")
+    b.answer(ticket, "settings")
+    ticket, q = b.asked()
+    assert "  Theme: Automatic / Light / Dark / OLED black, now " in look(q), look(q)
+    b.answer(ticket, "/settings Theme: Dark\n/settings Block ads and trackers: Off\ndone")
+    s = b.until("a doubt", lambda s: mine(s)["mood"] == "Doubting")
+    assert mine(s)["doing"] == "Change “Block ads and trackers: Off”?" and s["prefs"]["theme"] == 2 and s["prefs"]["shield"], s["prefs"]
+    seat.click(*b.where(AI + 8))
+    s = b.until("no", lambda s: mine(s)["mood"] == "Over")
+    assert s["prefs"]["shield"]
+
     # Escape ends the helpers too, and takes their tabs away.
     ticket, text = tell(b, seat, "again")
     b.answer(ticket, f"help {at(text, 'More bread')} {at(text, 'A window')}: what is there?")

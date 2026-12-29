@@ -65,6 +65,23 @@ def look(b, seat):
     b.until("the usual", lambda s: s["tabs"][0]["zoom"] == 125 and abs(b.eval("innerWidth") - width / 1.25) < 2)
 
 
+def by_words(b, seat):
+    """`/settings` and a few words change anything without the settings page."""
+    seat.press("ctrl+l")
+    seat.type("/settings side")
+    b.until("the guesses", lambda s: s["field_open"] and len(s["hits"]) > 2)
+    seat.type(" right")
+    s = b.until("one guess", lambda s: len(s["hits"]) == 1 and s["hits"][0]["title"] == "Side: Right")
+    assert s["hits"][0]["note"] == ""
+    seat.press("enter")
+    b.until("on the right", lambda s: s["right"] and not s["field_open"])
+    seat.press("ctrl+l")
+    seat.type("/settings side left")
+    b.until("back", lambda s: s["hits"] and s["hits"][0]["title"] == "Side: Left")
+    seat.press("enter")
+    b.until("on the left", lambda s: not s["right"])
+
+
 if __name__ == "__main__":
     seat = Seat()
     path = Path(os.environ["XDG_DATA_HOME"]) / "ichor/preferences.json"
@@ -72,10 +89,11 @@ if __name__ == "__main__":
         with Ichor(url) as b:
             b.loaded()
             look(b, seat)
+            by_words(b, seat)
         saved = json.loads(path.read_text())
         assert saved["zoom"] == 125 and saved["calm"]
         with Ichor(url + "/next") as b:
             b.loaded()
             assert b.tab["zoom"] == 125 and b.eval("getComputedStyle(plain).fontSize") == "18px"
             assert b.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
-    print("Look and layout passed")
+    print("Look, layout and changes by words passed")

@@ -364,6 +364,10 @@ priv fn Browser.ai_go_on(mut b: Browser, which: u64) needs { gtkweb.Sys } {
                     b.agents[i].page = ""
                 }
             }
+            .Settings => {
+                b.agents[i].done.push("settings")
+                for line in core.options.listing(b.prefs) { b.agents[i].done.push("  $line") }
+            }
             .Command(line) => {
                 b.agents[i].done.push(line.clone())
                 let ticket = b.ai_mark(i)

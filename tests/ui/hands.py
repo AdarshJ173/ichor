@@ -64,6 +64,12 @@ if __name__ == "__main__":
         assert "click 999: is not on the page any more" in notes and "private" in notes and "dance: is not a move" in notes and "added" in page, (notes, page)
         assert b.eval("document.querySelector('[type=password]').value") == ""
 
+        # A sound is played and paused by its own words, however often they are said.
+        b.eval("{ const a = new Audio('data:audio/wav;base64,' + btoa('RIFF' + '\\x24\\x3e\\0\\0' + 'WAVEfmt ' + '\\x10\\0\\0\\0\\x01\\0\\x01\\0\\x40\\x1f\\0\\0\\x40\\x1f\\0\\0\\x01\\0\\x08\\0' + 'data' + '\\0\\x3e\\0\\0' + '\\x80'.repeat(15872))); a.controls = true; document.body.prepend(a); }; 1")
+        for move, now in (("pause", "paused"), ("play", "playing"), ("play", "playing"), ("pause", "paused")):
+            notes, page = b.turn(move)
+            assert not notes and f"(audio {now}, 0:0" in page and "of 0:0" in page, (move, notes, page[:400])
+
         # Text that sends itself, a frame, a shadow root.
         notes, page = b.turn(f"send {at(page, 'Message')} two loaves please")
         assert not notes and "said two loaves please" in page, (notes, page)

@@ -130,6 +130,44 @@ pub fn Item.found(it: Item, words: str) -> bool {
     true
 }
 
+/// A setting and one value for it.
+pub struct Wish { pub key: Key, pub section: u64, pub value: u32, pub says: str, pub lasting: bool }
+
+/// What words can mean, the best guess first: "dark", "page zoom 125", "sidebar right", "animations off".
+pub fn wishes(words: str) -> Vec<Wish> {
+    let asked = [w.clone() for w in core.address.lower(words.replace(":", " ")).split(" ") if !w.is_empty()]
+    let sure: Vec<Wish> = []
+    let maybe: Vec<Wish> = []
+    if asked.is_empty() { return sure }
+    for it in all() {
+        if !it.holds() { continue }
+        let about = core.address.lower("${it.title} ${it.also} ${it.group}")
+        let n: u64 = if it.kind == .Switch { 2 } else { it.names.len() }
+        for k in 0..n {
+            let value = if it.kind == .Switch { 1 - k.to_u32() } else { it.value(k) }
+            // A search engine of one's own needs its address first.
+            if it.key == .Engine && value == 5 { continue }
+            let name = core.address.lower(it.name(value))
+            let named = false
+            let fits = true
+            for w in asked {
+                let short = w == "on" || w == "off"
+                if name == w || (!short && name.contains(w)) { named = true } else if short || !about.contains(w) { fits = false }
+            }
+            if !fits { continue }
+            let wish = Wish { key: it.key, section: it.section, value, says: "${it.title}: ${it.name(value)}", lasting: it.lasting }
+            if named { sure.push(wish) } else { maybe.push(wish) }
+        }
+    }
+    for w in maybe { sure.push(w.clone()) }
+    sure
+}
+
+/// Every setting with its choices and what it is now, one on a line.
+pub fn listing(s: core.preferences.Settings) -> Vec<str> {
+    ["${it.title}: ${if it.kind == .Switch { "On / Off" } else { std.text.join(it.names, " / ") }}, now ${it.name(s.get(it.key))}" for it in all() if it.holds()]
+}
+
 priv fn keys(group: str, title: str, chord: str) -> Item {
     Item { section: SHORTCUTS, group: group.clone(), kind: .Keys, title: title.clone(), also: "keyboard shortcut key", names: [k.clone() for k in chord.split(" ")] }
 }
@@ -224,6 +262,18 @@ test "every option can be told apart, shown and found" {
         for j in 0..i { assert items[j].key != it.key }
         if it.holds() { assert it.place(core.preferences.Settings {}.get(it.key)).is_some() }
     }
+}
+
+priv fn first(words: str) -> str { let all = wishes(words); if all.is_empty() { "" } else { all[0].says.clone() } }
+
+test "a few words change a setting" {
+    assert first("dark") == "Theme: Dark" && first("Theme: OLED black") == "Theme: OLED black"
+    assert first("page zoom 125") == "Page zoom: 125%" && first("sidebar right") == "Side: Right"
+    assert first("animations on") == "Fewer animations: On" && first("zen off") == "Zen mode: Off"
+    assert first("duckduckgo") == "Search engine: DuckDuckGo" && first("cookies allowed") == "Cookies from other sites: Allowed"
+    assert first("").is_empty() && first("make me a sandwich").is_empty()
+    assert wishes("zen").len() == 2
+    assert listing(core.preferences.Settings {})[0].starts_with("Theme: Automatic / Light / Dark / OLED black, now ")
 }
 
 priv fn hits(words: str) -> Vec<Key> { [it.key for it in all() if it.key != .None && it.found(words)] }

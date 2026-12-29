@@ -26,8 +26,6 @@ globalThis.ichor ??= (() => {
         case 'button': case 'summary': return KINDS[el.getAttribute('role')] || 'button';
         case 'select': return 'list';
         case 'textarea': return 'field';
-        // Not the silent loops that only decorate.
-        case 'video': case 'audio': return el.muted && el.loop ? '' : el.localName;
         case 'input':
             if (el.type === 'hidden') return '';
             return PLAIN.has(el.type) ? 'button' : el.type === 'checkbox' ? 'box' : el.type === 'radio' ? 'choice'
@@ -54,10 +52,11 @@ globalThis.ichor ??= (() => {
             || inside(el) || flat(el.getAttribute('data-tooltip')) || flat(el.name) || '';
     }
 
+    // Not the silent loops that only decorate.
+    const plays = el => /^(video|audio)$/.test(el.localName) && !(el.muted && el.loop);
     const clock = s => isFinite(s) ? `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}` : '?';
 
     function state(el, what) {
-        if (what === 'video' || what === 'audio') return ` ${el.paused ? 'paused' : el.readyState < 3 ? 'starting' : 'playing'} ${clock(el.currentTime)} of ${clock(el.duration)}`;
         const out = [], on = el.getAttribute('aria-checked') ?? el.getAttribute('aria-pressed');
         if (what === 'box' || what === 'choice') out.push((el.checked ?? on === 'true') ? 'on' : 'off');
         else if (on) out.push(on === 'true' ? 'on' : 'off');
@@ -127,6 +126,7 @@ globalThis.ichor ??= (() => {
             if (/^h[1-6]$/.test(el.localName)) put('# ', el);
             else if (el.localName === 'li') put('- ', el);
             else if (el.localName === 'img' && el.alt && el.width >= 40) put(` (picture: ${flat(el.alt, 120)}) `, el);
+            else if (plays(el)) put(` (${el.localName} ${el.paused ? 'paused' : el.readyState < 3 ? 'starting' : 'playing'}, ${clock(el.currentTime)} of ${clock(el.duration)}) `, el);
             else if (el.localName === 'iframe') {
                 flush();
                 let doc = null;
@@ -185,7 +185,6 @@ globalThis.ichor ??= (() => {
     }
 
     function click(el) {
-        if (/^(video|audio)$/.test(el.localName)) return void (el.paused ? el.play() : el.pause());
         const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
         const top = el.getRootNode().elementFromPoint?.(x, y), at = top && el.contains(top) ? top : el;
         const point = { bubbles: true, cancelable: true, composed: true, view: el.ownerDocument.defaultView, clientX: x, clientY: y, detail: 1 };
@@ -279,6 +278,14 @@ globalThis.ichor ??= (() => {
         notes.push('+ ' + link.href);
     }
 
+    // The biggest one on the page. Saying it twice does no harm, unlike a button that does both.
+    async function player(on) {
+        const size = v => v.clientWidth * v.clientHeight;
+        const main = [...document.querySelectorAll('video,audio')].filter(plays).sort((a, b) => size(b) - size(a))[0];
+        if (!main) throw 'there is no video or sound on this page';
+        if (on) await Promise.race([main.play(), pause(1500)]); else main.pause();
+    }
+
     function scroll(where) {
         if (/^\d+$/.test(where)) return void thing(+where).scrollIntoView({ block: 'center', behavior: 'instant' });
         let box = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
@@ -300,6 +307,8 @@ globalThis.ichor ??= (() => {
         case 'pick': return pick(thing(+n), words);
         case 'press': return void press(rest);
         case 'scroll': return scroll(rest || 'down');
+        case 'play': return player(true);
+        case 'pause': return player(false);
         case 'wait': return calm(400, 2500);
         case 'read': from = +rest; return;
         case 'ready': return ready();
