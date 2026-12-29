@@ -1,4 +1,4 @@
-// Ichor's only C. It does two things Blood cannot do yet: receive GTK and WebKit callbacks, and own GObjects.
+// GTK bridge. It does two things Blood cannot do yet: receive GTK and WebKit callbacks, and own GObjects.
 //
 // Safety rules, kept here so the Blood side stays free of `std.Unsafe`:
 //  * Blood never sees a pointer. Every object lives in a table and is named by a number Blood picks.
@@ -43,6 +43,7 @@ enum {
     EV_TIMER = 14,
     EV_FD = 15,
     EV_RESULT = 16,
+    EV_FILTER = 17,
 };
 
 static GArray *g_events;
@@ -103,6 +104,8 @@ static void put(uint32_t id, gpointer object) {
 #define ID(data) GPOINTER_TO_UINT(data)
 #define DATA(id) GUINT_TO_POINTER(id)
 #define DUP(p, n) g_strndup((const char *)(p), (n))
+
+#include "filters.h"
 
 int32_t ic_init(void) {
     if (g_objects) return 1;
@@ -408,7 +411,13 @@ static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, 
 }
 
 void ic_view(uint32_t id, int32_t ephemeral) {
+    static gboolean first = TRUE;
+    if (first) {
+        first = FALSE;
+        if (!configure_extension()) g_printerr("ichor: using built-in WebKit rules only. Run tools/filters.sh for extended blocking.\n");
+    }
     GtkWidget *v = protected_view(ephemeral != 0);
+    g_signal_connect(v, "user-message-received", G_CALLBACK(on_filter_message), DATA(id));
     g_signal_connect(v, "load-changed", G_CALLBACK(on_load), DATA(id));
     g_signal_connect(v, "load-failed", G_CALLBACK(on_failed), DATA(id));
     g_signal_connect(v, "notify::title", G_CALLBACK(on_title), DATA(id));

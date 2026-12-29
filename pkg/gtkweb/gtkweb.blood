@@ -19,6 +19,7 @@ pub const EV_CRASHED: u32 = 13
 pub const EV_TIMER: u32 = 14
 pub const EV_FD: u32 = 15
 pub const EV_RESULT: u32 = 16
+pub const EV_FILTER: u32 = 17
 
 pub const LOAD_STARTED: i64 = 0
 pub const LOAD_REDIRECTED: i64 = 1
@@ -93,6 +94,7 @@ pub extern service Sys {
     fn size(id: u32, width: i32, height: i32) = "ic_size"
     fn focus(id: u32) = "ic_focus"
 
+    fn blocked(id: u32) -> i64 = "ic_blocked"
     fn view(id: u32, ephemeral: i32) = "ic_view"
     fn view_load(id: u32, url: [u8]) = "ic_view_load"
     fn view_do(id: u32, what: i32) = "ic_view_do"

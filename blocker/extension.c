@@ -1,0 +1,116 @@
+// An ordinary WebKitGTK web process extension, inside WebKit's sandbox.
+// No connections, filesystem access, or calls into the UI on the request path.
+#include <webkit/webkit-web-process-extension.h>
+#include "engine.h"
+
+extern const uint8_t ichor_rules[], ichor_rules_end[];
+static Engine *engine;
+
+static void leave_mapped(void *data) { (void)data; }
+
+static const char *header(SoupMessageHeaders *h, const char *name) {
+    const char *value = h ? soup_message_headers_get_one(h, name) : NULL;
+    return value ? value : "";
+}
+
+static const char *resource_kind(WebKitURIRequest *req, const char *url, const char *top) {
+    SoupMessageHeaders *h = webkit_uri_request_get_http_headers(req);
+    const char *dest = header(h, "Sec-Fetch-Dest");
+    if (!strcmp(dest, "document") || !strcmp(url, top)) return "document";
+    if (!strcmp(dest, "iframe") || !strcmp(dest, "frame")) return "subdocument";
+    if (!strcmp(dest, "script") || !strcmp(dest, "worker") || !strcmp(dest, "sharedworker")) return "script";
+    if (!strcmp(dest, "image")) return "image";
+    if (!strcmp(dest, "style")) return "stylesheet";
+    if (!strcmp(dest, "font")) return "font";
+    if (!strcmp(dest, "video") || !strcmp(dest, "audio") || !strcmp(dest, "track")) return "media";
+    if (!strcmp(dest, "empty")) return "xmlhttprequest";
+    // WebKitGTK can emit the signal before Fetch Metadata is available.
+    const char *accept = header(h, "Accept");
+    if (g_str_has_prefix(accept, "image/")) return "image";
+    if (g_str_has_prefix(accept, "text/css")) return "stylesheet";
+    if (strstr(accept, "text/html")) return "subdocument";
+    const char *end = url + strcspn(url, "?#");
+#define EXT(s) ((size_t)(end - url) >= sizeof(s) - 1 && !g_ascii_strncasecmp(end - (sizeof(s) - 1), s, sizeof(s) - 1))
+    if (EXT(".js") || EXT(".mjs")) return "script";
+    if (EXT(".css")) return "stylesheet";
+    if (EXT(".woff") || EXT(".woff2") || EXT(".ttf")) return "font";
+    if (EXT(".png") || EXT(".gif") || EXT(".jpg") || EXT(".webp") || EXT(".svg")) return "image";
+    if (EXT(".mp3") || EXT(".mp4") || EXT(".webm")) return "media";
+#undef EXT
+    return "xmlhttprequest";
+}
+
+static gboolean is_http(const char *url) {
+    return url && (g_str_has_prefix(url, "https://") || g_str_has_prefix(url, "http://"));
+}
+
+static gboolean paused(WebKitWebPage *page, const char *uri) {
+    const char *host = g_object_get_data(G_OBJECT(page), "ichor-pause");
+    if (!host || !uri) return FALSE;
+    g_autoptr(GUri) top = g_uri_parse(uri, G_URI_FLAGS_PARSE_RELAXED | G_URI_FLAGS_ENCODED, NULL);
+    return top && g_strcmp0(host, g_uri_get_host(top)) == 0;
+}
+
+static void report(WebKitWebPage *page, const char *name, guint value) {
+    WebKitUserMessage *msg = webkit_user_message_new(name, g_variant_new_uint32(value));
+    webkit_web_page_send_message_to_view(page, msg, NULL, NULL, NULL);
+}
+
+static gboolean report_count(gpointer obj) {
+    WebKitWebPage *page = WEBKIT_WEB_PAGE(obj);
+    report(page, "ichor-count", GPOINTER_TO_UINT(g_object_get_data(obj, "ichor-total")));
+    g_object_set_data(obj, "ichor-queued", NULL);
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean before_send(WebKitWebPage *page, WebKitURIRequest *req, WebKitURIResponse *redirected, gpointer unused) {
+    (void)redirected; (void)unused;
+    const char *url = webkit_uri_request_get_uri(req);
+    const char *top = webkit_web_page_get_uri(page);
+    if (!engine || !is_http(url) || !is_http(top) || paused(page, top)) return FALSE;
+    const char *kind = resource_kind(req, url, top);
+    if (!strcmp(kind, "document")) return FALSE;
+    const char *method = webkit_uri_request_get_http_method(req);
+    Decision d = rust_content_blocker_check(engine, span(url), span(top), span(kind), span(method));
+    // Do not let subscriptions replace scripts or redirect to arbitrary URLs.
+    // Only apply query removals from the engine on GET requests to the same path.
+    if (!d.blocked && d.rewrite.len && method && !strcmp(method, "GET")) {
+        g_autofree char *changed = g_strndup((const char *)d.rewrite.ptr, d.rewrite.len);
+        size_t prefix = strcspn(url, "?#");
+        if (strcspn(changed, "?#") == prefix && !strncmp(url, changed, prefix) && strlen(changed) < strlen(url))
+            webkit_uri_request_set_uri(req, changed);
+    }
+    release(d.rewrite);
+    release(d.redirect);
+    if (!d.blocked) return FALSE;
+    guint total = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(page), "ichor-total"));
+    g_object_set_data(G_OBJECT(page), "ichor-total", GUINT_TO_POINTER(total + 1));
+    if (!g_object_get_data(G_OBJECT(page), "ichor-queued")) {
+        g_object_set_data(G_OBJECT(page), "ichor-queued", GUINT_TO_POINTER(1));
+        g_timeout_add_full(G_PRIORITY_DEFAULT, 125, report_count, g_object_ref(page), g_object_unref);
+    }
+    return TRUE;
+}
+
+static gboolean pause_site(WebKitWebPage *page, WebKitUserMessage *msg, gpointer data) {
+    (void)data;
+    if (strcmp(webkit_user_message_get_name(msg), "ichor-pause")) return FALSE;
+    GVariant *param = webkit_user_message_get_parameters(msg);
+    if (!param || !g_variant_is_of_type(param, G_VARIANT_TYPE_STRING)) return FALSE;
+    const char *site = g_variant_get_string(param, NULL);
+    g_object_set_data_full(G_OBJECT(page), "ichor-pause", *site ? g_strdup(site) : NULL, g_free);
+    webkit_user_message_send_reply(msg, webkit_user_message_new("applied", NULL));
+    return TRUE;
+}
+
+static void created(WebKitWebProcessExtension *ext, WebKitWebPage *page, gpointer unused) {
+    (void)ext; (void)unused;
+    g_signal_connect(page, "send-request", G_CALLBACK(before_send), NULL);
+    g_signal_connect(page, "user-message-received", G_CALLBACK(pause_site), NULL);
+    report(page, "ichor-engine", engine != NULL);
+}
+
+G_MODULE_EXPORT void webkit_web_process_extension_initialize(WebKitWebProcessExtension *extension) {
+    engine = rust_content_blocker_create(ichor_rules, (uintptr_t)ichor_rules_end - (uintptr_t)ichor_rules, NULL, leave_mapped);
+    g_signal_connect(extension, "page-created", G_CALLBACK(created), NULL);
+}
