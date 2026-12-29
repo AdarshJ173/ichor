@@ -106,6 +106,7 @@ pub fn build(sections: Vec<core.options.Section>, private: bool) needs { gtkweb.
           </object>
         </interface>
         """)
+    if !private { gtkweb.Sys.voice_bind(shell.ids.SET_FIND, 1) }
 }
 
 /// Draws the rows of a section, one card for each group.

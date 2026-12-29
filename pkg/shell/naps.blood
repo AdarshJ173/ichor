@@ -11,6 +11,7 @@ priv const ASK: str = "!!document.querySelector('iframe, frame, [contenteditable
 
 /// The tab in front goes to the back.
 pub fn Browser.step_back(mut b: Browser) needs { gtkweb.Sys } {
+    gtkweb.Sys.voice_cancel()
     shell.chrome.mark(b.shown, false)
     if b.front() is .Some(i) { b.tabs[i].left = gtkweb.Sys.ticks(); b.watch_naps() }
 }

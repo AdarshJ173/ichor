@@ -177,6 +177,7 @@ pub fn Browser.ask_name(mut b: Browser, at: u64) needs { gtkweb.Sys } {
           </object>
         </interface>
         """)
+    if !b.tabs[at].ephemeral { gtkweb.Sys.voice_bind(shell.ids.RENAME_TEXT, 1) }
     gtkweb.Sys.text(shell.ids.RENAME_TEXT, b.tabs[at].label())
     gtkweb.Sys.hint(shell.ids.RENAME_TEXT, if b.tabs[at].title.is_empty() { b.tabs[at].url } else { b.tabs[at].title })
     gtkweb.Sys.popover(shell.ids.RENAME, shell.ids.of(b.naming, shell.ids.PART_ROW), -1, -1)
@@ -225,6 +226,7 @@ pub fn Browser.edit_space(mut b: Browser) needs { gtkweb.Sys } {
           </object>
         </interface>
         """)
+    gtkweb.Sys.voice_bind(shell.ids.EDIT_NAME, 1)
     gtkweb.Sys.text(shell.ids.EDIT_NAME, s.name)
     gtkweb.Sys.check(shell.ids.EDIT_APART, if s.apart { 1 } else { 0 })
     b.mark_edit()

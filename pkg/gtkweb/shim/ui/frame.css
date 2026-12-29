@@ -255,3 +255,15 @@ window.ichor.dense .row button.face, window.ichor.dense .rail .new-tab { min-hei
 window.ichor.dense .rail .rows { border-spacing: 0; }
 window.ichor.dense .tile button.face { min-height: 34px; }
 window.ichor.dense .compact .row button.face, window.ichor.dense .compact button.new-tab { min-height: 32px; }
+
+/* Dictation lives inside native fields and takes no space on web pages. */
+window.ichor entry > image.right, window.ichor entry > image.left {
+  color: var(--dim); -gtk-icon-size: 16px; border-radius: 50%; padding: 6px;
+}
+window.ichor entry > image.right:hover, window.ichor entry > image.left:hover {
+  color: var(--accent-color); background: radial-gradient(circle 14px, var(--hover) 94%, transparent 100%);
+}
+window.ichor entry.recording > image.right { color: white; background: radial-gradient(circle 14px, #c63d4f 94%, transparent 100%); }
+window.ichor entry.transcribing > image.right { color: var(--accent-color); background: radial-gradient(circle 14px, alpha(var(--accent-color), .12) 94%, transparent 100%); }
+window.ichor entry.recording progress { background: #d95b68; min-height: 2px; }
+window.ichor entry.transcribing progress { background: var(--accent-color); min-height: 2px; }

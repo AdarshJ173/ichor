@@ -127,6 +127,7 @@ pub fn build() needs { gtkweb.Sys } {
           </object>
         </interface>
         """)
+    gtkweb.Sys.voice_bind(shell.ids.TODO_ADD, 1)
     for view in 0..3 {
         for g in 0..core.todo.groups(view.to_u32()) { gtkweb.Sys.landing(shell.ids.place(shell.ids.PLACE, view.to_u32(), g), KIND) }
     }
@@ -296,6 +297,7 @@ pub fn rewrite(number: u32, on: bool, text: str) needs { gtkweb.Sys } {
     if !on { gtkweb.Sys.drop_object(entry); return }
     gtkweb.Sys.build("<interface><object class='GtkEntry' id='n$entry'><property name='hexpand'>1</property><property name='width-chars'>4</property><property name='max-length'>2000</property><style><class name='rewrite'/></style></object></interface>")
     gtkweb.Sys.insert(shell.ids.task(number, shell.ids.TASK_BODY), entry, 0)
+    gtkweb.Sys.voice_bind(entry, 1)
     gtkweb.Sys.text(entry, text)
     gtkweb.Sys.focus(entry)
 }

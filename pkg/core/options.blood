@@ -23,6 +23,8 @@ pub enum Key {
     Recent
     Engine
     Custom
+    Speech
+    VoiceConsent
     Reset
 }
 
@@ -139,7 +141,11 @@ pub fn all() -> Vec<Item> {
         Item { section: SEARCH, key: .Engine, kind: .List, title: "Search engine", note: "Nothing is sent while you type, only when you press Enter.", also: "google bing duckduckgo brave startpage default", names: ["Google", "Brave Search", "DuckDuckGo", "Bing", "Startpage", "Ecosia", "Qwant", "Kagi", "Another one…"], values: [0, 1, 2, 3, 4, 6, 7, 8, 5] },
         Item { section: SEARCH, key: .Custom, kind: .Line, title: "Its address", note: "Put %s where your words go, then press Enter.", also: "custom own search engine url" },
 
+        Item { section: SEARCH, group: "Dictation", key: .Speech, kind: .List, title: "Speech to text", note: "Uses your OpenRouter key. Paid choices cost about $0.012 per hour of audio at current rates.", also: "speech microphone dictation audio transcription language voice", names: ["Whisper v3 Turbo", "Nemotron 3.5", "Qwen ASR", "Fish Audio · Free"], lasting: true },
+        Item { section: SEARCH, group: "Dictation", key: .VoiceConsent, kind: .Switch, title: "Skip the microphone prompt", note: "Only finished clips go to OpenRouter. Esc discards a recording. Ichor saves no audio.", also: "speech microphone permission privacy consent voice dictation", lasting: true },
+
         keys("Tabs", "New tab", "Ctrl T"),
+        keys("Page", "Dictate in an Ichor field", "Ctrl Shift M"),
         keys("Tabs", "New private tab", "Ctrl Shift N"),
         keys("Tabs", "Close the tab, or put a pin to sleep", "Ctrl W"),
         keys("Tabs", "Bring back the tab closed last", "Ctrl Shift T"),

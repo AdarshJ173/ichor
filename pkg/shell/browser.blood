@@ -22,6 +22,7 @@ pub struct Browser {
     pub walk_seen: u64 = 0
     /// The tab whose name is being typed.
     pub naming: u32 = 0
+    pub mic_target: u32 = 0
     /// The field is up to open a page in a new tab, not in the current one.
     pub field_new: bool = false
     pub field_open: bool = false
@@ -101,6 +102,7 @@ pub fn Browser.location(b: Browser) needs { gtkweb.Sys } {
 
 pub fn Browser.field_hint(b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.sidebar(2)
+    gtkweb.Sys.voice_bind(shell.ids.FIELD, if b.private_field { 0 } else { 1 })
     gtkweb.Sys.palette(1, if b.shown == 0 { 1 } else { 0 }, if b.private_field { 1 } else { 0 })
     gtkweb.Sys.focus(shell.ids.FIELD)
     gtkweb.Sys.hint(shell.ids.FIELD, if b.private_field { "Private tab · Search or type an address" } else { "Search or type an address" })
@@ -216,6 +218,8 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_setting(ev.id) { b.settings_typing(ev.id, text) }
             else if ev.id == shell.ids.EDIT_NAME { b.edit_name(text) }
         }
+        gtkweb.EV_MIC => b.dictate(ev.id)
+        gtkweb.EV_SPEECH => b.transcribed(ev.a.to_u32(), text)
         gtkweb.EV_LET_GO => { b.walk = [] }
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
         gtkweb.EV_CLOSED => { b.closed_window(ev.id) }
@@ -258,6 +262,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
 
 /// The last thing before Ichor ends.
 pub fn Browser.finish(mut b: Browser) needs { gtkweb.Sys } {
+    gtkweb.Sys.voice_cancel()
     b.stop_files()
     b.flush()
     b.todo_flush()
@@ -265,6 +270,7 @@ pub fn Browser.finish(mut b: Browser) needs { gtkweb.Sys } {
 
 priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     match id {
+        shell.ids.VOICE_OK => { b.preference(.VoiceConsent, 1); b.listen() }
         shell.ids.NEW_TAB => b.ask(true)
         shell.ids.PLUS => b.ask(true)
         shell.ids.MAKE => b.make_menu()

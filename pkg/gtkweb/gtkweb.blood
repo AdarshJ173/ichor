@@ -50,6 +50,8 @@ pub const EV_BLUR: u32 = 31
 pub const EV_PICK: u32 = 32
 /// The Ctrl key went up.
 pub const EV_LET_GO: u32 = 33
+pub const EV_MIC: u32 = 34
+pub const EV_SPEECH: u32 = 35
 
 /// What an `EV_PREF` changed: how the sidebar looks, or how wide it was pulled.
 pub const PREF_SIDEBAR: i64 = 5
@@ -120,6 +122,11 @@ pub struct RawEvent {
 }
 
 pub extern service Sys {
+    fn voice_bind(id: u32, enabled: i32) = "ic_voice_bind"
+    fn voice_begin(id: u32, model: [u8]) = "ic_voice_begin"
+    fn voice_cancel() = "ic_voice_cancel"
+    fn voice_insert(serial: u32, text: [u8]) = "ic_voice_insert"
+    fn voice_state() -> i32 = "ic_voice_state"
     fn init() -> i32 = "ic_init"
     fn lock_profile() -> i32 = "ic_lock_profile"
     fn read_profile(which: u32, mut out: [u8]) -> u64 = "ic_read_profile"

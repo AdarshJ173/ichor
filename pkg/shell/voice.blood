@@ -1,0 +1,22 @@
+/// The microphone belongs to the native field that requested it.
+namespace shell
+
+pub fn Browser.dictate(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    if b.private_window || (id == shell.ids.FIELD && b.private_field) { return }
+    b.mic_target = id
+    if b.prefs.voice_consent { b.listen(); return }
+    gtkweb.Sys.confirm(shell.ids.VOICE_OK, "Dictate with OpenRouter?",
+        "Click ✓ to send up to one minute of audio for transcription. Esc discards it. You can edit the words before pressing Enter.\n\nIchor saves no audio. Your provider’s rates and privacy policy apply. You can change this in Settings → Search.",
+        "Allow and record", 0)
+}
+
+pub fn Browser.listen(b: Browser) needs { gtkweb.Sys } {
+    if b.private_window || (b.mic_target == shell.ids.FIELD && b.private_field) { return }
+    gtkweb.Sys.voice_begin(b.mic_target, core.speech.model(b.prefs.speech))
+}
+
+pub fn Browser.transcribed(b: Browser, serial: u32, reply: str) needs { gtkweb.Sys } {
+    let text = core.speech.words(reply, b.prefs.speech)
+    gtkweb.Sys.voice_insert(serial, text)
+    if text.is_empty() { gtkweb.Sys.toast("No words recognized. Try speaking again.") }
+}

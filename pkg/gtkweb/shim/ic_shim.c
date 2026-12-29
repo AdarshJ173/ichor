@@ -61,6 +61,8 @@ enum {
     EV_BLUR = 31,
     EV_PICK = 32,
     EV_LET_GO = 33,
+    EV_MIC = 34,
+    EV_SPEECH = 35,
 };
 
 static GArray *g_events;
@@ -201,6 +203,8 @@ static void key_is_done(gpointer data) {
     just_shut = NULL;
 }
 
+static gboolean voice_key(GtkWidget *w, guint key, GdkModifierType mods);
+void ic_voice_cancel(void);
 static guint32 chord_at;  // when the last shortcut was pressed
 
 static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
@@ -210,6 +214,7 @@ static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModif
     if (ADW_IS_WINDOW(w) && adw_window_get_visible_dialog(ADW_WINDOW(w))) return FALSE;
     mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
     guint lower = gdk_keyval_to_lower(key);
+    if (voice_key(w, lower, mods)) return TRUE;
     if (!g_hash_table_contains(chords, CHORD(lower, mods))) return FALSE;
     chord_at = gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(c));
     if (GTK_IS_POPOVER(w)) {
@@ -231,6 +236,7 @@ static void on_key_up(GtkEventControllerKey *c, guint key, guint code, GdkModifi
 // A window that isn't in front hears no keys, so it wouldn't hear Ctrl go up either.
 static void on_active(GtkWindow *w, GParamSpec *p, gpointer id) {
     (void)p;
+    if (!gtk_window_is_active(w)) ic_voice_cancel();
     if (!gtk_window_is_active(w)) push(EV_LET_GO, ID(id), 0, 0, NULL);
 }
 
@@ -248,6 +254,8 @@ static void hear(GtkWidget *w, uint32_t id) {
 #include "drag.h"
 #include "downloads.h"
 #include "pull.h"
+#include "router.h"
+#include "voice.h"
 
 void ic_window(uint32_t id, int32_t width, int32_t height) {
     GtkWidget *w = build_frame();
