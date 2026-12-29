@@ -62,7 +62,9 @@ pub fn leaf(path: str) -> str {
 /// A name that is safe to give a file: visible, inside its folder, and with an ending that fits its kind.
 pub fn safe_name(suggested: str, url: str, kind: str) -> str {
     let name = tame(suggested)
-    if name.is_empty() { name = tame(from_address(url)) }
+    let there = tame(from_address(url))
+    // Where only the ending differs, the engine made that up: `disc.iso` is no `disc.iso9660`.
+    if name.is_empty() || (ending(there) < there.len() && name[0..ending(name)] == there[0..ending(there)]) { name = there }
     if name.is_empty() { name = "download" }
     if ending(name) == name.len() { name.push(ending_for(kind)) }
     let dot = ending(name)

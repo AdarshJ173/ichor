@@ -127,9 +127,9 @@ with site(pages) as (url, log):
 
         # It can't leave its folder, hide, or pretend.
         ask(7)
-        arrived("bash_rc.txt")
+        arrived("bashrc.txt")
         assert not (HOME / ".bashrc.txt").exists() and names() == sorted(
-            ["file.zip", "file (1).zip", "report.html", "photo.png", "made.txt", "naïve file.pdf", "bash_rc.txt"])
+            ["file.zip", "file (1).zip", "report.html", "photo.png", "made.txt", "naïve file.pdf", "bashrc.txt"])
         kept = names()
 
         # Half a file is no file.

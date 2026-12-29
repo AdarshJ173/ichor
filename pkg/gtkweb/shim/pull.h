@@ -255,18 +255,11 @@ uint32_t ic_pull_open(uint32_t job, const uint8_t *path, size_t n) {
     g_autofree char *to = DUP(path, n), *part = g_strconcat(to, ".ichorpart", NULL);
     int fd = open(part, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) return 0;
-    uint64_t size = webkit_uri_response_get_content_length(r);
-    // Claims the room at once, so a full disk shows now and not at the end.
-    if (fallocate(fd, 0, 0, (off_t)size) && (errno != EOPNOTSUPP || ftruncate(fd, (off_t)size))) {
-        close(fd);
-        g_unlink(part);
-        return 0;
-    }
     start_loader();
     Pull *p = g_atomic_rc_box_new0(Pull);
     p->number = ++last;
     p->fd = fd;
-    p->size = size;
+    p->size = webkit_uri_response_get_content_length(r);
     p->url = g_strdup(url);
     p->path = g_steal_pointer(&part);
     p->places = g_ptr_array_new_with_free_func(free_place);
@@ -293,8 +286,9 @@ static void copy_start(GTask *task, gpointer source, gpointer data, GCancellable
     (void)task; (void)source; (void)c;
     Copy *copy = data;
     off_t in = 0, out = 0;
-    int bad = 0;
-    while ((uint64_t)in < copy->much) {
+    // Claims the room for all of it first, so a full disk shows now and not at the end.
+    int bad = fallocate(copy->pull->fd, 0, 0, (off_t)copy->pull->size) && errno != EOPNOTSUPP ? errno : 0;
+    while (!bad && (uint64_t)in < copy->much) {
         ssize_t k = copy_file_range(copy->from, &in, copy->pull->fd, &out, copy->much - (uint64_t)in, 0);
         if (k < 0 && errno == EINTR) continue;
         if (k <= 0) { bad = k < 0 ? errno : EIO; break; }
@@ -304,7 +298,7 @@ static void copy_start(GTask *task, gpointer source, gpointer data, GCancellable
 
 static void free_copy(gpointer data) {
     Copy *copy = data;
-    close(copy->from);
+    if (copy->from >= 0) close(copy->from);
     pull_unref(copy->pull);
     g_free(copy);
 }
@@ -316,13 +310,9 @@ uint64_t ic_pull_adopt(uint32_t number) {
     g_autofree char *base = g_strndup(p->path, strlen(p->path) - strlen(".ichorpart")), *theirs = g_strconcat(base, ".wkdownload", NULL);
     int fd = open(theirs, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     struct stat st;
-    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || (uint64_t)st.st_size > p->size) {
-        if (fd >= 0) close(fd);
-        say(number, PULL_COPIED, 0, 0);
-        return 0;
-    }
+    gboolean good = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && (uint64_t)st.st_size <= p->size;
     Copy *copy = g_new(Copy, 1);
-    *copy = (Copy){ g_atomic_rc_box_acquire(p), fd, (uint64_t)st.st_size };
+    *copy = (Copy){ g_atomic_rc_box_acquire(p), fd, good ? (uint64_t)st.st_size : 0 };
     g_autoptr(GTask) task = g_task_new(NULL, NULL, NULL, NULL);
     g_task_set_task_data(task, copy, free_copy);
     g_task_run_in_thread(task, copy_start);

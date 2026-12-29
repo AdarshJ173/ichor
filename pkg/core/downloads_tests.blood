@@ -20,6 +20,8 @@ test "a file without a name gets one from its address and its kind" {
     assert safe_name("", "https://example.org", "") == "download"
     assert safe_name("", "data:text/plain,hello", "text/plain") == "download.txt"
     assert safe_name("export", "https://example.org/export", "text/csv") == "export.csv"
+    assert safe_name("disc.iso9660", "https://example.org/disc.iso", "") == "disc.iso"
+    assert safe_name("report.pdf", "https://example.org/report", "") == "report.pdf"
     assert safe_name("photo.jpeg", "", "image/png") == "photo.jpeg"
 }
 

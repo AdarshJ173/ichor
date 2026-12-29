@@ -14,9 +14,15 @@ static const char *address_or_none(const char *uri) { return uri && strlen(uri) 
 static gboolean on_answered(WebKitDownload *d, const char *name, gpointer number) {
     WebKitURIResponse *r = webkit_download_get_response(d);
     const char *uri = r ? webkit_uri_response_get_uri(r) : NULL, *type = r ? webkit_uri_response_get_mime_type(r) : NULL;
+    SoupMessageHeaders *headers = r ? webkit_uri_response_get_http_headers(r) : NULL;
+    // The engine changes endings it finds unusual, so the name the server itself gave comes first.
+    g_autofree char *how = NULL;
+    g_autoptr(GHashTable) said = NULL;
+    if (headers) soup_message_headers_get_content_disposition(headers, &how, &said);
+    const char *own = said ? g_hash_table_lookup(said, "filename") : NULL;
+    if (own && *own && g_utf8_validate(own, -1, NULL)) name = own;
     g_autofree char *text = g_strjoin("\n", address_or_none(uri), type ? type : "", name ? name : "", NULL);
     // The size of something packed for the journey says nothing about what comes out.
-    SoupMessageHeaders *headers = r ? webkit_uri_response_get_http_headers(r) : NULL;
     gboolean packed = headers && soup_message_headers_get_one(headers, "Content-Encoding");
     push(EV_FILE, ID(number), FILE_ANSWERED, r && !packed ? (int64_t)MIN(webkit_uri_response_get_content_length(r), G_MAXINT64) : 0, text);
     return TRUE;
