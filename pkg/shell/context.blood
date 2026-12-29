@@ -18,8 +18,10 @@ pub fn Browser.tab_menu(b: Browser, at: u64, x: i32, y: i32) needs { gtkweb.Sys 
         page.push(shell.menus.item("Back to its own page", shell.menus.HOME))
         page.push(shell.menus.item("Keep this page instead", shell.menus.ADOPT))
     }
-    page.push(shell.menus.item("Copy link", shell.menus.COPY))
-    page.push(shell.menus.item("Duplicate", shell.menus.DUPLICATE))
+    if !t.own() {
+        page.push(shell.menus.item("Copy link", shell.menus.COPY))
+        page.push(shell.menus.item("Duplicate", shell.menus.DUPLICATE))
+    }
     page.push(shell.menus.keyed("Rename…", shell.menus.RENAME, "F2"))
     let end: Vec<str> = []
     if t.live { end.push(shell.menus.item("Put to sleep", shell.menus.SLEEP)) }
@@ -56,9 +58,10 @@ pub fn Browser.make_menu(b: Browser) needs { gtkweb.Sys } {
 
 /// Something was chosen from the menu of `anchor`.
 pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs { gtkweb.Sys } {
+    if shell.ids.is_todo(anchor) { b.task_choice(anchor, action); return }
     if action == shell.menus.NEW_TAB { b.ask(true); return }
     if action == shell.menus.NEW_PRIVATE { b.ask_private(); return }
-    if action == shell.menus.NEW_SPACE { b.new_space(); return }
+    if action == shell.menus.NEW_SPACE { b.new_space(""); return }
     if action >= shell.menus.BAR_FULL && action <= shell.menus.BAR_HIDDEN { b.preference(5, action - shell.menus.BAR_FULL); return }
     if action == shell.menus.BAR_LEFT || action == shell.menus.BAR_RIGHT { b.preference(8, action - shell.menus.BAR_LEFT); return }
     if action == shell.menus.TOOLS_TOP || action == shell.menus.TOOLS_SIDE { b.preference(9, action - shell.menus.TOOLS_TOP); return }
@@ -115,7 +118,7 @@ pub fn Browser.send(mut b: Browser, at: u64, id: u32) needs { gtkweb.Sys } {
 priv fn Browser.send_to_new(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let key = b.tabs[at].key
     let before = b.spaces.len()
-    b.new_space()
+    b.new_space("")
     if b.spaces.len() == before { return }
     if b.index_of(key) is .Some(i) { b.file(i, b.tabs[i].kind, b.here(), 0) }
     if b.index_of(key) is .Some(i) { b.show(i) }

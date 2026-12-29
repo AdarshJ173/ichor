@@ -35,7 +35,11 @@ pub struct Closed { pub tab: Tab, pub place: u64, pub batch: u64 }
 
 pub fn Tab.label(t: Tab) -> str { if !t.name.is_empty() { t.name.clone() } else if t.title.is_empty() { t.url.clone() } else { t.title.clone() } }
 
-pub fn Tab.view(t: Tab) -> u32 { shell.ids.of(t.key, shell.ids.PART_VIEW) }
+/// It shows one of Ichor's own pages, which needs no engine.
+pub fn Tab.own(t: Tab) -> bool { core.address.is_own(t.url) }
+
+/// What is on screen for it. Every tab with the tasks shows the same page.
+pub fn Tab.view(t: Tab) -> u32 { if t.own() { shell.ids.TODO_PAGE } else { shell.ids.of(t.key, shell.ids.PART_VIEW) } }
 
 pub fn Browser.index_of(b: Browser, key: u32) -> Option<u64> {
     if key == 0 { return .None }
@@ -106,7 +110,8 @@ pub fn Browser.arrange(b: Browser, owner: u32) needs { gtkweb.Sys } {
 pub fn Browser.add(mut b: Browser, url: str, title: str, place: u64, ephemeral: bool) -> u64 needs { gtkweb.Sys } {
     let key = b.next_key
     b.next_key += 1
-    b.put(Tab { key, space: b.here(), url: url.clone(), title: title.clone(), ephemeral }, place)
+    let own = core.address.is_own(url)
+    b.put(Tab { key, space: b.here(), url: url.clone(), title: if own { "To-do" } else { title.clone() }, ephemeral: ephemeral && !own }, place)
 }
 
 /// Opens a page for another one: a link goes right under the tab it came from, anything else on top.
@@ -140,13 +145,18 @@ pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.tabs[at].seen = b.clock
     b.changed()
     shell.chrome.mark(key, true)
-    if !b.tabs[at].live { b.wake(at) }
+    if b.tabs[at].own() || !b.tabs[at].live { b.wake(at) }
     gtkweb.Sys.stack_show(shell.ids.PAGES, b.tabs[at].view())
     gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].label())
     gtkweb.Sys.sidebar(2)
     b.fold(b.space)
     b.location()
-    gtkweb.Sys.focus(b.tabs[at].view())
+    b.focus_page()
+}
+
+/// Gives the keyboard to what is on screen.
+pub fn Browser.focus_page(b: Browser) needs { gtkweb.Sys } {
+    if b.front() is .Some(i) { gtkweb.Sys.focus(if b.tabs[i].own() { shell.ids.TODO_ADD } else { b.tabs[i].view() }) }
 }
 
 /// Whose cookies the engine should use for a tab. Private ones last no longer than the tab.
@@ -156,6 +166,7 @@ pub fn Browser.jar_of(b: Browser, at: u64) -> i32 { if b.tabs[at].ephemeral { -1
 pub fn Browser.wake(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let view = b.tabs[at].view()
     b.tabs[at].live = true
+    if b.tabs[at].own() { b.todo_wake(); shell.chrome.settle(b.tabs[at]); return }
     gtkweb.Sys.view(view, b.jar_of(at), 0)
     gtkweb.Sys.add(shell.ids.PAGES, view)
     if b.tabs[at].zoom != 100 { gtkweb.Sys.zoom(view, b.tabs[at].zoom) }
@@ -227,7 +238,7 @@ pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 pub fn Browser.remove(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let place = b.place_of(at)
     let t = b.take(at)
-    if t.live { gtkweb.Sys.drop_object(t.view()) }
+    if t.live && !t.own() { gtkweb.Sys.drop_object(t.view()) }
     t.live = false
     t.loading = false
     if t.ephemeral { return }
@@ -284,7 +295,7 @@ pub fn Browser.rest(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 pub fn Browser.sleep(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if !b.tabs[at].live { return }
     let key = b.tabs[at].key
-    gtkweb.Sys.drop_object(b.tabs[at].view())
+    if !b.tabs[at].own() { gtkweb.Sys.drop_object(b.tabs[at].view()) }
     b.tabs[at].live = false
     b.tabs[at].loading = false
     b.tabs[at].crashed = false

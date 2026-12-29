@@ -1,0 +1,334 @@
+/// How the To-do page looks: a line to write tasks down, and three views of the same cards. Every task has one card,
+/// and a view is nothing but the boxes the cards are put in.
+namespace shell.tasks
+
+/// The kind of thing a task is while it is dragged.
+priv const KIND: u32 = 1
+/// Done tasks pile up. The newest of them are enough to look at.
+priv const DONE_SHOWN: u64 = 30
+
+pub fn place_name(view: u32, group: u64) -> str {
+    let names = if view == core.todo.BOARD { ["To do", "Doing", "Done", ""] }
+        else if view == core.todo.MATRIX { ["Do first", "Plan it", "Quickly, or hand it on", "Later"] }
+        else { ["Today", "Upcoming", "Any time", "Done"] }
+    names[group].clone()
+}
+
+priv fn place_hint(group: u64) -> str {
+    let hints = ["Urgent and important", "Important, not urgent", "Urgent, not important", "Neither"]
+    hints[group].clone()
+}
+
+pub fn build() needs { gtkweb.Sys } {
+    let list = [part(core.todo.LIST, g) for g in 0..4]
+    let board = [column(core.todo.BOARD, g) for g in 0..3]
+    let corners = [corner(g) for g in 0..4]
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkBox' id='n${shell.ids.TODO_PAGE}'>
+            <style><class name='todo'/></style>
+            <child>
+              <object class='AdwClamp' id='n${shell.ids.TODO_WIDTH}'>
+                <property name='hexpand'>1</property>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='orientation'>vertical</property>
+                    <child>
+                      <object class='GtkBox'>
+                        <property name='spacing'>12</property>
+                        <style><class name='todo-head'/></style>
+                        <child>
+                          <object class='GtkBox'>
+                            <property name='orientation'>vertical</property>
+                            <property name='hexpand'>1</property>
+                            <child><object class='GtkLabel'><property name='label'>To-do</property><property name='xalign'>0</property><style><class name='todo-title'/></style></object></child>
+                            <child><object class='GtkLabel' id='n${shell.ids.TODO_SUM}'><property name='xalign'>0</property><property name='ellipsize'>end</property><style><class name='todo-sum'/></style></object></child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class='GtkBox'>
+                            <property name='valign'>center</property>
+                            <style><class name='todo-switch'/></style>
+                            ${way(core.todo.LIST, "list-todo", "List")}
+                            ${way(core.todo.BOARD, "square-kanban", "Board")}
+                            ${way(core.todo.MATRIX, "grid-2x2", "Matrix")}
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class='GtkBox'>
+                        <property name='spacing'>10</property>
+                        <style><class name='todo-add'/></style>
+                        <child><object class='GtkImage'><property name='icon-name'>ic-plus</property></object></child>
+                        <child><object class='GtkEntry' id='n${shell.ids.TODO_ADD}'><property name='hexpand'>1</property><property name='width-chars'>4</property><property name='max-length'>2000</property></object></child>
+                        <child><object class='GtkLabel' id='n${shell.ids.TODO_ADD_DAY}'><property name='visible'>0</property><property name='valign'>center</property><style><class name='chip'/></style></object></child>
+                        <child><object class='GtkImage' id='n${shell.ids.TODO_ADD_FLAG}'><property name='visible'>0</property><property name='icon-name'>ic-flag</property><property name='tooltip-text'>Important</property><style><class name='flag'/></style></object></child>
+                        <child><object class='GtkImage' id='n${shell.ids.TODO_ADD_RUSH}'><property name='visible'>0</property><property name='icon-name'>ic-zap</property><property name='tooltip-text'>Urgent</property><style><class name='rush'/></style></object></child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class='GtkStack' id='n${shell.ids.TODO_VIEWS}'>
+                        <property name='vexpand'>1</property>
+                        <property name='transition-type'>crossfade</property>
+                        <property name='transition-duration'>120</property>
+                        <child>
+                          <object class='GtkScrolledWindow' id='n${shell.ids.TODO_SHEET + core.todo.LIST}'>
+                            <property name='hscrollbar-policy'>never</property>
+                            <child>
+                              <object class='GtkBox'>
+                                <property name='orientation'>vertical</property>
+                                <style><class name='todo-list'/></style>
+                                ${std.text.join(list, "")}
+                                <child>
+                                  <object class='GtkBox' id='n${shell.ids.TODO_EMPTY}'>
+                                    <property name='orientation'>vertical</property>
+                                    <property name='spacing'>6</property>
+                                    <property name='visible'>0</property>
+                                    <style><class name='todo-empty'/></style>
+                                    <child><object class='GtkImage'><property name='icon-name'>ic-circle-check</property><property name='pixel-size'>34</property></object></child>
+                                    <child><object class='GtkLabel'><property name='label'>Nothing to do</property><style><class name='heading'/></style></object></child>
+                                    <child><object class='GtkLabel'><property name='label'>Write one down above, or from anywhere with  /todo  in the address field.</property><property name='wrap'>1</property><property name='justify'>center</property></object></child>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class='GtkScrolledWindow' id='n${shell.ids.TODO_SHEET + core.todo.BOARD}'>
+                            <property name='vscrollbar-policy'>never</property>
+                            <child>
+                              <object class='GtkBox'>
+                                <property name='homogeneous'>1</property>
+                                <property name='spacing'>14</property>
+                                <style><class name='todo-board'/></style>
+                                ${std.text.join(board, "")}
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class='GtkGrid' id='n${shell.ids.TODO_SHEET + core.todo.MATRIX}'>
+                            <property name='row-homogeneous'>1</property>
+                            <property name='column-homogeneous'>1</property>
+                            <property name='row-spacing'>14</property>
+                            <property name='column-spacing'>14</property>
+                            <style><class name='todo-matrix'/></style>
+                            ${std.text.join(corners, "")}
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </interface>
+        """)
+    for view in 0..3 {
+        for g in 0..core.todo.groups(view.to_u32()) { gtkweb.Sys.landing(shell.ids.place(shell.ids.PLACE, view.to_u32(), g), KIND) }
+    }
+}
+
+/// A button that switches to one of the views.
+priv fn way(view: u32, icon: str, name: str) -> str {
+    """
+    <child>
+      <object class='GtkButton' id='n${shell.ids.TODO_SWITCH + view}'>
+        <property name='focus-on-click'>0</property>
+        <child>
+          <object class='GtkBox'>
+            <property name='spacing'>7</property>
+            <child><object class='GtkImage'><property name='icon-name'>ic-$icon</property></object></child>
+            <child><object class='GtkLabel'><property name='label'>$name</property></object></child>
+          </object>
+        </child>
+      </object>
+    </child>
+    """
+}
+
+priv fn count(view: u32, g: u64) -> str {
+    "<child><object class='GtkLabel' id='n${shell.ids.place(shell.ids.PLACE_COUNT, view, g)}'><style><class name='count'/><class name='numeric'/></style></object></child>"
+}
+
+/// One part of the list.
+priv fn part(view: u32, g: u64) -> str {
+    let clear = if g < 3 { "" } else {
+        "<child><object class='GtkButton' id='n${shell.ids.TODO_CLEAR}'><property name='label'>Clear</property><property name='halign'>end</property><property name='hexpand'>1</property><property name='valign'>center</property><property name='focus-on-click'>0</property><style><class name='clear'/></style></object></child>"
+    }
+    """
+    <child>
+      <object class='GtkBox' id='n${shell.ids.place(shell.ids.PLACE_PART, view, g)}'>
+        <property name='orientation'>vertical</property>
+        <property name='visible'>0</property>
+        <style><class name='part'/></style>
+        <child>
+          <object class='GtkBox'>
+            <property name='spacing'>7</property>
+            <style><class name='part-head'/></style>
+            <child><object class='GtkLabel'><property name='label'>${place_name(view, g)}</property><style><class name='heading'/></style></object></child>
+            ${count(view, g)}
+            $clear
+          </object>
+        </child>
+        <child><object class='GtkBox' id='n${shell.ids.place(shell.ids.PLACE, view, g)}'><property name='orientation'>vertical</property><property name='spacing'>2</property><style><class name='tasks'/></style></object></child>
+      </object>
+    </child>
+    """
+}
+
+/// A column of the board.
+priv fn column(view: u32, g: u64) -> str { "<child>${field(view, g, "", "")}</child>" }
+
+/// A corner of the matrix.
+priv fn corner(g: u64) -> str {
+    let note = "<child><object class='GtkLabel'><property name='label'>${place_hint(g)}</property><property name='xalign'>0</property><property name='ellipsize'>end</property><style><class name='place-note'/></style></object></child>"
+    "<child>${field(core.todo.MATRIX, g, note, "<layout><property name='column'>${g % 2}</property><property name='row'>${g / 2}</property></layout>")}</child>"
+}
+
+/// A place with cards in it: a name, how many there are, a plus, and the cards.
+priv fn field(view: u32, g: u64, note: str, layout: str) -> str {
+    """
+    <object class='GtkBox' id='n${shell.ids.place(shell.ids.PLACE_PART, view, g)}'>
+        <property name='orientation'>vertical</property>
+        <property name='width-request'>210</property>
+        <style><class name='column'/><class name='v$view-$g'/></style>
+        <child>
+          <object class='GtkBox'>
+            <property name='spacing'>7</property>
+            <style><class name='column-head'/></style>
+            <child><object class='GtkBox'><property name='valign'>center</property><style><class name='bead'/></style></object></child>
+            <child><object class='GtkLabel'><property name='label'>${place_name(view, g)}</property><property name='ellipsize'>end</property><style><class name='heading'/></style></object></child>
+            ${count(view, g)}
+            <child><object class='GtkBox'><property name='hexpand'>1</property></object></child>
+            <child><object class='GtkButton' id='n${shell.ids.place(shell.ids.PLACE_PLUS, view, g)}'><property name='icon-name'>ic-plus</property><property name='valign'>center</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Add a task here</property><style><class name='shut'/></style></object></child>
+          </object>
+        </child>
+        $note
+        <child>
+          <object class='GtkScrolledWindow'>
+            <property name='vexpand'>1</property>
+            <property name='hscrollbar-policy'>never</property>
+            <child><object class='GtkBox' id='n${shell.ids.place(shell.ids.PLACE, view, g)}'><property name='orientation'>vertical</property><property name='spacing'>8</property><property name='vexpand'>1</property><style><class name='tasks'/><class name='cards'/></style></object></child>
+          </object>
+        </child>
+        $layout
+      </object>
+    """
+}
+
+/// Builds the card of a task. It has no place yet.
+pub fn add(number: u32) needs { gtkweb.Sys } {
+    let n = shell.ids.task(number, 0)
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkBox' id='n$n'>
+            <property name='spacing'>4</property>
+            <style><class name='task'/></style>
+            <child><object class='GtkCheckButton' id='n${n + shell.ids.TASK_TICK}'><property name='valign'>start</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Done</property><style><class name='tick'/></style></object></child>
+            <child>
+              <object class='GtkBox' id='n${n + shell.ids.TASK_BODY}'>
+                <property name='hexpand'>1</property>
+                <child>
+                  <object class='GtkButton' id='n${n + shell.ids.TASK_FACE}'>
+                    <property name='hexpand'>1</property>
+                    <property name='focus-on-click'>0</property>
+                    <style><class name='face'/></style>
+                    <child><object class='GtkLabel' id='n${n + shell.ids.TASK_TEXT}'><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><property name='width-chars'>4</property></object></child>
+                  </object>
+                </child>
+                <child><object class='GtkEntry' id='n${n + shell.ids.TASK_EDIT}'><property name='visible'>0</property><property name='hexpand'>1</property><property name='width-chars'>4</property><property name='max-length'>2000</property><style><class name='rewrite'/></style></object></child>
+                <child>
+                  <object class='GtkBox' id='n${n + shell.ids.TASK_CHIPS}'>
+                    <property name='spacing'>6</property>
+                    <property name='valign'>center</property>
+                    <style><class name='chips'/></style>
+                    <child><object class='GtkLabel' id='n${n + shell.ids.TASK_STAGE}'><property name='label'>Doing</property><style><class name='chip'/><class name='doing'/></style></object></child>
+                    <child><object class='GtkLabel' id='n${n + shell.ids.TASK_DAY}'><style><class name='chip'/><class name='day'/></style></object></child>
+                    <child><object class='GtkImage' id='n${n + shell.ids.TASK_FLAG}'><property name='icon-name'>ic-flag</property><property name='tooltip-text'>Important</property><style><class name='flag'/></style></object></child>
+                    <child><object class='GtkImage' id='n${n + shell.ids.TASK_RUSH}'><property name='icon-name'>ic-zap</property><property name='tooltip-text'>Urgent</property><style><class name='rush'/></style></object></child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child><object class='GtkButton' id='n${n + shell.ids.TASK_MORE}'><property name='icon-name'>ic-ellipsis</property><property name='valign'>start</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Day, marks and more</property><style><class name='shut'/></style></object></child>
+            <child><object class='GtkButton' id='n${n + shell.ids.TASK_GONE}'><property name='icon-name'>ic-x</property><property name='valign'>start</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Delete</property><style><class name='shut'/></style></object></child>
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.presses(n)
+    gtkweb.Sys.drag(n, KIND)
+}
+
+pub fn remove(number: u32) needs { gtkweb.Sys } {
+    for part in 0..shell.ids.TASK_GONE + 1 { gtkweb.Sys.drop_object(shell.ids.task(number, part)) }
+}
+
+/// Everything on a card. What its place says already is not said twice.
+pub fn draw(t: core.todo.Task, view: u32, today: i64) needs { gtkweb.Sys } {
+    let n = shell.ids.task(t.id, 0)
+    let done = t.stage == core.todo.DONE
+    let day = t.due > 0 && !done && !(view == core.todo.LIST && t.due == today)
+    let flag = t.important && !done && view != core.todo.MATRIX
+    let rush = t.urgent && !done && view != core.todo.MATRIX
+    let doing = t.stage == core.todo.DOING && view != core.todo.BOARD
+    gtkweb.Sys.text(n + shell.ids.TASK_TEXT, t.text)
+    gtkweb.Sys.check(n + shell.ids.TASK_TICK, if done { 1 } else { 0 })
+    gtkweb.Sys.set(n + shell.ids.TASK_BODY, "orientation", if view == core.todo.LIST { 0 } else { 1 })
+    if day { gtkweb.Sys.text(n + shell.ids.TASK_DAY, core.todo.day_text(t.due, today)) }
+    class(n + shell.ids.TASK_DAY, "late", t.due < today)
+    class(n + shell.ids.TASK_DAY, "now", t.due == today)
+    class(n, "done", done)
+    show(n + shell.ids.TASK_DAY, day)
+    show(n + shell.ids.TASK_FLAG, flag)
+    show(n + shell.ids.TASK_RUSH, rush)
+    show(n + shell.ids.TASK_STAGE, doing)
+    show(n + shell.ids.TASK_CHIPS, day || flag || rush || doing)
+}
+
+/// Swaps the text of a card for an entry, or back.
+pub fn rewrite(number: u32, on: bool, text: str) needs { gtkweb.Sys } {
+    let n = shell.ids.task(number, 0)
+    if on { gtkweb.Sys.text(n + shell.ids.TASK_EDIT, text) }
+    show(n + shell.ids.TASK_EDIT, on)
+    show(n + shell.ids.TASK_FACE, !on)
+    if on { gtkweb.Sys.focus(n + shell.ids.TASK_EDIT) }
+}
+
+/// Puts every card in its place. While something is dragged the empty places show as well, so it can land there.
+pub fn arrange(s: core.todo.Shape, today: i64, dragging: bool) needs { gtkweb.Sys } {
+    for g in 0..core.todo.groups(s.view) {
+        let ids = s.members(s.view, g, today)
+        let n = ids.len()
+        let full = (s.view == core.todo.LIST && g == 3) || (s.view == core.todo.BOARD && g == 2)
+        if full && n > DONE_SHOWN { ids.truncate(DONE_SHOWN) }
+        gtkweb.Sys.arrange(shell.ids.place(shell.ids.PLACE, s.view, g), [shell.ids.task(id, shell.ids.TASK_ROW) for id in ids])
+        gtkweb.Sys.text(shell.ids.place(shell.ids.PLACE_COUNT, s.view, g), if n == 0 { "" } else { "$n" })
+        if s.view == core.todo.LIST { show(shell.ids.place(shell.ids.PLACE_PART, s.view, g), n > 0 || dragging) }
+    }
+    show(shell.ids.TODO_EMPTY, s.tasks.is_empty() && !dragging)
+    gtkweb.Sys.text(shell.ids.TODO_SUM, "${core.todo.full_day(today)}  ·  ${s.sum(today)}")
+}
+
+/// Brings one of the views to the front.
+pub fn turn(view: u32) needs { gtkweb.Sys } {
+    for v in 0..3 { class(shell.ids.TODO_SWITCH + v.to_u32(), "on", v.to_u32() == view) }
+    let width: i32 = if view == core.todo.LIST { 720 } else { 1240 }
+    gtkweb.Sys.set(shell.ids.TODO_WIDTH, "maximum-size", width)
+    gtkweb.Sys.set(shell.ids.TODO_WIDTH, "tightening-threshold", width)
+    gtkweb.Sys.stack_show(shell.ids.TODO_VIEWS, shell.ids.TODO_SHEET + view)
+}
+
+/// What the line for new tasks has understood so far, and where the task will go.
+pub fn understood(d: core.todo.Draft, today: i64) needs { gtkweb.Sys } {
+    if d.due > 0 { gtkweb.Sys.text(shell.ids.TODO_ADD_DAY, core.todo.day_text(d.due, today)) }
+    show(shell.ids.TODO_ADD_DAY, d.due > 0)
+    show(shell.ids.TODO_ADD_FLAG, d.important)
+    show(shell.ids.TODO_ADD_RUSH, d.urgent)
+}
+
+priv fn show(id: u32, on: bool) needs { gtkweb.Sys } { gtkweb.Sys.visible(id, if on { 1 } else { 0 }) }
+priv fn class(id: u32, name: str, on: bool) needs { gtkweb.Sys } { gtkweb.Sys.class(id, name, if on { 1 } else { 0 }) }

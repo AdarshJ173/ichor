@@ -49,7 +49,8 @@ pub fn Browser.put_space(mut b: Browser, move s: Space, at: u64) needs { gtkweb.
     b.tidy()
 }
 
-pub fn Browser.new_space(mut b: Browser) needs { gtkweb.Sys } {
+/// Without a name, the little window that asks for one comes up.
+pub fn Browser.new_space(mut b: Browser, name: str) needs { gtkweb.Sys } {
     if b.private_window { return }
     if b.spaces.len() >= core.session.SPACES { gtkweb.Sys.toast("That’s ${core.session.SPACES} spaces, the most there can be."); return }
     let id = b.next_space
@@ -57,9 +58,9 @@ pub fn Browser.new_space(mut b: Browser) needs { gtkweb.Sys } {
     let tint: u32 = 1
     while tint < core.session.TINTS && [s.id for s in b.spaces if s.tint == tint].len() > 0 { tint += 1 }
     let at = b.space + 1
-    b.put_space(Space { id, name: "New space", tint: if tint < core.session.TINTS { tint } else { id % core.session.TINTS } }, at)
+    b.put_space(Space { id, name: if name.is_empty() { "New space" } else { core.session.named(name) }, tint: if tint < core.session.TINTS { tint } else { id % core.session.TINTS } }, at)
     b.enter(at)
-    b.edit_space()
+    if name.is_empty() { b.edit_space() }
 }
 
 /// Brings a space to the front, without choosing a tab.

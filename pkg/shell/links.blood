@@ -48,6 +48,7 @@ pub fn Browser.outside(mut b: Browser, at: u64, url: str) needs { gtkweb.Sys } {
 
 /// Something of Ichor's was chosen from the menu of a page.
 pub fn Browser.page_choice(mut b: Browser, at: u64, action: u32, text: str) needs { gtkweb.Sys } {
+    if core.address.is_own(text) { return }
     match action {
         shell.menus.LINK_OPEN => b.follow(at, 0, true, text)
         shell.menus.IMAGE_OPEN => b.follow(at, 0, true, text)

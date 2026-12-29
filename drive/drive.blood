@@ -25,7 +25,11 @@ pub struct FileState { pub number: u32, pub name: str, pub path: str, pub url: s
 
 /// `active` and `strip` are places in `tabs`. With nothing on screen `active` is the number of tabs.
 @derive(std.Json)
-pub struct State { pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks, pub files: Vec<FileState>, pub files_open: bool }
+pub struct State { pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks, pub files: Vec<FileState>, pub files_open: bool, pub tasks: Vec<core.todo.Task>, pub todo_view: u32, pub editing: u32, pub hits: Vec<HitState>, pub hit: u64 }
+
+/// One line of what the address field suggests.
+@derive(std.Json)
+pub struct HitState { pub title: str, pub more: str, pub note: str, pub line: str }
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
@@ -78,8 +82,7 @@ priv fn run(args: Vec<str>) needs { gtkweb.Sys, std.sys.Unix, std.sys.Net } fail
             }
         }
     }
-    b.stop_files()
-    b.flush()
+    b.finish()
 }
 
 priv fn next_line(mut inbox: std.bytes.Bytes) -> Option<str> {
@@ -129,5 +132,7 @@ priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
     } for t in b.tabs]
     let spaces = [SpaceState { id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart } for s in b.spaces]
     let files = [FileState { number: d.number, name: d.file.name.clone(), path: d.file.path.clone(), url: d.file.url.clone(), site: d.file.site.clone(), state: d.file.state, size: d.file.size, got: d.got, note: d.note(), there: d.there, ephemeral: d.ephemeral, lanes: d.plan.parts.len(), good: d.plan.good, most: d.plan.most, ours: d.planned } for d in b.files]
-    State { tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
+    let tasks = [core.todo.Task { id: t.id, text: t.text.clone(), stage: t.stage, important: t.important, urgent: t.urgent, due: t.due, made: t.made, done: t.done } for t in b.todo.tasks]
+    let hits = [HitState { title: h.title.clone(), more: h.more.clone(), note: h.note.clone(), line: h.line.clone() } for h in b.hits]
+    State { tasks, todo_view: b.todo.view, editing: b.editing, hits, hit: b.hit, tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
 }

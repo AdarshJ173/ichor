@@ -1,0 +1,293 @@
+/// The To-do page: what every click, drop and typed line does to the tasks.
+namespace shell
+
+/// Which profile file holds them.
+priv const TASKS: u32 = 5
+pub const TODO_SAVE: u32 = 15
+/// A task that was just ticked stays where it is for a moment.
+pub const TODO_SETTLE: u32 = 16
+/// While the page is on screen: has a new day begun?
+pub const TODO_DAY: u32 = 17
+priv const DAY_MS: u32 = 300_000
+
+/// A deleted task and the place it had.
+pub struct Gone { pub task: core.todo.Task, pub at: u64 }
+
+/// Shows the tasks: in the tab of this space that has them already, or in a new one.
+pub fn Browser.open_todo(mut b: Browser) needs { gtkweb.Sys } {
+    if b.private_window { gtkweb.Sys.toast("Your tasks are in the normal window"); return }
+    gtkweb.Sys.hush(shell.ids.TODO_SAID)
+    for i in b.strip() { if b.tabs[i].own() { b.show(i); return } }
+    if b.is_full() { return }
+    let at = b.add(core.address.TODO, "To-do", 0, false)
+    b.show(at)
+}
+
+/// Builds the page when it is first looked at.
+pub fn Browser.todo_wake(mut b: Browser) needs { gtkweb.Sys } {
+    b.todo_load()
+    if !b.todo_built {
+        b.todo_built = true
+        shell.tasks.build()
+        gtkweb.Sys.add(shell.ids.PAGES, shell.ids.TODO_PAGE)
+        for t in b.todo.tasks { shell.tasks.add(t.id) }
+        shell.tasks.turn(b.todo.view)
+        b.todo_place(-1)
+    }
+    b.todo_draw(true)
+    if !b.todo_watching { b.todo_watching = true; gtkweb.Sys.timer(TODO_DAY, DAY_MS) }
+}
+
+/// Today's tasks are others after midnight. Nobody has to look while the page is not on screen.
+pub fn Browser.todo_next_day(mut b: Browser) needs { gtkweb.Sys } {
+    b.todo_watching = b.front() is .Some(i) && b.tabs[i].own()
+    if !b.todo_watching { return }
+    if gtkweb.Sys.today() != b.todo_day { b.todo_draw(true) }
+    gtkweb.Sys.timer(TODO_DAY, DAY_MS)
+}
+
+priv fn Browser.todo_load(mut b: Browser) needs { gtkweb.Sys } {
+    if b.todo_read { return }
+    b.todo_read = true
+    let text = read_profile(TASKS)
+    if !text.is_empty() { if core.todo.decode(text) is .Some(saved) { b.todo = move saved; return } }
+    // Nothing is there, or nothing that can be read. In that case the file is put aside, not written over.
+    if gtkweb.Sys.keep_profile(TASKS) != 0 { gtkweb.Sys.toast("Your tasks couldn’t be read. The old file is kept in Ichor’s folder.") }
+}
+
+/// Shows how things are: all cards when their looks may have changed, else only where they are.
+priv fn Browser.todo_draw(mut b: Browser, all: bool) needs { gtkweb.Sys } {
+    if !b.todo_built { return }
+    let today = gtkweb.Sys.today()
+    if all || today != b.todo_day { for t in b.todo.tasks { shell.tasks.draw(t, b.todo.view, today) } }
+    b.todo_day = today
+    shell.tasks.arrange(b.todo, today, b.todo_dragging)
+}
+
+priv fn Browser.todo_redraw(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+    if b.todo.find(number) is .Some(i) { shell.tasks.draw(b.todo.tasks[i], b.todo.view, gtkweb.Sys.today()) }
+    b.todo_draw(false)
+    b.todo_changed()
+}
+
+priv fn Browser.todo_changed(mut b: Browser) needs { gtkweb.Sys } {
+    if b.todo_dirty { return }
+    b.todo_dirty = true
+    gtkweb.Sys.timer(TODO_SAVE, 200)
+}
+
+pub fn Browser.todo_flush(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.todo_dirty || b.private_window { return }
+    b.todo_dirty = gtkweb.Sys.write_profile(TASKS, std.json.encode(b.todo)) == 0
+}
+
+/// Writes down what was typed, in the place picked for it if there is one. Returns how it was understood.
+pub fn Browser.write_task(mut b: Browser, typed: str, into: i64) -> Option<core.todo.Draft> needs { gtkweb.Sys } {
+    b.todo_load()
+    let today = gtkweb.Sys.today()
+    let now = gtkweb.Sys.now()
+    let d = core.todo.read(typed, today)
+    let number = b.todo.add(d, now)
+    if number == 0 { return .None }
+    if into >= 0 { b.todo.put(number, b.todo.view, into.to_u64(), 0, today, now) }
+    if b.todo_built { shell.tasks.add(number) }
+    b.todo_redraw(number)
+    .Some(d)
+}
+
+/// The next line typed goes to that place of the view, or with -1 wherever its words say.
+priv fn Browser.todo_place(mut b: Browser, group: i64) needs { gtkweb.Sys } {
+    b.todo_into = group
+    gtkweb.Sys.hint(shell.ids.TODO_ADD, if group < 0 { "Add a task  ·  “call the bank friday !!”" } else { "Add to “${shell.tasks.place_name(b.todo.view, group.to_u64())}”" })
+    if group >= 0 { gtkweb.Sys.focus(shell.ids.TODO_ADD) }
+}
+
+pub fn Browser.todo_view(mut b: Browser, view: u32) needs { gtkweb.Sys } {
+    if view > core.todo.MATRIX || view == b.todo.view { return }
+    b.todo.view = view
+    b.todo_place(-1)
+    b.todo_draw(true)
+    shell.tasks.turn(view)
+    b.todo_changed()
+}
+
+pub fn Browser.todo_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    let number = shell.ids.task_of(id)
+    if number >= core.todo.FIRST {
+        match shell.ids.part(id) {
+            shell.ids.TASK_FACE => b.rewrite(number)
+            shell.ids.TASK_MORE => b.task_menu(id, -1, -1)
+            shell.ids.TASK_GONE => b.delete_task(number)
+            _ => ()
+        }
+        return
+    }
+    if id >= shell.ids.TODO_SWITCH && id < shell.ids.TODO_SWITCH + 3 { b.todo_view(id - shell.ids.TODO_SWITCH) }
+    else if shell.ids.is_place(id, shell.ids.PLACE_PLUS) { b.todo_place(((id - shell.ids.PLACE_PLUS) % 4).to_i64()) }
+    else if id == shell.ids.TODO_CLEAR { b.clear_done() }
+    else if id == shell.ids.TODO_UNDO { b.undelete() }
+    else if id == shell.ids.TODO_SAID || id == shell.ids.TODO_OPEN { b.open_todo() }
+}
+
+/// The circle in front of a task.
+pub fn Browser.todo_tick(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys } {
+    let .Some(i) = b.todo.find(shell.ids.task_of(id)) else { return }
+    b.todo.tasks[i].advance(if on { core.todo.DONE } else { core.todo.OPEN }, gtkweb.Sys.now())
+    shell.tasks.draw(b.todo.tasks[i], b.todo.view, gtkweb.Sys.today())
+    b.todo_changed()
+    gtkweb.Sys.timer(TODO_SETTLE, 420)
+}
+
+pub fn Browser.todo_settle(mut b: Browser) needs { gtkweb.Sys } { b.todo_draw(false) }
+
+/// Something is typed in the line for new tasks.
+pub fn Browser.todo_typing(b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
+    if id != shell.ids.TODO_ADD { return }
+    let today = gtkweb.Sys.today()
+    shell.tasks.understood(core.todo.read(text, today), today)
+}
+
+pub fn Browser.todo_enter(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
+    if id != shell.ids.TODO_ADD { b.rewritten(shell.ids.task_of(id), text, true); return }
+    if b.write_task(text, b.todo_into).is_none() { return }
+    gtkweb.Sys.text(id, "")
+    shell.tasks.understood(core.todo.Draft { text: "" }, 0)
+}
+
+/// The person left an entry. A task being changed keeps what was typed, as if Enter had been pressed.
+pub fn Browser.todo_blur(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
+    if id != shell.ids.TODO_ADD { b.rewritten(shell.ids.task_of(id), text, false) }
+    else if b.todo_into >= 0 && text.trim().is_empty() { b.todo_place(-1) }
+}
+
+/// Lets the person change the words of a task right where they are.
+priv fn Browser.rewrite(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+    let .Some(i) = b.todo.find(number) else { return }
+    if b.editing == number { return }
+    if b.editing != 0 { shell.tasks.rewrite(b.editing, false, "") }
+    b.editing = number
+    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, 1)
+    shell.tasks.rewrite(number, true, b.todo.tasks[i].text)
+}
+
+/// The words are changed. A day or a mark typed at the end counts, one that was set before stays.
+priv fn Browser.rewritten(mut b: Browser, number: u32, text: str, entered: bool) needs { gtkweb.Sys } {
+    if b.editing != number { return }
+    b.stop_rewriting()
+    if entered { gtkweb.Sys.focus(shell.ids.task(number, shell.ids.TASK_FACE)) }
+    let .Some(i) = b.todo.find(number) else { return }
+    let d = core.todo.read(text, gtkweb.Sys.today())
+    if d.text.is_empty() || (d.text == b.todo.tasks[i].text && d.due == 0 && !d.important) { return }
+    b.todo.tasks[i].text = d.text.clone()
+    if d.due > 0 { b.todo.tasks[i].due = d.due }
+    if d.important { b.todo.tasks[i].important = true }
+    if d.urgent { b.todo.tasks[i].urgent = true }
+    b.todo_redraw(number)
+}
+
+/// Leaves the words as they were.
+pub fn Browser.stop_rewriting(mut b: Browser) needs { gtkweb.Sys } {
+    let number = b.editing
+    b.editing = 0
+    gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if b.field_open { 1 } else { 0 })
+    shell.tasks.rewrite(number, false, "")
+}
+
+/// A card was picked up or let go. While it is in the hand, empty places show too.
+pub fn Browser.todo_drag(mut b: Browser, on: bool) needs { gtkweb.Sys } {
+    b.todo_dragging = on
+    b.todo_draw(false)
+}
+
+/// A card was put down between others.
+pub fn Browser.todo_drop(mut b: Browser, box_id: u32, thing: u32, at: i64) needs { gtkweb.Sys } {
+    if !shell.ids.is_place(box_id, shell.ids.PLACE) || at < 0 { return }
+    let number = shell.ids.task_of(thing)
+    let spot = box_id - shell.ids.PLACE
+    b.todo.put(number, spot / 4, (spot % 4).to_u64(), at.to_u64(), gtkweb.Sys.today(), gtkweb.Sys.now())
+    b.todo_redraw(number)
+}
+
+priv fn Browser.delete_task(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+    let .Some(at) = b.todo.find(number) else { return }
+    let task = b.todo.tasks.remove(at) catch { NotFound { .. } => { return } }
+    shell.tasks.remove(number)
+    let what = core.session.short(task.text, 40)
+    b.todo_gone = [Gone { task: move task, at }]
+    gtkweb.Sys.focus(shell.ids.TODO_ADD)
+    b.todo_draw(false)
+    b.todo_changed()
+    gtkweb.Sys.offer(shell.ids.TODO_UNDO, "Deleted “$what”", "Undo")
+}
+
+/// Takes everything that is done out of the list.
+priv fn Browser.clear_done(mut b: Browser) needs { gtkweb.Sys } {
+    b.todo_gone = []
+    let i = b.todo.tasks.len()
+    while i > 0 {
+        i -= 1
+        if b.todo.tasks[i].stage != core.todo.DONE { continue }
+        let task = b.todo.tasks.remove(i) catch { NotFound { .. } => { break } }
+        shell.tasks.remove(task.id)
+        b.todo_gone.push(Gone { task: move task, at: i })
+    }
+    let n = b.todo_gone.len()
+    if n == 0 { return }
+    gtkweb.Sys.focus(shell.ids.TODO_ADD)
+    b.todo_draw(false)
+    b.todo_changed()
+    gtkweb.Sys.offer(shell.ids.TODO_UNDO, if n == 1 { "Cleared 1 task" } else { "Cleared $n tasks" }, "Undo")
+}
+
+/// Brings back what was deleted last, each where it was.
+priv fn Browser.undelete(mut b: Browser) needs { gtkweb.Sys } {
+    while !b.todo_gone.is_empty() {
+        let last = b.todo_gone.pop() catch { NotFound { .. } => { break } }
+        let number = last.task.id
+        b.todo.tasks.insert(std.num.min(last.at, b.todo.tasks.len()), move last.task) catch { NotFound { .. } => { continue } }
+        if b.todo_built { shell.tasks.add(number) }
+    }
+    b.todo_draw(true)
+    b.todo_changed()
+}
+
+pub fn Browser.task_menu(b: Browser, id: u32, x: i32, y: i32) needs { gtkweb.Sys } {
+    let .Some(i) = b.todo.find(shell.ids.task_of(id)) else { return }
+    let t = b.todo.tasks[i]
+    let today = gtkweb.Sys.today()
+    let days: Vec<str> = [
+        shell.menus.choice("Today", 0, shell.menus.TASK_TODAY), shell.menus.choice("Tomorrow", 0, shell.menus.TASK_TOMORROW),
+        shell.menus.choice("This weekend", 0, shell.menus.TASK_WEEKEND), shell.menus.choice("Next week", 0, shell.menus.TASK_WEEK),
+        shell.menus.choice("No day", 0, shell.menus.TASK_NO_DAY),
+    ]
+    let marks: Vec<str> = [shell.menus.toggle("Important", 1), shell.menus.toggle("Urgent", 2)]
+    let stages = [shell.menus.choice(shell.tasks.place_name(core.todo.BOARD, s), 3, shell.menus.TASK_OPEN + s.to_u32()) for s in 0..3]
+    let end: Vec<str> = [shell.menus.item("Change words", shell.menus.TASK_EDIT), shell.menus.item("Copy", shell.menus.TASK_COPY)]
+    if !core.links.first(t.text).is_empty() { end.push(shell.menus.item("Open its link", shell.menus.TASK_LINK)) }
+    end.push(shell.menus.item("Delete", shell.menus.TASK_DELETE))
+    let day: u32 = 0
+    for a in shell.menus.TASK_TODAY..shell.menus.TASK_NO_DAY + 1 { if day == 0 && day_for(a, today) == t.due { day = a } }
+    gtkweb.Sys.popup(id, x, y, shell.menus.menu([shell.menus.section(days), shell.menus.section(marks), shell.menus.section(stages), shell.menus.section(end)]),
+        [day, shell.menus.mark(shell.menus.TASK_IMPORTANT, t.important), shell.menus.mark(shell.menus.TASK_URGENT, t.urgent), shell.menus.TASK_OPEN + t.stage])
+}
+
+/// The day a line of the menu stands for.
+priv fn day_for(action: u32, today: i64) -> i64 {
+    let words = if action == shell.menus.TASK_TODAY { "x today" } else if action == shell.menus.TASK_TOMORROW { "x tomorrow" }
+        else if action == shell.menus.TASK_WEEKEND { "x this weekend" } else if action == shell.menus.TASK_WEEK { "x next week" } else { "x" }
+    core.todo.read(words, today).due
+}
+
+pub fn Browser.task_choice(mut b: Browser, anchor: u32, action: u32) needs { gtkweb.Sys } {
+    let number = shell.ids.task_of(anchor)
+    let .Some(i) = b.todo.find(number) else { return }
+    if action >= shell.menus.TASK_TODAY && action <= shell.menus.TASK_NO_DAY { b.todo.tasks[i].due = day_for(action, gtkweb.Sys.today()) }
+    else if action == shell.menus.TASK_IMPORTANT { b.todo.tasks[i].important = !b.todo.tasks[i].important }
+    else if action == shell.menus.TASK_URGENT { b.todo.tasks[i].urgent = !b.todo.tasks[i].urgent }
+    else if action >= shell.menus.TASK_OPEN && action <= shell.menus.TASK_OPEN + 2 { b.todo.tasks[i].advance(action - shell.menus.TASK_OPEN, gtkweb.Sys.now()) }
+    else if action == shell.menus.TASK_EDIT { b.rewrite(number); return }
+    else if action == shell.menus.TASK_COPY { gtkweb.Sys.copy(b.todo.tasks[i].text); gtkweb.Sys.toast("Copied"); return }
+    else if action == shell.menus.TASK_LINK { b.open(core.links.first(b.todo.tasks[i].text), true); return }
+    else if action == shell.menus.TASK_DELETE { b.delete_task(number); return }
+    b.todo_redraw(number)
+}

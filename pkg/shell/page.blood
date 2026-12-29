@@ -3,6 +3,7 @@ namespace shell
 
 pub fn Browser.page_action(mut b: Browser, action: u32) needs { gtkweb.Sys } {
     let .Some(at) = b.front() else { return }
+    if b.tabs[at].own() { return }
     let view = b.tabs[at].view()
     if action == shell.ids.PRINT { gtkweb.Sys.print_page(view) }
     else if action == shell.ids.COPY { copy_link(b.tabs[at].url) }

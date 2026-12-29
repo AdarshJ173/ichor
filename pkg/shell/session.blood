@@ -30,6 +30,7 @@ pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { 
         if args[i].starts_with("--") { continue }
         if core.address.parse(args[i]) is .Open(url) {
             if b.is_full() { break }
+            if b.private_window && core.address.is_own(url) { continue }
             let at = b.add(url, url, core.session.LIMIT, b.private_window)
             if first.is_none() { first = .Some(at) }
         }

@@ -47,6 +47,20 @@ pub const LINK_COPY: u32 = 62
 pub const IMAGE_OPEN: u32 = 63
 pub const SEARCH: u32 = 64
 
+/// On a task. The days, and the three stages, exclude each other.
+pub const TASK_TODAY: u32 = 80
+pub const TASK_TOMORROW: u32 = 81
+pub const TASK_WEEKEND: u32 = 82
+pub const TASK_WEEK: u32 = 83
+pub const TASK_NO_DAY: u32 = 84
+pub const TASK_IMPORTANT: u32 = 85
+pub const TASK_URGENT: u32 = 86
+pub const TASK_OPEN: u32 = 87
+pub const TASK_EDIT: u32 = 90
+pub const TASK_COPY: u32 = 91
+pub const TASK_LINK: u32 = 92
+pub const TASK_DELETE: u32 = 93
+
 /// Add a space's number to this to mean "move it there".
 pub const TO_SPACE: u32 = 1000
 
@@ -77,6 +91,13 @@ pub fn keyed(label: str, action: u32, keys: str) -> str {
 pub fn choice(label: str, group: u32, action: u32) -> str {
     "<item><attribute name='label'>${escape(label.replace("_", "__"))}</attribute><attribute name='action'>m.g$group</attribute><attribute name='target' type='u'>$action</attribute></item>"
 }
+
+/// One that is on or off by itself. Its number is in that place of the marks, see `mark`.
+pub fn toggle(label: str, place: u32) -> str {
+    "<item><attribute name='label'>${escape(label.replace("_", "__"))}</attribute><attribute name='action'>m.c$place</attribute></item>"
+}
+
+pub fn mark(action: u32, on: bool) -> u32 { if on { action | 0x8000_0000 } else { action } }
 
 pub fn section(items: Vec<str>) -> str { if items.is_empty() { "" } else { "<section>${std.text.join(items, "")}</section>" } }
 

@@ -22,7 +22,6 @@ priv fn run(args: Vec<str>) -> u8 needs { gtkweb.Sys } {
         let n = gtkweb.Sys.poll(1, mut events, mut text, mut written)
         for i in 0..n { b.on(events[i], gtkweb.event_text(events[i], text)) }
     }
-    b.stop_files()
-    b.flush()
+    b.finish()
     0
 }

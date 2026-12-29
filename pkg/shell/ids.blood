@@ -13,6 +13,9 @@ pub const NEW_TAB: u32 = 9
 pub const BLANK: u32 = 10
 pub const PROGRESS: u32 = 11
 
+/// The box around the address field. What it suggests hangs below the line.
+pub const FIELD_PANEL: u32 = 12
+pub const FIELD_ICON: u32 = 13
 pub const FOLD: u32 = 14
 pub const UNFOLD: u32 = 15
 pub const BACK: u32 = 16
@@ -131,5 +134,66 @@ pub const FILE_SHOW: u32 = 8
 pub const FILE_NO: u32 = 9
 
 pub fn file(number: u32, part: u32) -> u32 { FILE_BASE + number * TAB_BLOCK + part }
-pub fn is_file(id: u32) -> bool { id >= FILE_BASE }
+pub fn is_file(id: u32) -> bool { id >= FILE_BASE && id < TODO_BASE }
 pub fn file_of(id: u32) -> u32 { (id - FILE_BASE) / TAB_BLOCK }
+
+/// And so does a task. The first 256 numbers belong to the page they are on.
+pub const TODO_BASE: u32 = 0x3000_0000
+
+pub const TODO_PAGE: u32 = 0x3000_0000
+pub const TODO_ADD: u32 = 0x3000_0001
+pub const TODO_ADD_DAY: u32 = 0x3000_0002
+pub const TODO_ADD_FLAG: u32 = 0x3000_0003
+pub const TODO_ADD_RUSH: u32 = 0x3000_0004
+pub const TODO_SUM: u32 = 0x3000_0005
+pub const TODO_VIEWS: u32 = 0x3000_0006
+pub const TODO_WIDTH: u32 = 0x3000_0007
+/// Add the number of a view to these two.
+pub const TODO_SWITCH: u32 = 0x3000_0008
+pub const TODO_SHEET: u32 = 0x3000_000C
+pub const TODO_CLEAR: u32 = 0x3000_0010
+pub const TODO_UNDO: u32 = 0x3000_0011
+pub const TODO_EMPTY: u32 = 0x3000_0012
+/// The toast about one written down from the address field.
+pub const TODO_SAID: u32 = 0x3000_0013
+pub const TODO_OPEN: u32 = 0x3000_0014
+
+/// Every view has up to four places: the box its tasks are in, what surrounds that, how many there are, and a plus.
+pub const PLACE: u32 = 0x3000_0040
+pub const PLACE_PART: u32 = 0x3000_0050
+pub const PLACE_COUNT: u32 = 0x3000_0060
+pub const PLACE_PLUS: u32 = 0x3000_0070
+
+pub fn place(base: u32, view: u32, group: u64) -> u32 { base + view * 4 + group.to_u32() }
+pub fn is_place(id: u32, base: u32) -> bool { id >= base && id < base + 12 }
+
+pub const TASK_ROW: u32 = 0
+pub const TASK_TICK: u32 = 1
+pub const TASK_BODY: u32 = 2
+pub const TASK_FACE: u32 = 3
+pub const TASK_TEXT: u32 = 4
+pub const TASK_EDIT: u32 = 5
+pub const TASK_CHIPS: u32 = 6
+pub const TASK_DAY: u32 = 7
+pub const TASK_FLAG: u32 = 8
+pub const TASK_RUSH: u32 = 9
+pub const TASK_STAGE: u32 = 10
+pub const TASK_MORE: u32 = 11
+pub const TASK_GONE: u32 = 12
+
+pub fn task(number: u32, part: u32) -> u32 { TODO_BASE + number * TAB_BLOCK + part }
+pub fn is_todo(id: u32) -> bool { id >= TODO_BASE && id < HITS }
+/// Less than `core.todo.FIRST` for the page's own parts.
+pub fn task_of(id: u32) -> u32 { (id - TODO_BASE) / TAB_BLOCK }
+
+/// What the address field suggests: the box and its rows.
+pub const HITS: u32 = 0x4000_0000
+pub const HITS_PORT: u32 = 0x4000_0001
+pub const HIT: u32 = 0x4000_0008
+pub const HIT_ROWS: u32 = 9
+pub const HIT_BLOCK: u32 = 8
+pub const HIT_ICON: u32 = 1
+pub const HIT_TITLE: u32 = 2
+pub const HIT_MORE: u32 = 3
+pub const HIT_NOTE: u32 = 4
+pub fn is_hit(id: u32) -> bool { id >= HIT && id < HIT + HIT_ROWS * HIT_BLOCK }

@@ -1,0 +1,160 @@
+/// The lines under the address field while a command is typed: what it can become, and what Enter will do.
+namespace shell
+
+pub struct Hit {
+    pub icon: str
+    pub title: str
+    /// What may follow it, as an example.
+    pub more: str = ""
+    pub note: str
+    /// The whole command this line stands for.
+    pub line: str
+    /// More has to be typed before it can do anything.
+    pub open: bool = false
+    /// The space it leads to.
+    pub space: u32 = 0
+}
+
+/// Shows what the text in the field can become.
+pub fn Browser.suggest(mut b: Browser, text: str) needs { gtkweb.Sys } {
+    let found = b.hits_for(text)
+    if found.is_empty() && b.hits.is_empty() { return }
+    if !b.hits_built { b.hits_built = true; build_hits() }
+    // Tab and the arrows are only taken from the field while there is a choice.
+    let on: i32 = if found.is_empty() { 0 } else { 1 }
+    for key in [shell.chrome.UP, shell.chrome.DOWN, shell.chrome.TAB] { gtkweb.Sys.window_chord(key, 0, on) }
+    gtkweb.Sys.set(shell.ids.HITS_PORT, "max-content-height", std.num.clamp(gtkweb.Sys.hold_field(on), 90, 420))
+    gtkweb.Sys.visible(shell.ids.HITS, on)
+    gtkweb.Sys.icon(shell.ids.FIELD_ICON, if on == 1 { "slash" } else if b.private_field { "hat-glasses" } else { "search" })
+    b.hits = found
+    for i in 0..shell.ids.HIT_ROWS {
+        let row = shell.ids.HIT + i * shell.ids.HIT_BLOCK
+        let there = i.to_u64() < b.hits.len()
+        gtkweb.Sys.visible(row, if there { 1 } else { 0 })
+        if !there { continue }
+        gtkweb.Sys.icon(row + shell.ids.HIT_ICON, b.hits[i.to_u64()].icon)
+        gtkweb.Sys.text(row + shell.ids.HIT_TITLE, b.hits[i.to_u64()].title)
+        gtkweb.Sys.text(row + shell.ids.HIT_MORE, b.hits[i.to_u64()].more)
+        gtkweb.Sys.text(row + shell.ids.HIT_NOTE, b.hits[i.to_u64()].note)
+    }
+    b.pick(0)
+}
+
+priv fn Browser.pick(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    b.hit = at
+    for i in 0..shell.ids.HIT_ROWS { gtkweb.Sys.class(shell.ids.HIT + i * shell.ids.HIT_BLOCK, "on", if i.to_u64() == at { 1 } else { 0 }) }
+    gtkweb.Sys.reveal_row(shell.ids.HIT + at.to_u32() * shell.ids.HIT_BLOCK)
+}
+
+/// The next line down or up, around the end.
+pub fn Browser.step_hit(mut b: Browser, up: bool) needs { gtkweb.Sys } {
+    let n = b.hits.len()
+    if n > 0 { b.pick(if up { (b.hit + n - 1) % n } else { (b.hit + 1) % n }) }
+}
+
+/// Writes the chosen command into the field, ready for what may follow.
+pub fn Browser.complete(mut b: Browser) needs { gtkweb.Sys } {
+    if b.hit >= b.hits.len() { return }
+    let line = "${b.hits[b.hit].line} "
+    gtkweb.Sys.text(shell.ids.FIELD, line)
+    gtkweb.Sys.caret(shell.ids.FIELD)
+    b.suggest(line)
+}
+
+priv fn Browser.hits_for(b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys } {
+    let (_name, rest) = core.commands.split(text)
+    let out: Vec<Hit> = []
+    for c in core.commands.matching(text) {
+        let line = "/${c.name}"
+        if c.what == .Todo && !rest.is_empty() {
+            let today = gtkweb.Sys.today()
+            let d = core.todo.read(rest, today)
+            out.push(Hit { icon: "plus", title: "Add “${core.session.short(d.text, 80)}”", note: marks_of(d, today), line: "$line $rest" })
+        } else if c.what == .Space && (!rest.is_empty() || text.ends_with(" ")) {
+            for s in b.spaces {
+                if core.address.lower(s.name).starts_with(core.address.lower(rest)) { out.push(Hit { icon: "layers", title: s.name.clone(), note: "Space", line: "$line ${s.name}", space: s.id }) }
+            }
+            if out.is_empty() && !b.private_window { out.push(Hit { icon: "plus", title: "New space “${core.session.named(rest)}”", note: "", line: "$line $rest" }) }
+        } else {
+            out.push(Hit { icon: c.icon.clone(), title: line.clone(), more: if rest.is_empty() { c.takes.clone() } else { rest.clone() }, note: c.says.clone(), line: if rest.is_empty() { line } else { "$line $rest" }, open: c.what == .Space })
+        }
+    }
+    while out.len() > shell.ids.HIT_ROWS.to_u64() { let _last = out.pop() catch { NotFound { .. } => { break } } }
+    out
+}
+
+/// "Friday  ·  Important  ·  Urgent"
+pub fn marks_of(d: core.todo.Draft, today: i64) -> str {
+    let marks: Vec<str> = []
+    if d.due > 0 { marks.push(core.todo.day_text(d.due, today)) }
+    if d.important { marks.push("Important") }
+    if d.urgent { marks.push("Urgent") }
+    std.text.join(marks, "  ·  ")
+}
+
+/// Enter: does what the chosen line says.
+pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if at >= b.hits.len() { gtkweb.Sys.toast("There is no such command. Type / to see them all."); return }
+    if b.hits[at].open { b.hit = at; b.complete(); return }
+    let line = b.hits[at].line.clone()
+    let space = b.hits[at].space
+    let (name, rest) = core.commands.split(line)
+    let found = core.commands.matching("/$name ")
+    if found.is_empty() { return }
+    let what = found[0].what
+    if what == .Private {
+        if rest.is_empty() { b.ask_private(); b.suggest("") } else { b.field_new = true; b.private_field = true; b.suggest(""); b.go(rest) }
+        return
+    }
+    b.put_away()
+    match what {
+        .Todo => {
+            if rest.is_empty() { b.open_todo(); return }
+            if b.private_window { gtkweb.Sys.toast("Your tasks are in the normal window"); return }
+            if b.write_task(rest, -1) is .Some(d) {
+                let marks = marks_of(d, gtkweb.Sys.today())
+                gtkweb.Sys.offer(shell.ids.TODO_SAID, "Added “${core.session.short(d.text, 40)}”${if marks.is_empty() { "" } else { "  ·  $marks" }}", "Show")
+            }
+        }
+        .Space => { if b.find_space(space) is .Some(i) { b.enter(i) } else { b.new_space(rest) } }
+        .Downloads => gtkweb.Sys.unroll(shell.ids.FILES)
+        .Settings => b.settings()
+        .Zen => b.toggle_zen()
+        .Theme => b.switch_theme()
+        .Reopen => b.reopen()
+        .Clear => b.clear()
+        .Private => ()
+    }
+}
+
+/// Closes the field. On the start page it stays, but empty.
+pub fn Browser.put_away(mut b: Browser) needs { gtkweb.Sys } {
+    b.suggest("")
+    if b.shown != 0 { b.dismiss() } else { gtkweb.Sys.text(shell.ids.FIELD, "") }
+}
+
+priv fn build_hits() needs { gtkweb.Sys } {
+    let rows = [hit_row(shell.ids.HIT + i * shell.ids.HIT_BLOCK) for i in 0..shell.ids.HIT_ROWS]
+    gtkweb.Sys.build("<interface><object class='GtkBox' id='n${shell.ids.HITS}'><property name='orientation'>vertical</property><property name='visible'>0</property><child><object class='GtkScrolledWindow' id='n${shell.ids.HITS_PORT}'><property name='hscrollbar-policy'>never</property><property name='propagate-natural-height'>1</property><property name='min-content-height'>50</property><property name='max-content-height'>420</property><property name='child'><object class='GtkBox'><property name='orientation'>vertical</property><style><class name='hits'/></style>${std.text.join(rows, "")}</object></property></object></child></object></interface>")
+    gtkweb.Sys.add(shell.ids.FIELD_PANEL, shell.ids.HITS)
+}
+
+priv fn hit_row(n: u32) -> str {
+    """
+    <child>
+      <object class='GtkButton' id='n$n'>
+        <property name='focusable'>0</property>
+        <style><class name='hit'/></style>
+        <child>
+          <object class='GtkBox'>
+            <property name='spacing'>10</property>
+            <child><object class='GtkImage' id='n${n + shell.ids.HIT_ICON}'/></child>
+            <child><object class='GtkLabel' id='n${n + shell.ids.HIT_TITLE}'><property name='xalign'>0</property><property name='ellipsize'>end</property></object></child>
+            <child><object class='GtkLabel' id='n${n + shell.ids.HIT_MORE}'><property name='xalign'>0</property><property name='ellipsize'>end</property><property name='hexpand'>1</property><style><class name='more'/></style></object></child>
+            <child><object class='GtkLabel' id='n${n + shell.ids.HIT_NOTE}'><property name='ellipsize'>end</property><style><class name='note'/></style></object></child>
+          </object>
+        </child>
+      </object>
+    </child>
+    """
+}

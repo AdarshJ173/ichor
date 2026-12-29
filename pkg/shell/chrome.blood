@@ -5,7 +5,9 @@ pub const ESCAPE: u32 = 0xFF1B
 pub const TAB: u32 = 0xFF09
 pub const BACKTAB: u32 = 0xFE20
 pub const LEFT: u32 = 0xFF51
+pub const UP: u32 = 0xFF52
 pub const RIGHT: u32 = 0xFF53
+pub const DOWN: u32 = 0xFF54
 pub const PAGE_UP: u32 = 0xFF55
 pub const PAGE_DOWN: u32 = 0xFF56
 pub const F2: u32 = 0xFFBF
@@ -26,6 +28,8 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.BLANK, "blank")
     gtkweb.Sys.bind(shell.ids.FIELD, "field")
     gtkweb.Sys.bind(shell.ids.FIELD_BOX, "field_box")
+    gtkweb.Sys.bind(shell.ids.FIELD_PANEL, "field_panel")
+    gtkweb.Sys.bind(shell.ids.FIELD_ICON, "search_icon")
     gtkweb.Sys.bind(shell.ids.FOLD, "fold")
     gtkweb.Sys.bind(shell.ids.UNFOLD, "unfold")
     gtkweb.Sys.presses(shell.ids.FOLD)
@@ -53,6 +57,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.command(shell.ids.PRIVATE_TAB, 0, "New private tab", "hat-glasses", "Ctrl Shift N")
     gtkweb.Sys.command(shell.ids.UNDO_CLOSE, 0, "Reopen closed tab", "undo-2", "Ctrl Shift T")
     gtkweb.Sys.command(shell.ids.FILES_OPEN, 0, "Downloads", "download", "Ctrl J")
+    gtkweb.Sys.command(shell.ids.TODO_OPEN, 0, "To-do", "list-todo", "/todo")
     gtkweb.Sys.command(shell.ids.COPY, 1, "Copy clean link", "link", "Ctrl Shift C")
     gtkweb.Sys.command(shell.ids.PRINT, 1, "Print…", "printer", "Ctrl P")
     gtkweb.Sys.command(shell.ids.ZEN, 2, "Zen mode", "leaf", "Ctrl Alt Z")
@@ -93,7 +98,6 @@ pub fn field(open: bool, text: str) needs { gtkweb.Sys } {
     if open { gtkweb.Sys.text(shell.ids.FIELD, text) }
     gtkweb.Sys.window_chord(ESCAPE, 0, on)
     if !open { gtkweb.Sys.palette(0, 0, 0) }
-
 }
 
 /// A page of the sidebar for one space: its name, its pins, a line, and its open tabs.
@@ -238,6 +242,7 @@ pub fn add_row(t: shell.Tab, at: u64) needs { gtkweb.Sys } {
     gtkweb.Sys.class(face, "face", 1)
     gtkweb.Sys.expand(face, 1, 0)
     gtkweb.Sys.site_icon(icon, shell.ids.of(t.key, shell.ids.PART_VIEW), t.url, t.home)
+    if t.own() { gtkweb.Sys.own_icon(icon, "list-todo") }
     if t.ephemeral { gtkweb.Sys.class(row, "private", 1) }
     if t.loading { gtkweb.Sys.class(row, "busy", 1) }
     if t.kind == core.session.STAR {
