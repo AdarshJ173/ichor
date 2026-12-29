@@ -1,0 +1,27 @@
+namespace core.session
+
+test "the Search session shape restores URLs in order and keeps the active page" {
+    let s = decode(r#"{"tabs":[{"url":"https://one.org/","title":"First"},{"url":"about:blank","title":"Last"}],"active":1}"#)
+    assert s.tabs.len() == 2
+    assert s.tabs[s.active].title == "Last"
+    assert decode(std.json.encode(s)).tabs[0].url == "https://one.org/"
+}
+
+test "bad sessions fail quietly and untrusted schemes never restore" {
+    assert decode("[").tabs.is_empty()
+    assert decode("{}").tabs.is_empty()
+    let s = decode(r#"{"tabs":[{"url":"file:///tmp/book","title":"A"},{"url":"https://two.org/","title":"B"}],"active":96}"#)
+    assert s.tabs.len() == 1 && s.active == 0
+    for bad in ["javascript:alert(1)", "blob:http://localhost", "data:text/plain,no", "https://", "https://@host", "http://a:b@test.org", "https:///missing", "https://x\ny/"] {
+        assert !restorable(bad)
+    }
+    assert restorable("https://example.org/foo?x=@me")
+    assert restorable("http://[::1]:9090/")
+}
+
+test "window captions have a UTF-8-safe bound" {
+    let t = ""
+    for _ in 0..200 { t.push("🌿") }
+    assert caption(t).len() == 512
+    assert caption("name\u{202e}evil") == "nameevil"
+}

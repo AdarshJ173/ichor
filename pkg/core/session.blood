@@ -1,0 +1,40 @@
+/// Search Linux's JSON format. Treat a saved file as untrusted, even inside a profile.
+namespace core.session
+
+pub const LIMIT: u64 = 512
+
+@derive(std.Json)
+pub struct Entry { pub url: str, pub title: str }
+
+@derive(std.Json)
+pub struct Shape { pub tabs: Vec<Entry> = [], pub active: u64 = 0 }
+
+/// Local files, inline documents and addresses carrying user info are never auto-opened.
+pub fn restorable(url: str) -> bool {
+    if url == "about:blank" { return true }
+    if url.len() > 8192 || url != core.address.clean(url) { return false }
+    let start: u64 = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { return false }
+    for i in start..url.len() {
+        let c = url.byte(i)
+        if c == '/' || c == '?' || c == '#' { return i > start }
+        if c == '@' || c == '\\' || c <= ' ' { return false }
+    }
+    start < url.len()
+}
+
+pub fn caption(text: str) -> str {
+    core.address.clean(text[0..text.floor_char_boundary(std.num.min(text.len(), 512))])
+}
+
+pub fn decode(text: str) -> Shape {
+    let saved = std.json.decode<Shape>(text) ?? Shape {}
+    let result = Shape {}
+    for i in 0..saved.tabs.len() {
+        if result.tabs.len() >= LIMIT { break }
+        let item = saved.tabs[i]
+        if !restorable(item.url) { continue }
+        if i <= saved.active { result.active = result.tabs.len() }
+        result.tabs.push(Entry { url: item.url.clone(), title: caption(item.title) })
+    }
+    result
+}
