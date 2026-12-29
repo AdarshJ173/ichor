@@ -3,7 +3,7 @@ namespace shell
 
 pub fn Browser.find_open(mut b: Browser) needs { gtkweb.Sys } {
     let .Some(at) = b.front() else { return }
-    if b.tabs[at].own() { if b.tabs[at].url == core.address.SETTINGS { gtkweb.Sys.focus(shell.ids.SET_FIND) }; return }
+    if b.tabs[at].own() { b.focus_page(); return }
     if b.field_open { b.dismiss() }
     if gtkweb.Sys.exists(shell.ids.FIND_BOX) == 0 { build_find() }
     b.finding = true

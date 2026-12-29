@@ -195,7 +195,7 @@ priv fn Browser.settings_act(mut b: Browser, key: core.options.Key) needs { gtkw
         .LetThrough => { b.prefs.open = []; b.preference(key, 0); b.arrange_settings() }
         .Cached => b.clear_data(0)
         .Signed => gtkweb.Sys.confirm(shell.ids.SET_CLEAR, "Clear cookies and site data?", "You will be signed out of every site, in all spaces.", "Clear", 1)
-        .Forget => gtkweb.Sys.confirm(shell.ids.SET_FORGET, "Forget where you were?", "The address field won’t know any page anymore. Your tabs, pins and favorites stay.", "Forget", 1)
+        .Forget => b.ask_forget()
         .Folder => gtkweb.Sys.ask_folder(shell.ids.SET_PAGE, b.folder())
         .Main => { let _done = gtkweb.Sys.default_browser(1); b.show_setting(.Main) }
         _ => ()

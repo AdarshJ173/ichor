@@ -2,7 +2,7 @@
 namespace core.commands
 
 @derive(Copy, Eq, Show)
-pub enum What { Ai, Todo, Downloads, Settings, Private, Space, Zen, Theme, Reopen, Clear }
+pub enum What { Ai, Todo, History, Downloads, Settings, Private, Space, Zen, Theme, Reopen, Clear }
 
 /// `takes` says what may follow the name.
 pub struct Command { pub name: str, pub what: What, pub icon: str, pub says: str, pub takes: str = "" }
@@ -13,6 +13,7 @@ pub fn all() -> Vec<Command> {
         Command { name: "todo", what: .Todo, icon: "list-todo", says: "Open your tasks, or write one down", takes: "buy milk tomorrow" },
         Command { name: "space", what: .Space, icon: "layers", says: "Go to another space", takes: "name" },
         Command { name: "private", what: .Private, icon: "hat-glasses", says: "Open a private tab", takes: "address or words" },
+        Command { name: "history", what: .History, icon: "clock", says: "Every page you were on, by day", takes: "words to find" },
         Command { name: "downloads", what: .Downloads, icon: "download", says: "Show what you downloaded" },
         Command { name: "zen", what: .Zen, icon: "leaf", says: "Only the page, everything else hides" },
         Command { name: "theme", what: .Theme, icon: "sun-moon", says: "Switch between light and dark" },

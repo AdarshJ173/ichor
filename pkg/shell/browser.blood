@@ -79,6 +79,10 @@ pub struct Browser {
     pub past: core.history.Past = core.history.Past {}
     pub past_read: bool = false
     pub unsaved: Vec<str> = []
+    /// The history page: the words searched for, how many rows it may have, and the page each one leads to.
+    pub past_words: str = ""
+    pub past_most: u64 = 0
+    pub past_rows: Vec<str> = []
     /// The bar that finds words in the page, and the words in it.
     pub finding: bool = false
     pub find_words: str = ""
@@ -187,6 +191,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && key == ',' { b.settings() }
     else if ctrl && key == ' ' { b.ai_toggle() }
     else if ctrl && key == 'f' { b.find_open() }
+    else if ctrl && key == 'h' { b.open_past() }
     else if key == shell.chrome.F3 || (ctrl && key == 'g') || key == shell.chrome.ENTER { b.find_step(shift) }
     else if key == shell.chrome.F10 { gtkweb.Sys.unroll(shell.ids.MENU) }
     else if ctrl && key == 'j' { gtkweb.Sys.unroll(shell.ids.FILES) }
@@ -257,6 +262,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_setting(ev.id) { b.settings_typing(ev.id, text) }
             else if ev.id == shell.ids.AI_FIELD { b.ai_typing(text) }
             else if ev.id == shell.ids.FIND_FIELD { b.find_typing(text) }
+            else if ev.id == shell.ids.PAST_FIND { b.past_typing(text) }
             else if ev.id == shell.ids.EDIT_NAME { b.edit_name(text) }
         }
         gtkweb.EV_AI => b.ai_heard(ev.id, ev.a, text)
@@ -288,6 +294,8 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_setting(ev.id) { b.settings_click(ev.id) }
             else if shell.ids.is_ai(ev.id) { b.ai_click(ev.id) }
             else if shell.ids.is_find(ev.id) { b.find_click(ev.id) }
+            else if ev.id == shell.ids.PAST_OPEN { b.open_past() }
+            else if shell.ids.is_past(ev.id) { b.past_click(ev.id) }
             else if shell.ids.is_hit(ev.id) { b.take_hit(((ev.id - shell.ids.HIT) / shell.ids.HIT_BLOCK).to_u64()) }
             else { b.click(ev.id) }
         }

@@ -272,4 +272,22 @@ pub const FIND_COUNT: u32 = 0x7000_0002
 pub const FIND_BACK: u32 = 0x7000_0003
 pub const FIND_NEXT: u32 = 0x7000_0004
 pub const FIND_SHUT: u32 = 0x7000_0005
-pub fn is_find(id: u32) -> bool { id >= FIND_BOX }
+pub fn is_find(id: u32) -> bool { id >= FIND_BOX && id < PAST_PAGE }
+
+/// The history page, and a block of four for each row.
+pub const PAST_PAGE: u32 = 0x7100_0000
+pub const PAST_FIND: u32 = 0x7100_0001
+pub const PAST_HOLD: u32 = 0x7100_0002
+pub const PAST_LIST: u32 = 0x7100_0003
+pub const PAST_MORE: u32 = 0x7100_0004
+pub const PAST_CLEAR: u32 = 0x7100_0005
+pub const PAST_NONE: u32 = 0x7100_0006
+pub const PAST_OPEN: u32 = 0x7100_0007
+pub const PAST_ROWS: u32 = 0x7100_0100
+pub const PAST_BLOCK: u32 = 4
+pub const PAST_ROW: u32 = 0
+pub const PAST_ICON: u32 = 1
+pub const PAST_GONE: u32 = 2
+pub fn past(row: u32, part: u32) -> u32 { PAST_ROWS + row * PAST_BLOCK + part }
+pub fn past_part(id: u32) -> u32 { (id - PAST_ROWS) % PAST_BLOCK }
+pub fn is_past(id: u32) -> bool { id >= PAST_PAGE }

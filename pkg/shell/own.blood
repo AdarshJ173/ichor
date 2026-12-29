@@ -6,12 +6,13 @@ pub struct Own { pub title: str, pub icon: str, pub view: u32, pub focus: u32 }
 /// What stands behind an address of ours.
 pub fn own_page(url: str) -> Own {
     if url == core.address.SETTINGS { Own { title: "Settings", icon: "settings", view: shell.ids.SET_PAGE, focus: shell.ids.SET_FIND } }
+    else if url == core.address.HISTORY { Own { title: "History", icon: "clock", view: shell.ids.PAST_PAGE, focus: shell.ids.PAST_FIND } }
     else { Own { title: "To-do", icon: "list-todo", view: shell.ids.TODO_PAGE, focus: shell.ids.TODO_ADD } }
 }
 
 /// Goes to one of them: in the tab of this space that has it already, or in a new one. Closing it leads back.
 pub fn Browser.open_own(mut b: Browser, url: str) needs { gtkweb.Sys } {
-    if b.private_window && url == core.address.TODO { gtkweb.Sys.toast("Your tasks are in the normal window"); return }
+    if b.private_window && url != core.address.SETTINGS { gtkweb.Sys.toast("Your ${if url == core.address.TODO { "tasks are" } else { "history is" }} in the normal window"); return }
     let from = if b.front() is .Some(i) { b.tabs[i].key } else { 0 }
     for i in b.strip() {
         if b.tabs[i].url != url { continue }
@@ -27,7 +28,7 @@ pub fn Browser.open_own(mut b: Browser, url: str) needs { gtkweb.Sys } {
 
 /// Builds the page when it is first looked at.
 pub fn Browser.wake_own(mut b: Browser, url: str) needs { gtkweb.Sys } {
-    if url == core.address.SETTINGS { b.wake_settings() } else { b.todo_wake() }
+    if url == core.address.SETTINGS { b.wake_settings() } else if url == core.address.HISTORY { b.wake_past() } else { b.todo_wake() }
 }
 
 pub fn Browser.open_todo(mut b: Browser) needs { gtkweb.Sys } {

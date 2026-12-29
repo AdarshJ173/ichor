@@ -243,6 +243,7 @@ pub fn all() -> Vec<Item> {
         keys("Window", "Zen mode", "Ctrl Alt Z"),
         keys("Window", "Light or dark", "Ctrl Shift L"),
         keys("Window", "Downloads", "Ctrl J"),
+        keys("Window", "History", "Ctrl H"),
         keys("Window", "Settings", "Ctrl ,"),
         keys("Window", "Menu", "F10"),
         keys("Window", "Fullscreen", "F11"),
