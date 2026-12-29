@@ -134,3 +134,23 @@ test "a saved list comes back, and a damaged one is no empty one" {
     assert odd.tasks[0].id != odd.tasks[1].id
     assert odd.tasks[0].stage == core.todo.OPEN && odd.tasks[0].due == 0
 }
+
+test "speaking or typing a task can give it a time and a date in either order" {
+    let d = core.todo.read("Review the project notes tomorrow at 5.30 p.m.", TODAY)
+    assert d.text == "Review the project notes" && d.due == TODAY + 1 && d.minute == 1050
+    let b = core.todo.read("Call Sam at 9:15 tomorrow !!", TODAY)
+    assert b.due == TODAY + 1 && b.minute == 555 && b.important && b.urgent && b.text == "Call Sam"
+    let a = core.todo.read("Remind me to call Dad in ten minutes.", TODAY)
+    assert a.text == "call Dad" && a.delay == 600 && a.minute < 0
+    assert core.todo.read("Build at 25:87", TODAY).text == "Build at 25:87"
+    assert core.todo.read("Plan 1.20", TODAY).minute == -1
+}
+
+test "reminder tickets survive reordering and loading but completing cancels them" {
+    let s = some()
+    let _id = s.add(core.todo.Draft { text: "A", alarm: 1_800_000_012, ticket: 987654 }, 100)
+    let saved = core.todo.decode(std.json.encode(s)) ?? core.todo.Shape {}
+    assert saved.tasks[0].ticket == 987654 && saved.tasks[0].alarm == 1_800_000_012
+    saved.tasks[0].advance(core.todo.DONE, 200)
+    assert saved.tasks[0].alarm == 0 && saved.tasks[0].ticket == 0
+}

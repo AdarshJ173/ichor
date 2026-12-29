@@ -1,0 +1,123 @@
+/// Clock phrases at the end of a task. A number alone never becomes a time.
+/// The local time zone, current clock and actual scheduling stay outside the parser.
+namespace core.reminders
+
+@derive(Copy, Eq, Show)
+pub struct Time { pub minute: i64 = -1, pub delay: i64 = 0, pub count: u64 }
+
+pub fn tidy(word: str) -> str {
+    let end = word.len()
+    while end > 0 && (word.byte(end - 1) == '.' || word.byte(end - 1) == ',') { end -= 1 }
+    core.address.lower(word[0..end])
+}
+
+priv fn back(words: Vec<str>, n: u64) -> str {
+    if words.len() < n { "" } else { tidy(words[words.len() - n]) }
+}
+
+priv fn number(s: str) -> i64 {
+    if s.is_empty() { return -1 }
+    if s.len() <= 3 && s.byte(0) >= '0' && s.byte(0) <= '9' { return (std.num.parse_u64(s) ?? 9999).to_i64() }
+    match s {
+        "zero" => 0
+        "one" | "a" | "an" => 1
+        "two" => 2
+        "three" => 3
+        "four" => 4
+        "five" => 5
+        "six" => 6
+        "seven" => 7
+        "eight" => 8
+        "nine" => 9
+        "ten" => 10
+        "eleven" => 11
+        "twelve" => 12
+        "thirteen" => 13
+        "fourteen" => 14
+        "fifteen" => 15
+        "sixteen" => 16
+        "seventeen" => 17
+        "eighteen" => 18
+        "nineteen" => 19
+        "twenty" => 20
+        "thirty" => 30
+        "forty" => 40
+        "forty-five" => 45
+        "fifty" => 50
+        _ => -1
+    }
+}
+
+pub fn suffix(words: Vec<str>) -> Option<Time> {
+    let n: u64 = 1
+    let word = back(words, n)
+    let unit: i64 = match word {
+        "seconds" | "second" | "sec" | "secs" => 1
+        "minutes" | "minute" | "min" | "mins" => 60
+        "hours" | "hour" | "hr" | "hrs" => 3600
+        _ => 0
+    }
+    if unit != 0 {
+        let q = number(back(words, 2))
+        if q > 0 && q < 1000 && back(words, 3) == "in" { return .Some(Time { delay: q * unit, count: 3 }) }
+        return .None
+    }
+    let am = word.ends_with("am") || word.ends_with("a.m")
+    let pm = word.ends_with("pm") || word.ends_with("p.m")
+    if am || pm {
+        let cut: u64 = if word.ends_with(".m") { 3 } else { 2 }
+        word = word[0..word.len() - cut].clone()
+        if word.is_empty() { n += 1; word = back(words, n) }
+    }
+    let prefix = word.starts_with("@")
+    if prefix { word = word[1..].clone() }
+    let hour: i64 = -1
+    let minute: i64 = 0
+    let parts = word.replace(".", ":").split(":")
+    if word == "noon" || word == "midnight" {
+        if am || pm { return .None }
+        hour = if word == "noon" { 12 } else { 0 }
+    } else if parts.len() == 2 && parts[1].len() == 2 {
+        hour = number(parts[0])
+        minute = number(parts[1])
+    } else if parts.len() == 1 {
+        hour = number(word)
+        if hour >= 10 && hour < 60 && (am || pm) && number(back(words, n + 1)) > 0 {
+            minute = hour
+            n += 1
+            hour = number(back(words, n))
+        }
+    }
+    if minute < 0 || minute >= 60 || hour < 0 || hour >= 24 { return .None }
+    let at = back(words, n + 1)
+    if at == "at" || at == "@" { n += 1 }
+    else if !am && !pm && !prefix && !word.contains(":") { return .None }
+    if am || pm {
+        if hour == 0 || hour > 12 { return .None }
+        hour = hour % 12 + (if pm { 12 } else { 0 })
+    }
+    .Some(Time { minute: hour * 60 + minute, count: n })
+}
+
+pub fn clock(minute: i64) -> str {
+    let hour = minute / 60
+    let m = minute % 60
+    let h = if hour % 12 == 0 { 12 } else { hour % 12 }
+    let zero = if m < 10 { "0" } else { "" }
+    let period = if hour < 12 { "AM" } else { "PM" }
+    "$h:$zero$m $period"
+}
+
+test "typed and spoken clock forms" {
+    for word in ["at 17:30", "5:30 pm", "at 5.30 p.m.", "at five thirty PM.", "@17:30", "17:30"] {
+        let when = suffix("do $word".split(" ")) ?? Time { count: 0 }
+        assert when.minute == 1050
+        assert when.count == word.split(" ").len()
+    }
+    assert clock(0) == "12:00 AM" && clock(725) == "12:05 PM"
+    assert clock(1147) == "7:07 PM"
+    assert (suffix("in ten minutes.".split(" ")) ?? Time { count: 0 }).delay == 600
+    for text in ["buy 12", "version 1.20", "at 5:70", "in 0 minutes", "call Sam", "25:00", "25pm", "at 0pm", "example.com"] {
+        assert suffix(text.split(" ")).is_none()
+    }
+}
