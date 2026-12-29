@@ -1,0 +1,110 @@
+/// Long downloads come over several connections. The engine begins every one of them; when it turns out to take a
+/// while, Ichor's own loader goes on from there. If the server doesn't play along, the engine just carries on.
+namespace shell
+
+/// Asks a few times per second whether a running download is worth more connections.
+pub fn Browser.consider(mut b: Browser, at: u64, took: i64) needs { gtkweb.Sys } {
+    let d = b.files[at]
+    if d.tried || d.job == 0 || took < 500_000 { return }
+    let speed = d.got * 1_000_000 / took.to_u64()
+    if !core.parallel.worthwhile(d.file.size, d.got, speed) { return }
+    let job = d.job
+    let path = d.file.path.clone()
+    b.files[at].tried = true
+    b.files[at].speed = speed
+    b.files[at].pull = gtkweb.Sys.pull_open(job, path)
+}
+
+/// The loader has news about one of its parts.
+pub fn Browser.pull_event(mut b: Browser, ev: gtkweb.RawEvent) needs { gtkweb.Sys } {
+    let found: Option<u64> = .None
+    for i in 0..b.files.len() { if b.files[i].pull == ev.id { found = .Some(i) } }
+    let .Some(at) = found else { return }
+    let part = (ev.b & 0xFFFF_FFFF).to_u32()
+    let now = gtkweb.Sys.ticks()
+    match ev.a {
+        gtkweb.PULL_READY => {
+            let had = gtkweb.Sys.pull_adopt(ev.id)
+            b.files[at].had = had
+            b.files[at].plan = core.parallel.plan(b.files[at].file.size, had, b.files[at].speed, now)
+            b.files[at].planned = true
+        }
+        gtkweb.PULL_COPIED => { b.files[at].copied = true }
+        gtkweb.PULL_DONE => b.files[at].plan.done(part)
+        gtkweb.PULL_BROKE => b.files[at].plan.broke(part, false, now)
+        gtkweb.PULL_REFUSED => b.files[at].plan.broke(part, true, now)
+        gtkweb.PULL_DISK => { b.drop_pull(at, "No room left on the disk"); return }
+        _ => ()
+    }
+    b.pull_on(at)
+}
+
+/// Looks how far its parts are, and does what follows from it.
+pub fn Browser.pull_tick(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if !b.files[at].planned { return }
+    let seen = Vec.filled<i64>(2 * core.parallel.MOST + 2, 0)
+    let n = gtkweb.Sys.pull_look(b.files[at].pull, mut seen)
+    for i in 0..n { b.files[at].plan.saw(seen[2 * i].to_u32(), seen[2 * i + 1].to_u64()) }
+    let orders = b.files[at].plan.look(gtkweb.Sys.ticks())
+    b.obey(at, orders)
+    b.pull_on(at)
+}
+
+priv fn Browser.obey(b: Browser, at: u64, orders: Vec<core.parallel.Order>) needs { gtkweb.Sys } {
+    let pull = b.files[at].pull
+    for o in orders {
+        match o {
+            .Fetch { part, lane, from, to } => gtkweb.Sys.pull_part(pull, part, lane, from, to)
+            .Cut { part, to } => gtkweb.Sys.pull_cut(pull, part, to)
+            .Drop { part } => gtkweb.Sys.pull_cut(pull, part, 0)
+        }
+    }
+}
+
+pub fn Browser.pull_on(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if !b.files[at].planned { return }
+    let orders = b.files[at].plan.hand(gtkweb.Sys.ticks())
+    b.obey(at, orders)
+    let came = b.files[at].plan.here > b.files[at].had
+    if b.files[at].job != 0 && came && b.files[at].copied {
+        // It works, so the engine can stop. Its last word tells when it has cleaned up behind itself.
+        let job = b.files[at].job
+        b.files[at].job = 0
+        b.files[at].aside = job
+        gtkweb.Sys.fetch_stop(job)
+    }
+    let refused = !came && b.files[at].plan.parts.is_empty() && b.files[at].plan.strikes > 0 && b.files[at].job != 0
+    if refused || b.files[at].plan.lost() { b.drop_pull(at, ""); return }
+    if b.files[at].plan.over() && b.files[at].copied && b.files[at].aside == 0 && b.files[at].job == 0 { b.pull_done(at) }
+}
+
+/// The loader gives up. If the engine still has the file, that goes on as if nothing had been.
+pub fn Browser.drop_pull(mut b: Browser, at: u64, why: str) needs { gtkweb.Sys } {
+    gtkweb.Sys.pull_stop(b.files[at].pull)
+    b.files[at].pull = 0
+    b.files[at].planned = false
+    if b.files[at].job != 0 { return }
+    b.files[at].file.path = ""
+    let got = core.downloads.size_text(b.files[at].plan.here)
+    let all = core.downloads.size_text(b.files[at].file.size)
+    b.over(at, if why.is_empty() { "Broke off after $got of $all" } else { why })
+}
+
+priv fn Browser.pull_done(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    let folder = downloads_folder()
+    let name = b.files[at].file.name.clone()
+    let path = b.files[at].file.path.clone()
+    let n: u64 = 0
+    while gtkweb.Sys.pull_finish(b.files[at].pull, path) == 0 {
+        // Something else took the name while this was coming in.
+        n += 1
+        if n == 1000 { b.drop_pull(at, "Can’t write to the downloads folder"); return }
+        path = "$folder/${core.downloads.numbered(name, n)}"
+        while n < 999 && (gtkweb.Sys.file_there(path) != 0 || b.is_taken(path)) { n += 1; path = "$folder/${core.downloads.numbered(name, n)}" }
+    }
+    b.files[at].file.name = core.downloads.leaf(path)
+    b.files[at].file.path = path
+    b.files[at].pull = 0
+    b.files[at].planned = false
+    b.file_done(at, b.files[at].file.size.to_i64())
+}

@@ -27,6 +27,15 @@ pub struct Download {
     pub there: bool = true
     /// The list has been looked at since it arrived.
     pub seen: bool = false
+    /// Ichor's own loader has taken it over or is trying to, under this number. See `pull.blood`.
+    pub pull: u32 = 0
+    pub tried: bool = false
+    pub planned: bool = false
+    pub plan: core.parallel.Plan
+    /// How much the engine brought before, whether that has been copied, and its job while it cleans up.
+    pub had: u64 = 0
+    pub copied: bool = false
+    pub aside: u32 = 0
 }
 
 /// The timer that looks how far they are.
@@ -34,6 +43,9 @@ pub const TICK: u32 = 14
 priv const TICK_MS: u32 = 300
 
 pub fn Download.running(d: Download) -> bool { d.file.state == core.downloads.WAITING || d.file.state == core.downloads.RUNNING }
+
+/// Somebody is still working on it.
+pub fn Download.busy(d: Download) -> bool { d.job != 0 || d.pull != 0 }
 
 /// How far it is, or -1 when there is no telling.
 pub fn Download.thousandths(d: Download) -> i32 {
@@ -65,7 +77,7 @@ pub fn Browser.restore_files(mut b: Browser) needs { gtkweb.Sys } {
         if f.state == core.downloads.FAILED && !f.path.is_empty() { gtkweb.Sys.fetch_wipe(f.path, 0) }
         let number = b.next_file
         b.next_file += 1
-        b.files.push(Download { number, file: f.clone(), seen: true })
+        b.files.push(Download { number, file: f.clone(), seen: true, plan: core.parallel.plan(0, 0, 0, 0) })
         shell.shelf.add(b.files[b.files.len() - 1])
     }
     b.count_files()
@@ -83,7 +95,7 @@ priv fn Browser.save_files(b: Browser) needs { gtkweb.Sys } {
 priv fn Browser.count_files(mut b: Browser) needs { gtkweb.Sys } {
     let i: u64 = 0
     while b.files.len() > core.downloads.LIMIT && i < b.files.len() {
-        if b.files[i].job != 0 { i += 1; continue }
+        if b.files[i].busy() { i += 1; continue }
         b.drop_file(i)
     }
     gtkweb.Sys.visible(shell.ids.FILES_EMPTY, if b.files.is_empty() { 1 } else { 0 })
@@ -98,7 +110,7 @@ priv fn Browser.drop_file(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 /// Takes everything out of the list that is over.
 pub fn Browser.clear_files(mut b: Browser) needs { gtkweb.Sys } {
     let i: u64 = 0
-    while i < b.files.len() { if b.files[i].job != 0 { i += 1 } else { b.drop_file(i) } }
+    while i < b.files.len() { if b.files[i].busy() { i += 1 } else { b.drop_file(i) } }
     b.count_files()
     b.show_ring()
     b.save_files()
@@ -108,7 +120,11 @@ pub fn Browser.clear_files(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.file_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
     if ev.a == gtkweb.FILE_STARTED { b.file_started(ev.id, (ev.b & 0xFFFF_FFFF).to_u32(), ev.b >> 32, text); return }
     let found: Option<u64> = .None
-    for i in 0..b.files.len() { if b.files[i].job == ev.id { found = .Some(i) } }
+    for i in 0..b.files.len() {
+        if b.files[i].job == ev.id { found = .Some(i) }
+        // The engine has let go of one that Ichor's loader took over.
+        if b.files[i].aside == ev.id && (ev.a == gtkweb.FILE_FAILED || ev.a == gtkweb.FILE_DONE) { b.files[i].aside = 0; b.pull_on(i); return }
+    }
     let .Some(at) = found else { return }
     match ev.a {
         gtkweb.FILE_ANSWERED => b.file_answered(at, ev.b, text)
@@ -155,7 +171,7 @@ priv fn Browser.expect(mut b: Browser, job: u32, url: str, site: str, hidden: bo
         name: core.downloads.safe_name("", url, ""), url: if core.session.restorable(url) { url.clone() } else { "" },
         site: site.clone(), state: core.downloads.WAITING, at: gtkweb.Sys.now(),
     }
-    b.files.push(Download { number, job, file, ephemeral: hidden, tab, jar })
+    b.files.push(Download { number, job, file, ephemeral: hidden, tab, jar, plan: core.parallel.plan(0, 0, 0, 0) })
     shell.shelf.add(b.files[b.files.len() - 1])
     shell.shelf.draw(b.files[b.files.len() - 1])
     b.count_files()
@@ -228,8 +244,8 @@ priv fn Browser.accept(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 }
 
 /// Another one on its way already has this name.
-priv fn Browser.is_taken(b: Browser, path: str) -> bool {
-    for d in b.files { if d.job != 0 && d.file.path == path { return true } }
+pub fn Browser.is_taken(b: Browser, path: str) -> bool {
+    for d in b.files { if d.busy() && d.file.path == path { return true } }
     false
 }
 
@@ -243,8 +259,9 @@ pub fn Browser.open_folder(b: Browser) needs { gtkweb.Sys } {
     if gtkweb.Sys.file_do(downloads_folder(), gtkweb.OPEN_FILE) == 0 { gtkweb.Sys.toast("Nothing has been downloaded yet") }
 }
 
-priv fn Browser.file_done(mut b: Browser, at: u64, size: i64) needs { gtkweb.Sys } {
+pub fn Browser.file_done(mut b: Browser, at: u64, size: i64) needs { gtkweb.Sys } {
     b.files[at].job = 0
+    if b.files[at].pull != 0 { gtkweb.Sys.pull_stop(b.files[at].pull); b.files[at].pull = 0 }
     let all = b.files[at].file.size
     if all > 0 && size.to_u64() < all {
         // The engine calls it finished, but the server promised more.
@@ -280,8 +297,11 @@ pub fn Browser.open_said(mut b: Browser) needs { gtkweb.Sys } {
     if b.said.len() == 1 { b.open_file(b.said[0], false) } else { gtkweb.Sys.unroll(shell.ids.FILES) }
 }
 
-priv fn Browser.file_failed(mut b: Browser, at: u64, code: i64) needs { gtkweb.Sys } {
+pub fn Browser.file_failed(mut b: Browser, at: u64, code: i64) needs { gtkweb.Sys } {
     b.files[at].job = 0
+    // The engine's connection broke, but the loader has everything it needs to go on alone.
+    if code != gtkweb.FILE_CANCELLED && b.files[at].planned && b.files[at].copied { b.pull_on(at); return }
+    if b.files[at].pull != 0 { gtkweb.Sys.pull_stop(b.files[at].pull); b.files[at].pull = 0 }
     if !b.files[at].file.path.is_empty() { gtkweb.Sys.fetch_wipe(b.files[at].file.path, 0) }
     b.files[at].file.path = ""
     if code == gtkweb.FILE_CANCELLED {
@@ -295,7 +315,7 @@ priv fn Browser.file_failed(mut b: Browser, at: u64, code: i64) needs { gtkweb.S
     b.over(at, "")
 }
 
-priv fn Browser.over(mut b: Browser, at: u64, why: str) needs { gtkweb.Sys } {
+pub fn Browser.over(mut b: Browser, at: u64, why: str) needs { gtkweb.Sys } {
     b.files[at].file.state = core.downloads.FAILED
     b.files[at].doubt = why.clone()
     shell.shelf.draw(b.files[at])
@@ -311,8 +331,13 @@ pub fn Browser.tick(mut b: Browser) needs { gtkweb.Sys } {
     for i in 0..b.files.len() {
         if !b.files[i].running() { continue }
         busy = true
-        if b.files[i].file.state != core.downloads.RUNNING || gtkweb.Sys.fetch_state(b.files[i].job, mut state) == 0 { continue }
-        let got = state[0].to_u64()
+        if b.files[i].file.state != core.downloads.RUNNING { continue }
+        if b.files[i].pull != 0 { b.pull_tick(i) }
+        if !b.files[i].running() { continue }
+        let got: u64 = b.files[i].got
+        // What the engine had beyond the part that was copied is fetched once more, but that is nobody's business.
+        if b.files[i].job == 0 { if b.files[i].plan.here > got { got = b.files[i].plan.here } }
+        else if gtkweb.Sys.fetch_state(b.files[i].job, mut state) != 0 { got = state[0].to_u64(); b.consider(i, state[1]) }
         let more = if got > b.files[i].got { got - b.files[i].got } else { 0 }
         b.files[i].speed = core.downloads.smooth(b.files[i].speed, more * 1000 / TICK_MS.to_u64())
         b.files[i].got = got
@@ -378,9 +403,14 @@ pub fn Browser.file_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.FILE_YES => b.allow(number)
         shell.ids.FILE_AGAIN => b.fetch_again(number)
         shell.ids.FILE_SHOW => b.show_file(at)
-        shell.ids.FILE_NO => { if b.files[at].job != 0 { gtkweb.Sys.fetch_stop(b.files[at].job) } else { b.forget_file(at) } }
+        shell.ids.FILE_NO => { if b.files[at].busy() { b.stop_file(at) } else { b.forget_file(at) } }
         _ => ()
     }
+}
+
+priv fn Browser.stop_file(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    // The engine answers when it has stopped. Ichor's own loader stops at once.
+    if b.files[at].job != 0 { gtkweb.Sys.fetch_stop(b.files[at].job) } else { b.file_failed(at, gtkweb.FILE_CANCELLED) }
 }
 
 priv fn Browser.forget_file(mut b: Browser, at: u64) needs { gtkweb.Sys } {
@@ -440,10 +470,10 @@ pub fn Browser.file_menu(b: Browser, id: u32, x: i32, y: i32) needs { gtkweb.Sys
     let source: Vec<str> = []
     if !d.file.url.is_empty() {
         source.push(shell.menus.item("Copy download link", shell.menus.FILE_LINK))
-        if d.job == 0 { source.push(shell.menus.item("Download again", shell.menus.FILE_AGAIN)) }
+        if !d.busy() { source.push(shell.menus.item("Download again", shell.menus.FILE_AGAIN)) }
     }
     let end: Vec<str> = []
-    if d.job == 0 { end.push(shell.menus.item("Remove from this list", shell.menus.FILE_FORGET)) }
+    if !d.busy() { end.push(shell.menus.item("Remove from this list", shell.menus.FILE_FORGET)) }
     if there { end.push(shell.menus.item("Move file to trash", shell.menus.FILE_TRASH)) }
     if use.is_empty() && source.is_empty() && end.is_empty() { return }
     gtkweb.Sys.popup(id, x, y, shell.menus.menu([shell.menus.section(use), shell.menus.section(source), shell.menus.section(end)]), [])
@@ -477,8 +507,9 @@ pub fn Browser.leave(mut b: Browser) needs { gtkweb.Sys } {
 /// The last thing before Ichor ends: nothing half finished stays behind.
 pub fn Browser.stop_files(mut b: Browser) needs { gtkweb.Sys } {
     for i in 0..b.files.len() {
-        if b.files[i].job == 0 { continue }
-        gtkweb.Sys.fetch_stop(b.files[i].job)
+        if !b.files[i].busy() { continue }
+        if b.files[i].pull != 0 { gtkweb.Sys.pull_stop(b.files[i].pull); b.files[i].pull = 0 }
+        if b.files[i].job != 0 { gtkweb.Sys.fetch_stop(b.files[i].job) }
         if !b.files[i].file.path.is_empty() { gtkweb.Sys.fetch_wipe(b.files[i].file.path, 0) }
         b.files[i].file.path = ""
         b.files[i].file.state = core.downloads.STOPPED

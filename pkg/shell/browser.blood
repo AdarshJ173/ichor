@@ -164,6 +164,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_PREF => { if ev.a == 4 { b.custom_engine(text) } else { b.preference(ev.a.to_u32(), ev.b.to_u32()) } }
         gtkweb.EV_CLOSE => { b.leave() }
         gtkweb.EV_FILE => { b.file_event(ev, text) }
+        gtkweb.EV_PULL => { b.pull_event(ev) }
         gtkweb.EV_KEY => { b.key(ev.a.to_u32(), ev.b.to_u32()) }
         gtkweb.EV_ENTER => {
             if ev.id == shell.ids.FIELD { b.go(text) }

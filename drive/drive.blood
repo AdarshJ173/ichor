@@ -21,7 +21,7 @@ pub struct TabState { pub key: u32, pub kind: u32, pub space: u32, pub home: str
 
 /// `state` is one of the numbers in `core.downloads`.
 @derive(std.Json)
-pub struct FileState { pub number: u32, pub name: str, pub path: str, pub url: str, pub site: str, pub state: u32, pub size: u64, pub got: u64, pub note: str, pub there: bool, pub ephemeral: bool }
+pub struct FileState { pub number: u32, pub name: str, pub path: str, pub url: str, pub site: str, pub state: u32, pub size: u64, pub got: u64, pub note: str, pub there: bool, pub ephemeral: bool, pub lanes: u64, pub good: u64, pub most: u64, pub ours: bool }
 
 /// `active` and `strip` are places in `tabs`. With nothing on screen `active` is the number of tabs.
 @derive(std.Json)
@@ -128,6 +128,6 @@ priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
         key: t.key, kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone(), zoom: t.zoom, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, crashed: t.crashed, ephemeral: t.ephemeral, blocked: gtkweb.Sys.blocked(shell.ids.of(t.key, shell.ids.PART_VIEW)),
     } for t in b.tabs]
     let spaces = [SpaceState { id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart } for s in b.spaces]
-    let files = [FileState { number: d.number, name: d.file.name.clone(), path: d.file.path.clone(), url: d.file.url.clone(), site: d.file.site.clone(), state: d.file.state, size: d.file.size, got: d.got, note: d.note(), there: d.there, ephemeral: d.ephemeral } for d in b.files]
+    let files = [FileState { number: d.number, name: d.file.name.clone(), path: d.file.path.clone(), url: d.file.url.clone(), site: d.file.site.clone(), state: d.file.state, size: d.file.size, got: d.got, note: d.note(), there: d.there, ephemeral: d.ephemeral, lanes: d.plan.parts.len(), good: d.plan.good, most: d.plan.most, ours: d.planned } for d in b.files]
     State { tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
 }
