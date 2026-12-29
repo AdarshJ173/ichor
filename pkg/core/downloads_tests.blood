@@ -1,0 +1,70 @@
+namespace core.downloads
+
+test "a page can't choose where its file goes or hide it" {
+    assert safe_name("../../.bashrc", "", "") == "_.._.bashrc"
+    assert safe_name("/etc/passwd", "", "") == "_etc_passwd"
+    assert safe_name("..\\..\\x.txt", "", "") == "_.._x.txt"
+    assert safe_name(".hidden", "", "") == "hidden"
+    assert safe_name("..", "", "") == "download"
+    assert safe_name("a\u{0}b\nc.txt", "", "") == "abc.txt"
+    // This one shows up as "invoicexe.pdf" when its direction mark is left in.
+    assert safe_name("invoice\u{202E}fdp.exe", "", "") == "invoicefdp.exe"
+    assert safe_name("What? \"Now\": 1/2.pdf", "", "") == "What_ _Now__ 1_2.pdf"
+    assert safe_name("naïve file.pdf", "", "") == "naïve file.pdf"
+}
+
+test "a file without a name gets one from its address and its kind" {
+    assert safe_name("", "https://example.org/a/My%20photo.png?size=2", "") == "My photo.png"
+    assert safe_name("", "https://example.org/a%2F..%2Fb.txt", "") == "a_.._b.txt"
+    assert safe_name("", "https://example.org/", "application/pdf") == "download.pdf"
+    assert safe_name("", "https://example.org", "") == "download"
+    assert safe_name("", "data:text/plain,hello", "text/plain") == "download.txt"
+    assert safe_name("export", "https://example.org/export", "text/csv") == "export.csv"
+    assert safe_name("photo.jpeg", "", "image/png") == "photo.jpeg"
+}
+
+test "long names keep their ending" {
+    let long = safe_name("${"ä".repeat(300)}.tar.gz", "", "")
+    assert long.len() <= 200 && long.ends_with("ä.tar.gz")
+    assert safe_name("x".repeat(400), "", "").len() == 200
+    assert brief("a-very-long-name-for-a-report.pdf", 24) == "a-very-long-name…port.pdf"
+    assert brief("short.pdf", 24) == "short.pdf"
+}
+
+test "a second file of the same name gets a number" {
+    assert numbered("photo.png", 0) == "photo.png"
+    assert numbered("photo.png", 1) == "photo (1).png"
+    assert numbered("backup.tar.gz", 2) == "backup (2).tar.gz"
+    assert numbered("README", 1) == "README (1)"
+    assert numbered("v1. The start", 1) == "v1. The start (1)"
+}
+
+test "programs are told apart from documents" {
+    assert runs("setup.SH") && runs("tool.AppImage") && runs("x.pdf.desktop") && !runs("report.pdf") && !runs("README")
+    assert icon("a.PNG") == "image" && icon("b.tar.zst") == "file-archive" && icon("c.deb") == "package" && icon("d") == "file"
+    assert open_to_changes("http://example.org/a.zip") && !open_to_changes("https://example.org/a.zip") && !open_to_changes("http://127.0.0.1:80/a.zip")
+}
+
+test "sizes and times read the way people say them" {
+    assert size_text(0) == "0 B" && size_text(999) == "999 B" && size_text(1000) == "1 kB" && size_text(1250) == "1.2 kB"
+    assert size_text(2_430_000) == "2.4 MB" && size_text(10_000_000) == "10 MB" && size_text(13_900_000_000) == "13 GB"
+    assert size_text(u64.MAX).ends_with(" PB")
+    assert left_text(5) == "5 s left" && left_text(89) == "1 min left" && left_text(3600) == "1 h 0 min left"
+    assert progress_text(0, 0, 0) == "Starting…" && progress_text(5_000_000, 0, 9) == "5 MB so far"
+    assert progress_text(2_400_000, 10_000_000, 1_520_000) == "2.4 MB of 10 MB  ·  5 s left"
+    assert progress_text(12, 10, 1) == "12 B so far"
+    assert smooth(0, 100) == 100 && smooth(100, 200) == 125
+}
+
+test "the saved list is checked like anything else from disk" {
+    assert decode("junk").is_empty()
+    let list = decode(r#"{"files":[{"name":"x","path":"/home/a/Downloads/report.pdf","url":"https://example.org/r","state":2,"size":5},{"name":"../y","state":1},{"name":"z","state":2},{"path":"relative","state":2},{"name":"w","url":"javascript:alert(1)","state":77}]}"#)
+    assert list.len() == 3
+    assert list[0].name == "report.pdf" && list[0].state == DONE && list[0].url == "https://example.org/r"
+    assert list[1].name == "_y" && list[1].state == FAILED && list[1].path.is_empty()
+    assert list[2].url.is_empty() && list[2].state == FAILED
+    let many = Shape {}
+    for i in 0..LIMIT + 5 { many.files.push(Entry { path: "/d/$i.txt", state: DONE }) }
+    let kept = decode(std.json.encode(many))
+    assert kept.len() == LIMIT && kept[0].name == "5.txt"
+}

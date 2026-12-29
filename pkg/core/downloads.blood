@@ -1,0 +1,200 @@
+/// Files that pages hand out: a safe name for each, words about how it is going, and the list worth keeping.
+/// A name comes from a page, so it is never trusted: not to stay in its folder, not to be visible, not to be honest.
+namespace core.downloads
+
+/// How many the list remembers.
+pub const LIMIT: u64 = 100
+
+/// Asked for, but the server has not answered yet.
+pub const WAITING: u32 = 0
+pub const RUNNING: u32 = 1
+pub const DONE: u32 = 2
+pub const FAILED: u32 = 3
+/// The person stopped it.
+pub const STOPPED: u32 = 4
+/// It goes on when the person says so.
+pub const HELD: u32 = 5
+
+@derive(std.Json)
+pub struct Entry {
+    pub name: str = ""
+    /// Where it is or will be. Empty until that is known.
+    pub path: str = ""
+    pub url: str = ""
+    /// The host of the page that offered it.
+    pub site: str = ""
+    /// Bytes, or 0 when the server didn't say.
+    pub size: u64 = 0
+    pub state: u32 = 0
+    /// When it was asked for, in seconds since 1970.
+    pub at: i64 = 0
+}
+
+@derive(std.Json)
+pub struct Shape { pub files: Vec<Entry> = [] }
+
+/// The list of last time. What was still on its way then has not arrived.
+pub fn decode(json: str) -> Vec<Entry> {
+    let saved = std.json.decode<Shape>(json) ?? Shape {}
+    let out: Vec<Entry> = []
+    let skip: u64 = if saved.files.len() > LIMIT { saved.files.len() - LIMIT } else { 0 }
+    for i in skip..saved.files.len() {
+        let e = saved.files[i]
+        let placed = e.path.starts_with("/") && e.path.len() < 4096 && !e.path.contains("\u{0}")
+        if !placed && e.state == DONE { continue }
+        out.push(Entry {
+            name: if placed { leaf(e.path) } else { safe_name(e.name, "", "") },
+            path: if placed { e.path.clone() } else { "" },
+            url: if core.session.restorable(e.url) { e.url.clone() } else { "" },
+            site: core.session.short(e.site, 256), size: e.size, at: e.at,
+            state: if e.state == DONE || e.state == STOPPED { e.state } else { FAILED },
+        })
+    }
+    out
+}
+
+/// The last part of a path.
+pub fn leaf(path: str) -> str {
+    let slash = path.rfind("/") catch { NotFound { .. } => { return path.clone() } }
+    path[slash + 1..].clone()
+}
+
+/// A name that is safe to give a file: visible, inside its folder, and with an ending that fits its kind.
+pub fn safe_name(suggested: str, url: str, kind: str) -> str {
+    let name = tame(suggested)
+    if name.is_empty() { name = tame(from_address(url)) }
+    if name.is_empty() { name = "download" }
+    if ending(name) == name.len() { name.push(ending_for(kind)) }
+    let dot = ending(name)
+    if name.len() <= 200 { return name }
+    let tail = name[dot..].clone()
+    let head = name[0..name.floor_char_boundary(std.num.min(dot, 200 - tail.len()))]
+    "$head$tail"
+}
+
+/// Leaves out what can't be seen, replaces what other systems refuse, and never starts with a dot.
+priv fn tame(text: str) -> str {
+    let out = ""
+    for c in text.chars() {
+        if c < 0x20 || (c >= 0x7F && c < 0xA0) || c == 0x2028 || c == 0x2029 || core.address.is_invisible(c) { continue }
+        let refused = c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|'
+        std.text.push_scalar(mut out, if refused { '_' } else { c })
+    }
+    out.trim_bytes({ b => b == '.' || b == ' ' })
+}
+
+/// The last part of a web address, for files that come without a name.
+priv fn from_address(url: str) -> str {
+    let start: u64 = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { return "" }
+    let end = start
+    while end < url.len() && url.byte(end) != '?' && url.byte(end) != '#' { end += 1 }
+    let path = url[start..end].clone()
+    if !path.contains("/") { return "" }
+    let out = ""
+    std.enc.push_percent_decode_lossy(mut out, leaf(path))
+    out
+}
+
+/// Where the ending of a name begins: `.pdf`, `.tar.gz`. The length of the name when it has none.
+pub fn ending(name: str) -> u64 {
+    let dot = name.rfind(".") ?? name.len()
+    if dot == 0 || dot + 1 >= name.len() || name.len() - dot > 14 || name[dot..].contains(" ") { return name.len() }
+    if dot > 4 && name[0..dot].ends_with(".tar") { dot - 4 } else { dot }
+}
+
+/// `photo.png`, `photo (1).png`, `photo (2).png`.
+pub fn numbered(name: str, n: u64) -> str {
+    if n == 0 { return name.clone() }
+    let dot = ending(name)
+    "${name[0..dot]} ($n)${name[dot..]}"
+}
+
+priv fn ending_for(kind: str) -> str {
+    match kind {
+        "image/jpeg" => ".jpg"
+        "image/png" => ".png"
+        "image/webp" => ".webp"
+        "image/gif" => ".gif"
+        "image/avif" => ".avif"
+        "image/svg+xml" => ".svg"
+        "application/pdf" => ".pdf"
+        "application/zip" => ".zip"
+        "application/json" => ".json"
+        "application/epub+zip" => ".epub"
+        "text/plain" => ".txt"
+        "text/html" => ".html"
+        "text/csv" => ".csv"
+        "text/calendar" => ".ics"
+        "video/mp4" => ".mp4"
+        "video/webm" => ".webm"
+        "audio/mpeg" => ".mp3"
+        "audio/ogg" => ".ogg"
+        _ => ""
+    }
+}
+
+priv fn last_ending(name: str) -> str {
+    let dot = name.rfind(".") ?? name.len()
+    if dot + 1 >= name.len() { "" } else { core.address.lower(name[dot + 1..]) }
+}
+
+priv fn among(word: str, words: str) -> bool { !word.is_empty() && " $words ".contains(" $word ") }
+
+/// The icon that says what kind of file it is.
+pub fn icon(name: str) -> str {
+    let e = last_ending(name)
+    if among(e, "png jpg jpeg gif webp avif svg bmp tif tiff heic jxl ico") { return "image" }
+    if among(e, "mp4 mkv webm mov avi m4v mpg mpeg ogv") { return "film" }
+    if among(e, "mp3 flac ogg opus wav m4a aac wma mid") { return "headphones" }
+    if among(e, "zip gz xz zst bz2 7z rar tar tgz") { return "file-archive" }
+    if among(e, "pdf txt md doc docx odt rtf epub log") { return "file-text" }
+    if among(e, "xls xlsx ods csv tsv") { return "file-spreadsheet" }
+    if among(e, "ppt pptx odp") { return "presentation" }
+    if among(e, "json xml html htm css js ts c h py rs go sql yaml toml ics") { return "file-code" }
+    if runs(name) || among(e, "iso img dmg") { return "package" }
+    "file"
+}
+
+/// Whether opening it can start a program, so it deserves a question first.
+pub fn runs(name: str) -> bool {
+    among(last_ending(name), "sh bash zsh fish csh ksh run bin out desktop appimage jar jnlp py pyw pl rb php js mjs vbs ps1 exe msi bat cmd com scr lnk hta deb rpm apk pkg flatpak flatpakref flatpakrepo snap so service kbx reg")
+}
+
+/// Whether someone on the network could have changed it on its way.
+pub fn open_to_changes(url: str) -> bool { url.starts_with("http://") && !core.address.is_local(core.address.host_of(url[7..])) }
+
+/// "950 B", "2.4 MB", "13 GB".
+pub fn size_text(bytes: u64) -> str {
+    if bytes < 1000 { return "$bytes B" }
+    let units = ["kB", "MB", "GB", "TB", "PB"]
+    let unit: u64 = 0
+    let tenths = bytes / 100
+    while tenths >= 10000 && unit < 4 { tenths = tenths / 1000; unit += 1 }
+    if tenths >= 100 || tenths % 10 == 0 { "${tenths / 10} ${units[unit]}" } else { "${tenths / 10}.${tenths % 10} ${units[unit]}" }
+}
+
+pub fn left_text(seconds: u64) -> str {
+    if seconds < 1 { "almost there" }
+    else if seconds < 60 { "$seconds s left" }
+    else if seconds < 3570 { "${(seconds + 30) / 60} min left" }
+    else if seconds < 86400 { "${seconds / 3600} h ${seconds % 3600 / 60} min left" }
+    else { "more than a day left" }
+}
+
+/// How far a running one is. `speed` is in bytes per second, 0 when there is no telling yet.
+pub fn progress_text(got: u64, size: u64, speed: u64) -> str {
+    if size == 0 || got > size { return if got == 0 { "Starting…" } else { "${size_text(got)} so far" } }
+    let far = "${size_text(got)} of ${size_text(size)}"
+    if speed == 0 { far } else { "$far  ·  ${left_text((size - got) / speed)}" }
+}
+
+/// Speed as people feel it: the last moments count most, but one slow moment doesn't make it jump.
+pub fn smooth(before: u64, now: u64) -> u64 { if before == 0 { now } else { (before * 3 + now) / 4 } }
+
+/// A long name with its middle left out, so its ending can be seen.
+pub fn brief(name: str, limit: u64) -> str {
+    if name.len() <= limit { return name.clone() }
+    let tail = name.len() - std.num.min(limit / 3, name.len())
+    while tail < name.len() && !name.is_char_boundary(tail) { tail += 1 }
+    "${name[0..name.floor_char_boundary(limit - limit / 3)]}…${name[tail..]}"
+}
