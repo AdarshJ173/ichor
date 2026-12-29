@@ -1,21 +1,51 @@
 #!/usr/bin/env bash
-# Run a command on a private, invisible Wayland display with its own D-Bus session,
-# so tests and benchmarks never touch the desktop you are using.
+# Run a command on a private, invisible Wayland display, sealed off from the desktop you are using:
+# its own home, runtime folder, settings and D-Bus, with no desktop services to start.
 # usage: tools/headless.sh [WIDTHxHEIGHT] command [args...]
+#   ICHOR_HOME=dir   keep the private home between runs (warm caches, for benchmarks)
 set -euo pipefail
+
 size=1280x800
 if [[ "${1:-}" =~ ^[0-9]+x[0-9]+$ ]]; then size=$1; shift; fi
 [[ $# -gt 0 ]] || { echo "usage: $0 [WIDTHxHEIGHT] command [args...]" >&2; exit 64; }
-export ICHOR_SOCKET="ichor-test-$$" ICHOR_SIZE="$size"
-exec dbus-run-session -- bash -c '
-  log=$(mktemp); trap "rm -f $log" EXIT
-  mutter --headless --wayland --no-x11 --virtual-monitor "$ICHOR_SIZE" --wayland-display "$ICHOR_SOCKET" >"$log" 2>&1 &
+
+# Short on purpose: a Unix socket path must fit in 108 bytes.
+root=$(mktemp -d /tmp/ichor.XXXXXX)
+trap 'rm -rf -- "$root"' EXIT
+mkdir -m 700 "$root/run"
+home=${ICHOR_HOME:-$root/home}
+mkdir -p "$home"
+
+cat >"$root/bus.conf" <<XML
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:path=$root/run/bus</listen>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+XML
+
+status=0
+env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u XDG_CONFIG_HOME -u XDG_DATA_HOME \
+    -u XDG_CACHE_HOME -u XDG_STATE_HOME -u XAUTHORITY -u DESKTOP_STARTUP_ID -u XDG_ACTIVATION_TOKEN \
+    HOME="$home" XDG_RUNTIME_DIR="$root/run" GSETTINGS_BACKEND=memory GTK_A11Y=none NO_AT_BRIDGE=1 \
+    ICHOR_ROOT="$root" ICHOR_SIZE="$size" \
+    dbus-run-session --config-file="$root/bus.conf" -- bash -c '
+  mutter --headless --wayland --no-x11 --virtual-monitor "$ICHOR_SIZE" --wayland-display wayland-0 \
+    >"$ICHOR_ROOT/mutter.log" 2>&1 &
   compositor=$!
-  for _ in $(seq 200); do [[ -S "$XDG_RUNTIME_DIR/$ICHOR_SOCKET" ]] && break; sleep 0.02; done
-  [[ -S "$XDG_RUNTIME_DIR/$ICHOR_SOCKET" ]] || { echo "headless compositor did not start:" >&2; cat "$log" >&2; exit 70; }
-  unset DISPLAY
-  WAYLAND_DISPLAY="$ICHOR_SOCKET" GDK_BACKEND=wayland GDK_DEBUG=no-portals "$@"
-  status=$?
-  kill "$compositor" 2>/dev/null; wait "$compositor" 2>/dev/null
+  for _ in $(seq 500); do [[ -S "$XDG_RUNTIME_DIR/wayland-0" ]] && break; sleep 0.01; done
+  [[ -S "$XDG_RUNTIME_DIR/wayland-0" ]] || {
+    echo "the hidden display did not start:" >&2; cat "$ICHOR_ROOT/mutter.log" >&2; exit 70; }
+  status=0
+  WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland GDK_DEBUG=no-portals "$@" || status=$?
+  kill "$compositor" 2>/dev/null || true
+  wait "$compositor" 2>/dev/null || true
   exit $status
-' bash "$@"
+' bash "$@" || status=$?
+exit $status
