@@ -187,8 +187,19 @@ static void leave(GtkWidget *w) {
 int32_t ic_exists(uint32_t id) { return g_hash_table_contains(g_objects, DATA(id)); }
 
 // Forgets an object. A widget still inside a window leaves it first.
+// What was built together leaves together: the numbers of everything inside are free again.
+static void forget_inside(GtkWidget *w) {
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+        forget_inside(c);
+        const char *name = gtk_buildable_get_buildable_id(GTK_BUILDABLE(c));
+        gpointer number = name && *name == 'n' ? DATA(strtoul(name + 1, NULL, 10)) : NULL;
+        if (number && g_hash_table_lookup(g_objects, number) == c) g_hash_table_remove(g_objects, number);
+    }
+}
+
 void ic_drop(uint32_t id) {
     GtkWidget *w = WIDGET(id);
+    if (w) forget_inside(w);
     if (w && GTK_IS_WINDOW(w)) gtk_window_destroy(GTK_WINDOW(w));
     else if (w) leave(w);
     g_hash_table_remove(g_objects, DATA(id));
