@@ -55,6 +55,7 @@ enum {
     EV_SHUT = 25,
     EV_OUTSIDE = 26,
     EV_FILE = 27,
+    EV_PULL = 28,
 };
 
 static GArray *g_events;
@@ -222,6 +223,7 @@ static void hear(GtkWidget *w, uint32_t id) {
 #include "frame.h"
 #include "settings.h"
 #include "downloads.h"
+#include "pull.h"
 
 void ic_window(uint32_t id, int32_t width, int32_t height) {
     GtkWidget *w = build_frame();

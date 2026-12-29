@@ -3,6 +3,7 @@ namespace core.parallel
 
 priv const MB: u64 = 1_000_000
 
+@derive(Copy)
 priv struct Net {
     /// Bytes per second of the whole line, and what the server gives each connection.
     line: u64

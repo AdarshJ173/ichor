@@ -121,15 +121,19 @@ int32_t ic_fetch_state(uint32_t number, int64_t *out, size_t n) {
 // Removes what an unfinished download leaves behind. A file is only touched when it is exactly `size` bytes long:
 // as long as what came, so nobody has put anything of their own in it.
 void ic_fetch_wipe(const uint8_t *path, size_t n, uint64_t size) {
-    g_autofree char *to = DUP(path, n), *part = g_strconcat(to, ".wkdownload", NULL);
+    g_autofree char *to = DUP(path, n), *part = g_strconcat(to, ".wkdownload", NULL), *ours = g_strconcat(to, ".ichorpart", NULL);
     struct stat st;
     if (!lstat(part, &st) && S_ISREG(st.st_mode)) g_unlink(part);
+    if (!lstat(ours, &st) && S_ISREG(st.st_mode)) g_unlink(ours);
     if (!lstat(to, &st) && S_ISREG(st.st_mode) && (uint64_t)st.st_size == size) g_unlink(to);
 }
 
 // ---------------------------------------------------------------- files on this computer
 
 int64_t ic_now(void) { return g_get_real_time() / G_USEC_PER_SEC; }
+
+// Milliseconds on a clock nobody sets.
+uint64_t ic_ticks(void) { return (uint64_t)g_get_monotonic_time() / 1000; }
 
 int32_t ic_file_there(const uint8_t *path, size_t n) {
     g_autofree char *p = DUP(path, n);
