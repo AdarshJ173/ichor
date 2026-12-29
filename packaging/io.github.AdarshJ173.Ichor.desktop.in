@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Ichor
+GenericName=Web Browser
+Comment=Browse the web with quiet tabs and built-in protection
+Icon=io.github.AdarshJ173.Ichor
+Exec="@BINARY@" %U
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.AdarshJ173.Ichor
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Keywords=Internet;Web;Browser;Private;
+Actions=Private;
+
+[Desktop Action Private]
+Name=New Private Window
+Exec="@BINARY@" --private
