@@ -1,0 +1,9 @@
+Package {
+    name: "shell"
+    version: "0.0.1"
+    caps: []
+    deps: [
+        Dep { name: "core" },
+        Dep { name: "gtkweb", allow_ffi: true },
+    ]
+}

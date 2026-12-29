@@ -17,6 +17,8 @@ pub const EV_URI: u32 = 11
 pub const EV_FRAME: u32 = 12
 pub const EV_CRASHED: u32 = 13
 pub const EV_TIMER: u32 = 14
+pub const EV_FD: u32 = 15
+pub const EV_RESULT: u32 = 16
 
 pub const LOAD_STARTED: i64 = 0
 pub const LOAD_REDIRECTED: i64 = 1
@@ -54,9 +56,11 @@ pub extern service Sys {
     fn drop_object(id: u32) = "ic_drop"
     fn css(sheet: [u8]) = "ic_css"
     fn timer(id: u32, ms: u32) = "ic_timer"
+    fn watch(id: u32, fd: i32) = "ic_watch"
+    fn unwatch(id: u32) = "ic_unwatch"
 
     fn window(id: u32, width: i32, height: i32) = "ic_window"
-    fn window_chord(id: u32, key: u32, mods: u32) = "ic_window_chord"
+    fn window_chord(id: u32, key: u32, mods: u32, on: i32) = "ic_window_chord"
     fn window_present(id: u32) = "ic_window_present"
     fn window_watch_frame(id: u32) = "ic_window_watch_frame"
     fn window_title(id: u32, title: [u8]) = "ic_window_title"
@@ -83,6 +87,7 @@ pub extern service Sys {
     fn view(id: u32) = "ic_view"
     fn view_load(id: u32, url: [u8]) = "ic_view_load"
     fn view_do(id: u32, what: i32) = "ic_view_do"
+    fn view_eval(id: u32, world: [u8], js: [u8], token: i64) = "ic_view_eval"
     fn view_snapshot(id: u32, path: [u8]) = "ic_view_snapshot"
 }
 

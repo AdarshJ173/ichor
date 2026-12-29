@@ -1,5 +1,5 @@
 /// Every object on screen has a number. The frame's own parts have fixed ones; each tab owns a block of sixteen.
-namespace ichor.ids
+namespace shell.ids
 
 pub const WINDOW: u32 = 1
 pub const ROOT: u32 = 2

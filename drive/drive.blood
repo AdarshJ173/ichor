@@ -1,0 +1,114 @@
+/// The browser with a remote control, for tests and benchmarks only.
+/// The real program is `ichor.main`; none of this code is in it.
+///
+/// It connects to a Unix socket the test already listens on, then reads one command per line and answers each
+/// with one line of JSON: `state`, `shot PATH`, `eval JS`, `open URL`, `quit`.
+namespace drive
+
+priv const WIRE: u32 = 12
+
+/// When things first happened, in microseconds on the system's monotonic clock.
+@derive(std.Json, Copy)
+pub struct Marks { pub start: i64 = 0, pub frame: i64 = 0, pub commit: i64 = 0, pub finish: i64 = 0 }
+
+@derive(std.Json)
+pub struct TabState { pub key: u32, pub url: str, pub title: str, pub loading: bool, pub live: bool, pub crashed: bool }
+
+@derive(std.Json)
+pub struct State { pub tabs: Vec<TabState>, pub active: u64, pub field_open: bool, pub marks: Marks }
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
+    let args = std.os.args()
+    if args.is_empty() {
+        std.sys.Stdio.eprintln("usage: ichor-driven SOCKET [address...]")
+        return 64
+    }
+    provide { gtkweb.Sys, std.sys.Unix.Live, std.sys.Net.Live } {
+        if gtkweb.Sys.init() == 0 {
+            std.sys.Stdio.eprintln("ichor-driven: no display to open a window on")
+            return 1
+        }
+        try { run(args)?; 0 } catch {
+            std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("ichor-driven: $path: ${kind.message()}"); 1 }
+        }
+    }
+}
+
+priv fn run(args: Vec<str>) needs { gtkweb.Sys, std.sys.Unix, std.sys.Net } fails { std.sys.IoError } {
+    let wire = std.sys.Unix.connect(args[0])?
+    defer std.sys.Net.close_quiet(move wire)
+    gtkweb.Sys.watch(WIRE, wire.borrow().raw_fd())
+
+    let b = shell.Browser {}
+    let marks = Marks {}
+    shell.chrome.build()
+    for i in 1..args.len() {
+        if core.address.parse(args[i]) is .Open(url) { b.open(url, b.tabs.is_empty()) }
+    }
+    gtkweb.Sys.window_present(shell.ids.WINDOW)
+    gtkweb.Sys.window_watch_frame(shell.ids.WINDOW)
+    if b.tabs.is_empty() { b.ask(true) }
+
+    let inbox = std.bytes.Bytes.new()
+    let events = Vec.filled<gtkweb.RawEvent>(128, gtkweb.RawEvent {})
+    let text = Vec.filled<u8>(262144, 0)
+    while b.running {
+        let written: u64 = 0
+        let n = gtkweb.Sys.poll(1, mut events, mut text, mut written)
+        for i in 0..n {
+            let ev = events[i]
+            if ev.kind == gtkweb.EV_FD {
+                if std.sys.Net.recv(wire, mut inbox)? == 0 { b.running = false }
+                while next_line(mut inbox) is .Some(line) {
+                    if obey(mut b, marks, line) is .Some(reply) { std.sys.Net.send(wire, "$reply\n")? }
+                }
+            } else if ev.kind == gtkweb.EV_RESULT {
+                let value = gtkweb.event_text(ev, text)
+                std.sys.Net.send(wire, "${result(ev.b != 0, value)}\n")?
+            } else {
+                if ev.kind == gtkweb.EV_FRAME { marks.frame = ev.a }
+                if ev.kind == gtkweb.EV_LOAD && ev.a == gtkweb.LOAD_COMMITTED && marks.commit == 0 { marks.commit = ev.b }
+                if ev.kind == gtkweb.EV_LOAD && ev.a == gtkweb.LOAD_FINISHED && marks.finish == 0 { marks.finish = ev.b }
+                b.on(ev, gtkweb.event_text(ev, text))
+            }
+        }
+    }
+}
+
+priv fn next_line(mut inbox: std.bytes.Bytes) -> Option<str> {
+    let all = inbox.view_of()
+    let end = all.find_byte(0, all.len(), '\n')
+    if end == inbox.len() { return .None }
+    let line = std.text.from_utf8_lossy(inbox.view_of()[0..end])
+    inbox.consume(end + 1)
+    .Some(line)
+}
+
+/// Does one command. `.None` means the answer comes later, as an event.
+priv fn obey(mut b: shell.Browser, marks: Marks, line: str) -> Option<str> needs { gtkweb.Sys } {
+    if line == "state" { return .Some(std.json.encode(state(b, marks))) }
+    if line == "quit" { b.running = false; return .Some("{\"ok\":true}") }
+    if line.starts_with("open ") { b.open(line[5..].clone(), true); return .Some("{\"ok\":true}") }
+    if line.starts_with("shot ") {
+        let ok = gtkweb.Sys.window_snapshot(shell.ids.WINDOW, line[5..]) != 0
+        return .Some("{\"ok\":$ok}")
+    }
+    if line.starts_with("eval ") {
+        if b.active >= b.tabs.len() { return .Some(result(false, "no tab")) }
+        gtkweb.Sys.view_eval(shell.ids.of(b.tabs[b.active].key, shell.ids.PART_VIEW), "", line[5..], 0)
+        return .None
+    }
+    .Some(result(false, "unknown command"))
+}
+
+priv fn result(ok: bool, value: str) -> str {
+    if ok { return "{\"ok\":true,\"value\":${if value.is_empty() { "null" } else { value.clone() }}}" }
+    "{\"ok\":false,\"error\":${std.json.encode(value.clone())}}"
+}
+
+priv fn state(b: shell.Browser, marks: Marks) -> State {
+    let tabs = [TabState {
+        key: t.key, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, crashed: t.crashed,
+    } for t in b.tabs]
+    State { tabs, active: b.active, field_open: b.field_open, marks }
+}

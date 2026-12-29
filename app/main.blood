@@ -12,12 +12,12 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
 }
 
 priv fn run(args: Vec<str>) -> u8 needs { gtkweb.Sys } {
-    let b = ichor.browser.Browser {}
-    ichor.chrome.build()
+    let b = shell.Browser {}
+    shell.chrome.build()
     for a in args {
         if core.address.parse(a) is .Open(url) { b.open(url, b.tabs.is_empty()) }
     }
-    gtkweb.Sys.window_present(ichor.ids.WINDOW)
+    gtkweb.Sys.window_present(shell.ids.WINDOW)
     if b.tabs.is_empty() { b.ask(true) }
 
     let events = Vec.filled<gtkweb.RawEvent>(128, gtkweb.RawEvent {})

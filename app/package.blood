@@ -2,8 +2,10 @@ Package {
     name: "ichor"
     version: "0.0.1"
     entry: "ichor.main"
+    caps: [.Env, .Stdio]
     deps: [
         Dep { name: "core" },
         Dep { name: "gtkweb", allow_ffi: true },
+        Dep { name: "shell", allow_ffi: true },
     ]
 }

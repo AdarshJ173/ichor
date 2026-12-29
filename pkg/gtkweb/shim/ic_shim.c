@@ -6,6 +6,7 @@
 //  * Callbacks never call back into Blood. They append to a queue that Blood drains from its own loop.
 //  * Text crosses as (pointer, length) and is copied on both sides.
 // Compiled against the real headers: a changed signature is a build error, not a crash.
+#include <glib-unix.h>
 #include <gtk/gtk.h>
 #include <stdint.h>
 #include <string.h>
@@ -37,6 +38,8 @@ enum {
     EV_FRAME = 12,
     EV_CRASHED = 13,
     EV_TIMER = 14,
+    EV_FD = 15,
+    EV_RESULT = 16,
 };
 
 static GArray *g_events;
@@ -80,6 +83,7 @@ uint64_t ic_poll(int32_t may_block, IcEvent *out, size_t cap, uint8_t *text, siz
 // ---------------------------------------------------------------- objects
 
 static GHashTable *g_objects;  // id -> GObject, one strong reference each
+static GHashTable *g_watches;  // id -> GLib source watching a file descriptor
 
 static gpointer get(uint32_t id, GType type) {
     gpointer o = g_hash_table_lookup(g_objects, GUINT_TO_POINTER(id));
@@ -103,6 +107,7 @@ int32_t ic_init(void) {
     g_events = g_array_new(FALSE, FALSE, sizeof(IcEvent));
     g_text = g_byte_array_new();
     g_objects = g_hash_table_new_full(NULL, NULL, NULL, g_object_unref);
+    g_watches = g_hash_table_new(NULL, NULL);
     return 1;
 }
 
@@ -155,10 +160,13 @@ void ic_window(uint32_t id, int32_t width, int32_t height) {
     put(id, w);
 }
 
-void ic_window_chord(uint32_t id, uint32_t key, uint32_t mods) {
+// Claims a chord for the shell, or gives it back to the page.
+void ic_window_chord(uint32_t id, uint32_t key, uint32_t mods, int32_t on) {
     GtkWidget *w = WIDGET(id);
     if (!w || !GTK_IS_WINDOW(w)) return;
-    g_hash_table_add(g_object_get_data(G_OBJECT(w), "ic-chords"), CHORD(key, mods));
+    GHashTable *chords = g_object_get_data(G_OBJECT(w), "ic-chords");
+    if (on) g_hash_table_add(chords, CHORD(key, mods));
+    else g_hash_table_remove(chords, CHORD(key, mods));
 }
 
 void ic_window_present(uint32_t id) {
@@ -330,10 +338,29 @@ void ic_timer(uint32_t id, uint32_t ms) {
     g_timeout_add_full(G_PRIORITY_DEFAULT, ms, on_timer, t, g_free);
 }
 
+// A file descriptor with something to read becomes an event, so Blood's own threads and sockets can wake the loop.
+static gboolean on_fd(int fd, GIOCondition why, gpointer id) {
+    push(EV_FD, ID(id), fd, (why & (G_IO_HUP | G_IO_ERR)) != 0, NULL);
+    return G_SOURCE_CONTINUE;
+}
+
+void ic_unwatch(uint32_t id) {
+    guint source = GPOINTER_TO_UINT(g_hash_table_lookup(g_watches, DATA(id)));
+    if (!source) return;
+    g_source_remove(source);
+    g_hash_table_remove(g_watches, DATA(id));
+}
+
+void ic_watch(uint32_t id, int32_t fd) {
+    ic_unwatch(id);
+    guint source = g_unix_fd_add(fd, G_IO_IN | G_IO_HUP | G_IO_ERR, on_fd, DATA(id));
+    g_hash_table_insert(g_watches, DATA(id), GUINT_TO_POINTER(source));
+}
+
 // ---------------------------------------------------------------- web views
 
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
-    push(EV_LOAD, ID(id), (int64_t)e, 0, webkit_web_view_get_uri(v));
+    push(EV_LOAD, ID(id), (int64_t)e, g_get_monotonic_time(), webkit_web_view_get_uri(v));
 }
 
 static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent e, const char *uri, GError *err, gpointer id) {
@@ -391,6 +418,27 @@ void ic_view_do(uint32_t id, int32_t what) {
         case 4: webkit_web_view_go_forward(v); break;
         default: break;
     }
+}
+
+typedef struct { uint32_t id; int64_t token; } Ask;
+
+static void on_result(GObject *o, GAsyncResult *r, gpointer data) {
+    g_autofree Ask *ask = data;
+    g_autoptr(GError) err = NULL;
+    g_autoptr(JSCValue) v = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(o), r, &err);
+    g_autofree char *json = v ? jsc_value_to_json(v, 0) : NULL;
+    push(EV_RESULT, ask->id, ask->token, v != NULL, v ? json : err ? err->message : NULL);
+}
+
+// Runs a script and reports its value as JSON. A named world shares the page's DOM but none of its variables,
+// so a page can neither see nor change what Ichor runs there. No name means the page's own world.
+void ic_view_eval(uint32_t id, const uint8_t *world, size_t world_n, const uint8_t *js, size_t n, int64_t token) {
+    WebKitWebView *v = VIEW(id);
+    if (!v) { push(EV_RESULT, id, token, 0, "no such view"); return; }
+    g_autofree char *name = world_n ? DUP(world, world_n) : NULL;
+    Ask *ask = g_new(Ask, 1);
+    *ask = (Ask){ id, token };
+    webkit_web_view_evaluate_javascript(v, (const char *)js, (gssize)n, name, NULL, NULL, on_result, ask);
 }
 
 typedef struct { uint32_t id; char *path; } Snap;
