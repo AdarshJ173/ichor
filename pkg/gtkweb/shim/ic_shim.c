@@ -129,6 +129,8 @@ static gboolean on_close(GtkWindow *w, gpointer id) {
     return TRUE;
 }
 
+#define CHORD(key, mods) GSIZE_TO_POINTER(((gsize)(key) << 32) | (gsize)(mods))
+
 static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
     (void)code;
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(c));
@@ -136,7 +138,7 @@ static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModif
     guint lower = gdk_keyval_to_lower(key);
     // The shell claims a fixed set of chords, registered from Blood; everything else belongs to the page.
     GHashTable *chords = g_object_get_data(G_OBJECT(w), "ic-chords");
-    if (!chords || !g_hash_table_contains(chords, DATA((lower << 4) ^ mods ^ (mods >> 23)))) return FALSE;
+    if (!chords || !g_hash_table_contains(chords, CHORD(lower, mods))) return FALSE;
     push(EV_KEY, ID(id), lower, mods, NULL);
     return TRUE;
 }
@@ -156,7 +158,7 @@ void ic_window(uint32_t id, int32_t width, int32_t height) {
 void ic_window_chord(uint32_t id, uint32_t key, uint32_t mods) {
     GtkWidget *w = WIDGET(id);
     if (!w || !GTK_IS_WINDOW(w)) return;
-    g_hash_table_add(g_object_get_data(G_OBJECT(w), "ic-chords"), DATA((key << 4) ^ mods ^ (mods >> 23)));
+    g_hash_table_add(g_object_get_data(G_OBJECT(w), "ic-chords"), CHORD(key, mods));
 }
 
 void ic_window_present(uint32_t id) {
@@ -252,6 +254,15 @@ void ic_add(uint32_t parent, uint32_t child) {
         if (!gtk_overlay_get_child(GTK_OVERLAY(p))) gtk_overlay_set_child(GTK_OVERLAY(p), c);
         else gtk_overlay_add_overlay(GTK_OVERLAY(p), c);
     }
+}
+
+// Puts a child at a position in a box; past the end means last.
+void ic_insert(uint32_t box, uint32_t child, int32_t at) {
+    GtkWidget *p = WIDGET(box), *c = WIDGET(child);
+    if (!p || !c || !GTK_IS_BOX(p) || gtk_widget_get_parent(c)) return;
+    GtkWidget *before = NULL, *next = gtk_widget_get_first_child(p);
+    while (next && at-- > 0) { before = next; next = gtk_widget_get_next_sibling(next); }
+    gtk_box_insert_child_after(GTK_BOX(p), c, before);
 }
 
 void ic_stack_show(uint32_t stack, uint32_t child) {

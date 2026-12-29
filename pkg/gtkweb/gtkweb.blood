@@ -69,6 +69,7 @@ pub extern service Sys {
     fn button(id: u32) = "ic_button"
     fn entry(id: u32) = "ic_entry"
     fn add(parent: u32, child: u32) = "ic_add"
+    fn insert(box_id: u32, child: u32, at: i32) = "ic_insert"
     fn stack_show(stack: u32, child: u32) = "ic_stack_show"
     fn text(id: u32, text: [u8]) = "ic_text"
     fn hint(id: u32, text: [u8]) = "ic_hint"
