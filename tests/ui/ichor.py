@@ -1,0 +1,143 @@
+"""Drives Ichor the way a person does: real key presses and clicks, sent through the compositor.
+
+Runs inside tools/headless.sh, so nothing appears on your desktop. The browser under test is the
+`drive` build: the real shell plus a remote control that reports its state and takes pictures.
+"""
+import json
+import os
+import socket
+import subprocess
+import time
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+KEYS = {
+    "ctrl": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9, "enter": 0xFF0D, "esc": 0xFF1B, "tab": 0xFF09,
+    "left": 0xFF51, "up": 0xFF52, "right": 0xFF53, "down": 0xFF54, "backspace": 0xFF08, "delete": 0xFFFF,
+    "f5": 0xFFC2, "space": 0x20,
+}
+
+
+class Seat:
+    """A keyboard and mouse plugged into the hidden display."""
+
+    BUS = "org.gnome.Mutter.RemoteDesktop"
+
+    def __init__(self):
+        root = os.environ.get("ICHOR_ROOT")
+        if not root or os.environ.get("XDG_RUNTIME_DIR") != root + "/run" or not os.environ.get(
+                "DBUS_SESSION_BUS_ADDRESS", "").startswith("unix:path=" + root + "/run/bus"):
+            raise RuntimeError("Run inside tools/headless.sh, never on a personal desktop")
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        self.path = self._call("/org/gnome/Mutter/RemoteDesktop", self.BUS, "CreateSession")[0]
+        self._session("Start")
+        # Mutter creates its virtual keyboard on first input. Prime it before the app needs focus.
+        self.press("shift")
+
+    def _call(self, path, iface, method, args=None):
+        return self.bus.call_sync(self.BUS, path, iface, method, args, None, Gio.DBusCallFlags.NONE, 5000).unpack()
+
+    def _session(self, method, signature=None, *args):
+        self._call(self.path, self.BUS + ".Session", method, GLib.Variant(signature, args) if signature else None)
+
+    def key(self, sym, down):
+        self._session("NotifyKeyboardKeysym", "(ub)", sym, down)
+
+    def press(self, chord):
+        """press("ctrl+shift+t")"""
+        syms = [KEYS.get(k) or ord(k) for k in chord.split("+")]
+        for s in syms:
+            self.key(s, True)
+        for s in reversed(syms):
+            self.key(s, False)
+        time.sleep(0.03)
+
+    def type(self, text):
+        for c in text:
+            self.key(ord(c), True)
+            self.key(ord(c), False)
+        time.sleep(0.03)
+
+    def move(self, x, y):
+        self._session("NotifyPointerMotionRelative", "(dd)", -10000.0, -10000.0)
+        self._session("NotifyPointerMotionRelative", "(dd)", float(x), float(y))
+        time.sleep(0.05)
+
+    def click(self, x, y, button=0x110):
+        self.move(x, y)
+        self._session("NotifyPointerButton", "(ib)", button, True)
+        self._session("NotifyPointerButton", "(ib)", button, False)
+        time.sleep(0.05)
+
+
+class Ichor:
+    def __init__(self, *addresses, binary=None, log=None):
+        path = os.path.join(os.environ["XDG_RUNTIME_DIR"], f"drive-{os.getpid()}-{time.monotonic_ns()}")
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(path)
+        listener.listen(1)
+        listener.settimeout(10)
+        self.log = open(log or os.path.join(os.environ["ICHOR_ROOT"], "ichor.log"), "w+")
+        self.started = time.monotonic()
+        self.process = subprocess.Popen([binary or os.path.join(ROOT, "build", "ichor-driven"), path, *addresses],
+                                        stdout=self.log, stderr=self.log)
+        self.wire, _ = listener.accept()
+        listener.close()
+        os.unlink(path)
+        self.wire.settimeout(15)
+        self.reader = self.wire.makefile("r", encoding="utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        if self.process.poll() is None:
+            try:
+                self.ask("quit")
+                self.process.wait(5)
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                self.process.kill()
+                self.process.wait()
+
+    def ask(self, line):
+        self.wire.sendall((line + "\n").encode())
+        answer = self.reader.readline()
+        if not answer:
+            raise ValueError(f"Ichor went away while asked: {line}")
+        return json.loads(answer)
+
+    @property
+    def state(self):
+        return self.ask("state")
+
+    @property
+    def tab(self):
+        s = self.state
+        return s["tabs"][s["active"]]
+
+    def eval(self, script):
+        answer = self.ask("eval " + script.replace("\n", " "))
+        if not answer["ok"]:
+            raise ValueError(answer["error"])
+        return answer["value"]
+
+    def shot(self, path):
+        assert self.ask("shot " + path)["ok"], f"no picture written to {path}"
+
+    def until(self, what, test, seconds=10):
+        """Waits for something to become true; a timeout says what was still wrong."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            state = self.state
+            if test(state):
+                return state
+            time.sleep(0.02)
+        raise AssertionError(f"still not {what} after {seconds}s: {json.dumps(self.state)[:600]}")
+
+    def loaded(self, seconds=15):
+        return self.until("loaded", lambda s: s["tabs"] and not s["tabs"][s["active"]]["loading"]
+                          and s["marks"]["finish"] > 0, seconds)

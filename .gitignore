@@ -3,3 +3,5 @@
 *.o
 *.profraw
 *.profdata
+
+__pycache__/
