@@ -10,6 +10,7 @@ pub struct Tab {
     /// Only visible or previously visited tabs need an engine view.
     pub live: bool = false
     pub crashed: bool = false
+    pub zoom: i32 = 100
 }
 
 /// What it takes to bring a closed tab back where it was.
@@ -167,6 +168,13 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     let alt = mods & 8 != 0
     let n = b.tabs.len()
     if key == shell.chrome.ESCAPE { if !b.tabs.is_empty() { b.dismiss() } }
+    else if key == shell.chrome.F10 { gtkweb.Sys.menu() }
+    else if key == shell.chrome.F11 { gtkweb.Sys.fullscreen() }
+    else if ctrl && key == 'p' { b.page_action(shell.ids.PRINT) }
+    else if ctrl && shift && key == 'c' { b.page_action(shell.ids.COPY) }
+    else if ctrl && (key == '=' || key == '+') { b.page_action(shell.ids.ZOOM_IN) }
+    else if ctrl && key == '-' { b.page_action(shell.ids.ZOOM_OUT) }
+    else if ctrl && key == '0' { b.page_action(shell.ids.ZOOM_RESET) }
     else if ctrl && key >= '1' && key <= '8' { b.show((key - '1').to_u64()) }
     else if ctrl && key == '9' { if n > 0 { b.show(n - 1) } }
     else if ctrl && (key == shell.chrome.TAB || key == shell.chrome.BACKTAB) {
@@ -213,6 +221,9 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         else if ev.id == shell.ids.UNDO_CLOSE { b.reopen() }
         else if ev.id == shell.ids.PAUSE { b.key('e', gtkweb.CTRL | gtkweb.SHIFT) }
         else if ev.id == shell.ids.THEME { gtkweb.Sys.theme(-1) }
+        else if ev.id == shell.ids.FULLSCREEN { gtkweb.Sys.fullscreen() }
+        else if ev.id == shell.ids.QUIT { b.running = false }
+        else { b.page_action(ev.id) }
         return
     }
     if !shell.ids.is_tab(ev.id) { return }
@@ -222,6 +233,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         return
     }
     let key = b.tabs[at].key
+    if ev.kind == gtkweb.EV_PROGRESS && at == b.active { gtkweb.Sys.progress(ev.a) }
     if ev.kind == gtkweb.EV_FILTER && at == b.active { gtkweb.Sys.shield(ev.id) }
     if ev.kind == gtkweb.EV_TITLE {
         if text.is_empty() { return }

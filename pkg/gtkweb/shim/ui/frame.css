@@ -87,3 +87,12 @@ window.ichor menubutton.tool > button { min-width: 30px; min-height: 30px; paddi
 window.ichor menubutton.tool > button:hover, window.ichor menubutton.tool > button:checked { background: var(--hover); color: var(--ink); }
 window.ichor .protect { padding: 10px; min-width: 230px; }
 window.ichor .protect .heading { font-size: 15px; font-weight: 650; }
+window.ichor popover > contents { background-color: var(--surface); color: var(--ink); border-radius: 14px; }
+window.ichor .commands { padding: 2px; min-width: 238px; }
+window.ichor .commands separator { margin: 6px; background: var(--edge); }
+window.ichor .commands .zoom { margin: 4px 3px; border-radius: 10px; padding: 0 5px; background: var(--hover); }
+window.ichor .commands button.command { background: transparent; box-shadow: none; padding: 6px 10px; border-radius: 8px; font-weight: 470; min-height: 22px; }
+window.ichor button.command image { color: var(--dim); }
+window.ichor .commands button.command:hover { background: var(--hover); }
+window.ichor progressbar trough, window.ichor progressbar progress { min-height: 2px; }
+window.ichor progressbar trough { background: transparent; }

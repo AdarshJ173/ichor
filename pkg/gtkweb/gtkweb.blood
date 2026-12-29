@@ -64,6 +64,13 @@ pub extern service Sys {
     fn unwatch(id: u32) = "ic_unwatch"
 
     fn bind(id: u32, name: [u8]) = "ic_bind"
+    fn command(id: u32, group: i32, label: [u8], icon: [u8], keys: [u8]) = "ic_command"
+    fn menu() = "ic_menu"
+    fn copy(text: [u8]) = "ic_copy"
+    fn fullscreen() = "ic_fullscreen"
+    fn print_page(id: u32) = "ic_print_page"
+    fn progress(value: i64) = "ic_progress"
+    fn zoom(id: u32, percent: i32) = "ic_zoom"
     fn toast(message: [u8]) = "ic_toast"
     fn palette(shown: i32, home: i32, ephemeral: i32) = "ic_palette"
     fn sidebar(show: i32) = "ic_sidebar"

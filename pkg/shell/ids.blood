@@ -27,6 +27,13 @@ pub const SCRIM: u32 = 24
 pub const SUBMIT: u32 = 25
 
 pub const PAUSE: u32 = 26
+pub const ZOOM_IN: u32 = 27
+pub const ZOOM_OUT: u32 = 28
+pub const ZOOM_RESET: u32 = 29
+pub const COPY: u32 = 30
+pub const PRINT: u32 = 31
+pub const FULLSCREEN: u32 = 32
+pub const QUIT: u32 = 33
 
 pub const TAB_BLOCK: u32 = 16
 pub const FIRST_TAB: u32 = 16

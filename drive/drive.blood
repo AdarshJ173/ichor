@@ -12,7 +12,7 @@ priv const WIRE: u32 = 12
 pub struct Marks { pub start: i64 = 0, pub frame: i64 = 0, pub commit: i64 = 0, pub finish: i64 = 0 }
 
 @derive(std.Json)
-pub struct TabState { pub key: u32, pub url: str, pub title: str, pub loading: bool, pub live: bool, pub crashed: bool, pub ephemeral: bool, pub blocked: i64 }
+pub struct TabState { pub key: u32, pub url: str, pub title: str, pub loading: bool, pub live: bool, pub crashed: bool, pub ephemeral: bool, pub blocked: i64, pub zoom: i32 }
 
 @derive(std.Json)
 pub struct State { pub tabs: Vec<TabState>, pub active: u64, pub field_open: bool, pub marks: Marks }
@@ -104,7 +104,7 @@ priv fn result(ok: bool, value: str) -> str {
 
 priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
     let tabs = [TabState {
-        key: t.key, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, crashed: t.crashed, ephemeral: t.ephemeral, blocked: gtkweb.Sys.blocked(shell.ids.of(t.key, shell.ids.PART_VIEW)),
+        key: t.key, zoom: t.zoom, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, crashed: t.crashed, ephemeral: t.ephemeral, blocked: gtkweb.Sys.blocked(shell.ids.of(t.key, shell.ids.PART_VIEW)),
     } for t in b.tabs]
     State { tabs, active: b.active, field_open: b.field_open, marks }
 }

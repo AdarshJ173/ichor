@@ -113,7 +113,7 @@ int32_t ic_init(void) {
     g_unsetenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
     g_unsetenv("WEBKIT_INSPECTOR_SERVER");
     g_unsetenv("WEBKIT_INSPECTOR_HTTP_SERVER");
-    g_set_prgname("ichor");
+    g_set_prgname("io.github.AdarshJ173.Ichor");
     g_set_application_name("Ichor");
     if (!gtk_init_check()) { g_printerr("ichor: no graphical display\n"); return 0; }
     data_dir = g_build_filename(g_get_user_data_dir(), "ichor", NULL);

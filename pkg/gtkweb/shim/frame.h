@@ -97,7 +97,7 @@ void ic_bind(uint32_t id, const uint8_t *name, size_t n) {
     if (GTK_IS_BUTTON(w)) {
         g_signal_connect(w, "clicked", G_CALLBACK(on_click), DATA(id));
         GtkWidget *menu = gtk_widget_get_ancestor(w, GTK_TYPE_POPOVER);
-        if (menu) g_signal_connect_swapped(w, "clicked", G_CALLBACK(gtk_popover_popdown), menu);
+        if (menu && !gtk_widget_is_ancestor(w, UI("page_commands"))) g_signal_connect_swapped(w, "clicked", G_CALLBACK(gtk_popover_popdown), menu);
     }
     if (GTK_IS_ENTRY(w)) {
         g_signal_connect(w, "changed", G_CALLBACK(on_text), DATA(id));
@@ -173,6 +173,13 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
                                 "No verified HTTPS connection  ·  Edit address  ·  Ctrl+L") : "Search or enter an address");
     gtk_image_set_from_icon_name(GTK_IMAGE(UI("connection")), secure ? "changes-prevent-symbolic" : "dialog-warning-symbolic");
     gtk_widget_set_visible(UI("address"), v != NULL);
+    gtk_widget_set_visible(UI("page_commands"), v != NULL);
+    gtk_widget_set_visible(UI("progress"), v && loading);
+    if (v) {
+        g_autofree char *value = g_strdup_printf("%.0f%%", webkit_web_view_get_zoom_level(v) * 100);
+        gtk_button_set_label(GTK_BUTTON(UI("reset_zoom")), value);
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(UI("progress")), webkit_web_view_get_estimated_load_progress(v));
+    }
     ic_shield(id);
     if (secure) gtk_widget_remove_css_class(UI("address"), "caution");
     else gtk_widget_add_css_class(UI("address"), "caution");
@@ -197,4 +204,58 @@ void ic_tab_controls(uint32_t row, uint32_t close) {
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(g), GDK_BUTTON_MIDDLE);
     g_signal_connect(g, "pressed", G_CALLBACK(middle_click), DATA(close));
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(g));
+}
+
+void ic_command(uint32_t id, int group, const uint8_t *title, size_t title_n, const uint8_t *symbol,
+                size_t symbol_n, const uint8_t *keys, size_t keys_n) {
+    g_autofree char *name = DUP(title, title_n), *icon = DUP(symbol, symbol_n), *hint = DUP(keys, keys_n);
+    GtkWidget *button = gtk_button_new(), *line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 11);
+    GtkWidget *label = gtk_label_new(name), *shortcut = gtk_label_new(hint);
+    gtk_label_set_xalign(GTK_LABEL(label), 0);
+    gtk_widget_set_hexpand(label, TRUE);
+    gtk_widget_add_css_class(shortcut, "hint");
+    gtk_widget_add_css_class(button, "command");
+    gtk_box_append(GTK_BOX(line), gtk_image_new_from_icon_name(icon));
+    gtk_box_append(GTK_BOX(line), label);
+    gtk_box_append(GTK_BOX(line), shortcut);
+    gtk_button_set_child(GTK_BUTTON(button), line);
+    g_signal_connect(button, "clicked", G_CALLBACK(on_click), DATA(id));
+    g_signal_connect_swapped(button, "clicked", G_CALLBACK(gtk_popover_popdown), UI("main_menu"));
+    GtkWidget *area = UI(group == 1 ? "page_commands" : group == 2 ? "more_commands" : "common_commands");
+    gtk_box_append(GTK_BOX(area), button);
+    put(id, button);
+}
+
+void ic_menu(void) { gtk_menu_button_popup(GTK_MENU_BUTTON(UI("menu"))); }
+
+void ic_copy(const uint8_t *s, size_t n) {
+    g_autofree char *text = DUP(s, n);
+    gdk_clipboard_set_text(gtk_widget_get_clipboard(UI("window")), text);
+}
+
+void ic_fullscreen(void) {
+    GtkWindow *window = GTK_WINDOW(UI("window"));
+    if (gtk_window_is_fullscreen(window)) gtk_window_unfullscreen(window);
+    else gtk_window_fullscreen(window);
+}
+
+void ic_print_page(uint32_t id) {
+    WebKitWebView *web = VIEW(id);
+    if (!web) return;
+    g_autoptr(WebKitPrintOperation) job = webkit_print_operation_new(web);
+    webkit_print_operation_run_dialog(job, GTK_WINDOW(UI("window")));
+}
+
+void ic_progress(int64_t value) {
+    gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(UI("progress")), CLAMP(value, 0, 1000) / 1000.0);
+}
+
+void ic_zoom(uint32_t id, int32_t percent) {
+    WebKitWebView *v = VIEW(id);
+    if (!v) return;
+    percent = CLAMP(percent, 30, 500);
+    webkit_web_view_set_zoom_level(v, percent / 100.0);
+    g_autofree char *value = g_strdup_printf("%d%%", percent);
+    gtk_button_set_label(GTK_BUTTON(UI("reset_zoom")), value);
+    if (!gtk_widget_get_visible(UI("main_menu"))) toast(value);
 }

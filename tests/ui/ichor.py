@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 KEYS = {
     "ctrl": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9, "enter": 0xFF0D, "esc": 0xFF1B, "tab": 0xFF09,
     "left": 0xFF51, "up": 0xFF52, "right": 0xFF53, "down": 0xFF54, "backspace": 0xFF08, "delete": 0xFFFF,
-    "f5": 0xFFC2, "space": 0x20,
+    "f5": 0xFFC2, "f10": 0xFFC7, "f11": 0xFFC8, "space": 0x20,
 }
 
 

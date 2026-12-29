@@ -7,6 +7,8 @@ pub const BACKTAB: u32 = 0xFE20
 pub const LEFT: u32 = 0xFF51
 pub const RIGHT: u32 = 0xFF53
 pub const F5: u32 = 0xFFC2
+pub const F10: u32 = 0xFFC7
+pub const F11: u32 = 0xFFC8
 
 pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.window(shell.ids.WINDOW, 1280, 820)
@@ -29,16 +31,25 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.SCRIM, "scrim")
     gtkweb.Sys.bind(shell.ids.SUBMIT, "submit")
     gtkweb.Sys.bind(shell.ids.PAUSE, "pause")
+    gtkweb.Sys.bind(shell.ids.ZOOM_IN, "larger")
+    gtkweb.Sys.bind(shell.ids.ZOOM_OUT, "smaller")
+    gtkweb.Sys.bind(shell.ids.ZOOM_RESET, "reset_zoom")
+    gtkweb.Sys.command(shell.ids.COPY, 1, "Copy clean link", "insert-link-symbolic", "Ctrl Shift C")
+    gtkweb.Sys.command(shell.ids.PRINT, 1, "Print…", "document-print-symbolic", "Ctrl P")
+    gtkweb.Sys.command(shell.ids.FULLSCREEN, 2, "Fullscreen", "view-fullscreen-symbolic", "F11")
+    gtkweb.Sys.command(shell.ids.QUIT, 2, "Quit Ichor", "application-exit-symbolic", "Ctrl Q")
     gtkweb.Sys.location(0, 0, 0)
     gtkweb.Sys.class(shell.ids.SUBMIT, "ready", 0)
 
     let ctrl = gtkweb.CTRL
     let both = gtkweb.CTRL | gtkweb.SHIFT
-    for c in "tlwrqs123456789".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
-    for c in "trnel".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
+    for c in "tlwrqsp1234567890=-+".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, ctrl, 1) }
+    for c in "trnelc+".chars() { gtkweb.Sys.window_chord(shell.ids.WINDOW, c, both, 1) }
     gtkweb.Sys.window_chord(shell.ids.WINDOW, TAB, ctrl, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, BACKTAB, both, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, F5, 0, 1)
+    gtkweb.Sys.window_chord(shell.ids.WINDOW, F10, 0, 1)
+    gtkweb.Sys.window_chord(shell.ids.WINDOW, F11, 0, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, LEFT, gtkweb.ALT, 1)
     gtkweb.Sys.window_chord(shell.ids.WINDOW, RIGHT, gtkweb.ALT, 1)
 }

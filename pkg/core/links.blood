@@ -1,0 +1,53 @@
+/// Port of Search's CleanLink.swift (MIT, see pkg/gtkweb/shim/search/LICENSE).
+/// Filter parameter names while retaining the exact escaping, order and fragment.
+namespace core.links
+
+pub fn clean(url: str) -> str {
+    let start: u64 = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { return url.clone() }
+    let q = url.find("?") catch { NotFound { .. } => { return url.clone() } }
+    let end = url.find("#") ?? url.len()
+    if q + 1 >= end { return url.clone() }
+    let host = core.address.name_of(core.address.host_of(url[start..q]))
+    let params = "${url[q + 1..end]}"
+    let parts = params.split("&")
+    let kept: Vec<str> = []
+    for part in parts {
+        let eq = part.find("=") ?? part.len()
+        let decoded = ""
+        std.enc.push_percent_decode_form_lossy(mut decoded, part[0..eq])
+        let name = core.address.lower(decoded)
+        for key in ["x-amz-signature", "x-goog-signature", "signature", "sig"] {
+            if name == key { return url.clone() }
+        }
+        if !tracking(name, host) { kept.push(part.clone()) }
+    }
+    if kept.len() == parts.len() { return url.clone() }
+    let query = if kept.is_empty() { "" } else { "?${std.text.join(kept, "&")}" }
+    "${url[0..q]}$query${url[end..]}"
+}
+
+priv fn tracking(name: str, host: str) -> bool {
+    if name.starts_with("utm_") { return true }
+    if name == "si" {
+        for domain in ["youtube.com", "youtu.be", "spotify.com"] {
+            if host == domain || host.ends_with(".$domain") { return true }
+        }
+    }
+    for key in ["fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid",
+        "mc_eid", "igshid", "igsh", "_hsenc", "_hsmi", "mkt_tok"] { if key == name { return true } }
+    false
+}
+
+test "copy preserves encoding, position, duplicate keys and fragments" {
+    assert clean("https://a.net/?UTM_x=test&x=%2F&x=a+b&%66bclid=0#intro") == "https://a.net/?x=%2F&x=a+b#intro"
+    assert clean("https://example.org/?gclid#abc") == "https://example.org/#abc"
+    assert clean("https://a.net/#?utm_campaign=a") == "https://a.net/#?utm_campaign=a"
+    assert clean("about:blank") == "about:blank"
+}
+
+test "signed URLs survive and si is only removed on known hosts" {
+    let signed = "https://s.example/?utm_k=foo&X-Amz-%53ignature=t"
+    assert clean(signed) == signed
+    assert clean("https://m.youtube.com/watch?v=1&si=z") == "https://m.youtube.com/watch?v=1"
+    assert clean("https://notyoutube.com/watch?v=1&si=z") == "https://notyoutube.com/watch?v=1&si=z"
+}

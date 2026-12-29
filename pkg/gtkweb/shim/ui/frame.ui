@@ -17,6 +17,16 @@
         <setter object="split" property="show-sidebar">false</setter>
       </object>
     </child>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 460px</condition>
+        <setter object="split" property="collapsed">true</setter>
+        <setter object="split" property="show-sidebar">false</setter>
+        <setter object="forward" property="visible">false</setter>
+        <setter object="back" property="visible">false</setter>
+        <setter object="connection" property="visible">false</setter>
+      </object>
+    </child>
     <property name="content">
       <object class="AdwToastOverlay" id="toasts">
         <property name="child">
@@ -137,6 +147,50 @@
                               </object>
                             </child>
                             <child><object class="GtkButton" id="plus"><property name="icon-name">list-add-symbolic</property><property name="tooltip-text">New tab  ·  Ctrl+T</property><style><class name="tool"/></style></object></child>
+                            <child>
+                              <object class="GtkMenuButton" id="menu">
+                                <property name="icon-name">open-menu-symbolic</property>
+                                <property name="tooltip-text">Ichor menu  ·  F10</property>
+                                <property name="valign">center</property>
+                                <style><class name="tool"/></style>
+                                <property name="popover">
+                                  <object class="GtkPopover" id="main_menu">
+                                    <property name="has-arrow">false</property>
+                                    <property name="halign">end</property>
+                                    <property name="child">
+                                      <object class="GtkScrolledWindow">
+                                        <property name="propagate-natural-height">true</property>
+                                        <property name="hscrollbar-policy">never</property>
+                                        <property name="max-content-height">540</property>
+                                        <property name="child">
+                                          <object class="GtkBox">
+                                            <property name="orientation">vertical</property>
+                                            <style><class name="commands"/></style>
+                                            <child><object class="GtkBox" id="common_commands"><property name="orientation">vertical</property></object></child>
+                                            <child>
+                                              <object class="GtkBox" id="page_commands">
+                                                <property name="orientation">vertical</property>
+                                                <child>
+                                                  <object class="GtkBox">
+                                                    <style><class name="zoom"/></style>
+                                                    <property name="spacing">6</property>
+                                                    <child><object class="GtkButton" id="smaller"><property name="icon-name">zoom-out-symbolic</property><property name="tooltip-text">Zoom out  ·  Ctrl+−</property><style><class name="tool"/></style></object></child>
+                                                    <child><object class="GtkButton" id="reset_zoom"><property name="label">100%</property><property name="hexpand">true</property><property name="tooltip-text">Actual size  ·  Ctrl+0</property><style><class name="tool"/></style></object></child>
+                                                    <child><object class="GtkButton" id="larger"><property name="icon-name">zoom-in-symbolic</property><property name="tooltip-text">Zoom in  ·  Ctrl++</property><style><class name="tool"/></style></object></child>
+                                                  </object>
+                                                </child>
+                                              </object>
+                                            </child>
+                                            <child><object class="GtkSeparator"/></child>
+                                            <child><object class="GtkBox" id="more_commands"><property name="orientation">vertical</property></object></child>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
                             <child><object class="GtkWindowControls"><property name="side">end</property></object></child>
                           </object>
                         </property>
@@ -155,6 +209,13 @@
                             <child><object class="GtkBox" id="blank"/></child>
                           </object>
                         </property>
+                        <child type="overlay">
+                          <object class="GtkProgressBar" id="progress">
+                            <property name="valign">start</property>
+                            <property name="visible">false</property>
+                            <property name="can-target">false</property>
+                          </object>
+                        </child>
                         <child type="overlay">
                           <object class="GtkButton" id="scrim">
                             <property name="focusable">false</property>
