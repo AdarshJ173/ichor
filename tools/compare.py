@@ -4,6 +4,7 @@ tools/headless.sh 1280x900 python3 tools/compare.py --rounds 5 --tabs 12
 No personal profiles. Every timed page acknowledges two visible animation frames.
 """
 import argparse
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -99,7 +100,7 @@ def terminate(proc):
             return
 
 
-def run_one(browser, seat, count, binary, home, warmup=False):
+def run_one(browser, seat, count, binary, home, warmup=False, origins=1):
     seen = {}
     def painted(req):
         seen.setdefault(req.path, time.perf_counter())
@@ -109,8 +110,10 @@ def run_one(browser, seat, count, binary, home, warmup=False):
     env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home/".config"),
                XDG_DATA_HOME=str(home/".local/share"), XDG_CACHE_HOME=str(home/".cache"),
                XDG_STATE_HOME=str(home/".local/state"), MOZ_ENABLE_WAYLAND="1", MOZ_CRASHREPORTER_DISABLE="1")
-    with site(items) as (url, requests), (home / "run.log").open("w") as log:
-        urls = [f"{url}/{i}" for i in range(count)]
+    origins = min(count, origins)
+    with ExitStack() as stack, (home / "run.log").open("w") as log:
+        sites = [stack.enter_context(site(items, host=f"127.0.0.{i+1}")) for i in range(origins)]
+        urls = [f"{sites[i % origins][0]}/{i}" for i in range(count)]
         args = command(browser, home, urls, binary)
         start = time.perf_counter()
         proc = subprocess.Popen(args, env=env, start_new_session=True, stdout=log, stderr=log)
@@ -118,7 +121,7 @@ def run_one(browser, seat, count, binary, home, warmup=False):
             while not seen and time.perf_counter() < start + 16 and proc.poll() is None:
                 time.sleep(.01)
             if not seen:
-                raise RuntimeError(f"No visible frame. Exit {proc.poll()}, requests {requests[:15]}. " +
+                raise RuntimeError(f"No visible frame. Exit {proc.poll()}, requests {[log[:10] for _, log in sites]}. " +
                                    (home / "run.log").read_text(errors="replace")[-650:])
             first = min(seen.values()) - start
             time.sleep(.6)
@@ -133,7 +136,7 @@ def run_one(browser, seat, count, binary, home, warmup=False):
             if len(seen) < count:
                 raise RuntimeError(f"Only {len(seen)} out of {count} tabs acknowledged visible frames")
             time.sleep(1 if warmup else 2)
-            return dict(browser=browser, tabs=count, first_page_ms=round(first * 1000, 1),
+            return dict(browser=browser, tabs=count, origins=origins, first_page_ms=round(first * 1000, 1),
                         visible=len(seen), **total_memory(proc))
         finally:
             terminate(proc)
@@ -143,6 +146,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--tabs", type=int, default=12)
+    ap.add_argument("--origins", type=int, default=1, help="Distinct loopback sites to cycle through")
     ap.add_argument("--browser", nargs="+", choices=NAMES, default=NAMES)
     ap.add_argument("--binary", type=Path, default=BASE / "build/ichor")
     ap.add_argument("--out", type=Path)
@@ -152,6 +156,8 @@ def main():
     if not os.environ.get("ICHOR_ROOT"):
         ap.error("Run inside tools/headless.sh to isolate the display and profiles")
     args.binary = args.binary.resolve()
+    if not 1 <= args.origins <= args.tabs:
+        ap.error("Choose between 1 and --tabs distinct sites")
     seat = Seat()
     result = []
     with tempfile.TemporaryDirectory(dir=os.environ["ICHOR_ROOT"]) as directory:
@@ -168,7 +174,7 @@ def main():
                     marker = homes[name] / ".local/share/ichor/session.json"
                     if marker.exists():
                         marker.unlink()
-                    row = run_one(name, seat, tabs, args.binary, homes[name])
+                    row = run_one(name, seat, tabs, args.binary, homes[name], origins=args.origins)
                     row["round"] = n + 1
                     result.append(row)
                     print(json.dumps(row), flush=True)
