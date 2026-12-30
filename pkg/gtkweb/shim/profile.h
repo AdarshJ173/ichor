@@ -24,6 +24,13 @@ int32_t ic_lock_profile(void) {
     return 1;
 }
 
+// Treat an unreadable, oversized or empty file differently from a first visit.
+int32_t ic_profile_exists(uint32_t which) {
+    g_autofree char *path = profile_file(which);
+    struct stat st;
+    return path && (lstat(path, &st) == 0 || errno != ENOENT);
+}
+
 // A small first call returns the required length if the destination is too small.
 uint64_t ic_read_profile(uint32_t which, uint8_t *out, size_t n) {
     g_autofree char *path = profile_file(which);

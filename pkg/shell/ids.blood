@@ -225,7 +225,7 @@ pub fn task_of(id: u32) -> u32 { (id - TODO_BASE) / TAB_BLOCK }
 pub const HITS: u32 = 0x4000_0000
 pub const HITS_PORT: u32 = 0x4000_0001
 pub const HIT: u32 = 0x4000_0008
-pub const HIT_ROWS: u32 = 12
+pub const HIT_ROWS: u32 = 20
 pub const HIT_BLOCK: u32 = 8
 pub const HIT_ICON: u32 = 1
 pub const HIT_TITLE: u32 = 2
@@ -326,4 +326,29 @@ pub const FOLDER_NAME: u32 = 4
 pub const FOLDER_ROWS: u32 = 5
 pub fn folder(number: u32, part: u32) -> u32 { FOLDER + number * FOLDER_BLOCK + part }
 pub fn folder_of(id: u32) -> u32 { (id - FOLDER) / FOLDER_BLOCK }
-pub fn is_folder(id: u32) -> bool { id >= FOLDER }
+pub fn is_folder(id: u32) -> bool { id >= FOLDER && id < BOOKS }
+
+pub const BOOKS: u32 = 0x7300_0000
+pub const BOOK_FIND: u32 = BOOKS + 1
+pub const BOOK_OPEN: u32 = BOOKS + 2
+pub const BOOK_KEEP: u32 = BOOKS + 3
+pub const BOOK_HOLD: u32 = BOOKS + 4
+pub const BOOK_LIST: u32 = BOOKS + 5
+pub const BOOK_COUNT: u32 = BOOKS + 6
+pub const BOOK_BEFORE: u32 = BOOKS + 7
+pub const BOOK_AFTER: u32 = BOOKS + 8
+pub const BOOK_EDIT: u32 = BOOKS + 9
+pub const BOOK_NAME: u32 = BOOKS + 10
+pub const BOOK_URL: u32 = BOOKS + 11
+pub const BOOK_PATH: u32 = BOOKS + 12
+pub const BOOK_SAVE: u32 = BOOKS + 13
+pub const BOOK_CANCEL: u32 = BOOKS + 14
+pub const BOOK_ADD: u32 = BOOKS + 15
+pub const BOOK_UNDO: u32 = BOOKS + 16
+pub const BOOK_SAVED: u32 = BOOKS + 17
+pub const BOOK_IMPORT: u32 = BOOKS + 18
+pub const BOOK_EXPORT: u32 = BOOKS + 19
+pub const BOOK_ROWS: u32 = BOOKS + 256
+pub const BOOK_BLOCK: u32 = 8
+pub fn book(row: u32) -> u32 { BOOK_ROWS + row * BOOK_BLOCK }
+pub fn is_book(id: u32) -> bool { id >= BOOKS && id < 0x7400_0000 }

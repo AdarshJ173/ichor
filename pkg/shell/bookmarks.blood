@@ -1,0 +1,204 @@
+/// Bookmarks are a local library. A closed tab, an emptied history or a changed workspace never removes one.
+namespace shell
+
+priv const LIBRARY: u32 = 1
+priv const BOOK_PAGE_SIZE: u64 = 60
+
+pub struct Books {
+    pub data: core.bookmarks.Library = core.bookmarks.Library { items: [] }
+    pub read: bool = false
+    pub broken: bool = false
+    pub index: Vec<str> = []
+    pub rows: Vec<u64> = []
+    pub offset: u64 = 0
+    pub query: str = ""
+    pub draft: core.bookmarks.Mark = core.bookmarks.Mark { url: "", title: "" }
+    pub editing: bool = false
+    pub original: str = ""
+    pub saved: str = ""
+    pub gone: Option<core.bookmarks.Mark> = .None
+}
+
+priv fn Books.reindex(mut books: Books) { books.index = [m.words() for m in books.data.items] }
+
+pub fn Browser.load_books(mut b: Browser) needs { gtkweb.Sys } {
+    if b.books.read || b.private_window { return }
+    b.books.read = true
+    if gtkweb.Sys.profile_exists(LIBRARY) == 0 { return }
+    let .Some(saved) = core.bookmarks.decode(read_profile(LIBRARY)) else {
+        b.books.broken = true
+        gtkweb.Sys.toast("Couldn’t read your bookmarks. The original file is safe.")
+        return
+    }
+    b.books.data = saved
+    b.books.reindex()
+}
+
+/// Commit the new collection only if the entire file fits and was written.
+pub fn Browser.save_books(mut b: Browser, next: core.bookmarks.Library) -> bool needs { gtkweb.Sys } {
+    if b.private_window || b.books.broken || !b.books.read { return false }
+    if next.items.len() > core.bookmarks.LIMIT { gtkweb.Sys.toast("The bookmark library is full"); return false }
+    let data = std.json.encode(next)
+    if gtkweb.Sys.write_profile(LIBRARY, data) == 0 { gtkweb.Sys.toast("Couldn’t save bookmarks. Check disk space and the 8 MiB limit."); return false }
+    b.books.data = next.clone()
+    b.books.reindex()
+    if gtkweb.Sys.exists(shell.ids.BOOKS) != 0 { b.draw_books() }
+    true
+}
+
+pub fn Browser.open_books(mut b: Browser, words: str) needs { gtkweb.Sys } {
+    b.open_own(core.address.BOOKMARKS)
+    if !b.private_window && gtkweb.Sys.exists(shell.ids.BOOKS) != 0 {
+        gtkweb.Sys.text(shell.ids.BOOK_FIND, words)
+        b.book_typing(shell.ids.BOOK_FIND, words)
+        gtkweb.Sys.focus(shell.ids.BOOK_FIND)
+    }
+}
+
+pub fn Browser.wake_books(mut b: Browser) needs { gtkweb.Sys } {
+    b.load_books()
+    if gtkweb.Sys.exists(shell.ids.BOOKS) == 0 {
+        build_books()
+        gtkweb.Sys.add(shell.ids.PAGES, shell.ids.BOOKS)
+    }
+    b.draw_books()
+}
+
+pub fn Browser.keep_book(mut b: Browser) needs { gtkweb.Sys } {
+    let .Some(i) = b.front() else { return }
+    if b.private_window || b.tabs[i].ephemeral { gtkweb.Sys.toast("Bookmarks stay off in private tabs"); return }
+    let url = b.tabs[i].url.clone()
+    if !core.bookmarks.allowed(url) { gtkweb.Sys.toast("Open a web page to bookmark it"); return }
+    b.load_books()
+    if b.books.broken { gtkweb.Sys.toast("This bookmark file needs repair"); return }
+    if b.books.data.find(url).is_some() { b.open_books(""); b.edit_book(url); return }
+    let next = b.books.data.clone()
+    next.items.push(core.bookmarks.mark(url, b.tabs[i].label(), ""))
+    if b.save_books(next) {
+        b.books.saved = url
+        gtkweb.Sys.offer(shell.ids.BOOK_SAVED, "Bookmark saved", "Edit")
+    }
+}
+
+priv fn Browser.edit_book(mut b: Browser, url: str) needs { gtkweb.Sys } {
+    if b.books.broken || gtkweb.Sys.exists(shell.ids.BOOKS) == 0 { return }
+    if url.is_empty() { b.books.draft = core.bookmarks.mark("", "", "") }
+    else if b.books.data.find(url) is .Some(i) { b.books.draft = b.books.data.items[i].clone() }
+    else { return }
+    b.books.editing = true
+    b.books.original = url.clone()
+    gtkweb.Sys.text(shell.ids.BOOK_NAME, b.books.draft.title)
+    gtkweb.Sys.text(shell.ids.BOOK_URL, b.books.draft.url)
+    gtkweb.Sys.text(shell.ids.BOOK_PATH, b.books.draft.folder)
+    gtkweb.Sys.visible(shell.ids.BOOK_EDIT, 1)
+    gtkweb.Sys.to_top(shell.ids.BOOK_EDIT)
+    gtkweb.Sys.focus(if url.is_empty() { shell.ids.BOOK_URL } else { shell.ids.BOOK_NAME })
+}
+
+priv fn Browser.finish_book(mut b: Browser, save: bool) needs { gtkweb.Sys } {
+    if !b.books.editing { return }
+    if save {
+        let d = b.books.draft
+        let url = d.url.trim().clone()
+        if !core.bookmarks.allowed(url) { gtkweb.Sys.toast("Enter a full http:// or https:// address"); gtkweb.Sys.focus(shell.ids.BOOK_URL); return }
+        if b.books.data.find(url).is_some() && b.books.original != url { gtkweb.Sys.toast("That page is already bookmarked"); return }
+        let next = b.books.data.clone()
+        let m = core.bookmarks.mark(url, d.title, d.folder)
+        if b.books.original.is_empty() { next.items.push(m) }
+        else if next.find(b.books.original) is .Some(i) { next.items[i] = m }
+        else { return }
+        if !b.save_books(next) { return }
+    }
+    b.books.editing = false
+    gtkweb.Sys.visible(shell.ids.BOOK_EDIT, 0)
+    gtkweb.Sys.focus(shell.ids.BOOK_FIND)
+}
+
+pub fn Browser.book_typing(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
+    match id {
+        x if x == shell.ids.BOOK_FIND => { b.books.query = text.clone(); b.books.offset = 0; b.draw_books(); gtkweb.Sys.to_top(shell.ids.BOOK_LIST) }
+        x if x == shell.ids.BOOK_NAME => b.books.draft.title = text.clone()
+        x if x == shell.ids.BOOK_URL => b.books.draft.url = text.clone()
+        x if x == shell.ids.BOOK_PATH => b.books.draft.folder = text.clone()
+        _ => ()
+    }
+}
+
+pub fn Browser.book_enter(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    if id == shell.ids.BOOK_FIND { b.book_click(shell.ids.BOOK_ROWS) }
+    else { b.finish_book(true) }
+}
+
+pub fn Browser.book_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    if id == shell.ids.BOOK_OPEN { b.open_books(""); return }
+    if id == shell.ids.BOOK_KEEP { b.keep_book(); return }
+    if b.private_window || b.books.broken { return }
+    if id == shell.ids.BOOK_SAVED { let url = b.books.saved.clone(); b.open_books(""); b.edit_book(url); return }
+    if id == shell.ids.BOOK_ADD { b.edit_book(""); return }
+    if id == shell.ids.BOOK_CANCEL || id == shell.ids.BOOK_SAVE { b.finish_book(id == shell.ids.BOOK_SAVE); return }
+    if id == shell.ids.BOOK_BEFORE || id == shell.ids.BOOK_AFTER {
+        if id == shell.ids.BOOK_AFTER { b.books.offset += BOOK_PAGE_SIZE }
+        else if b.books.offset >= BOOK_PAGE_SIZE { b.books.offset -= BOOK_PAGE_SIZE }
+        b.draw_books()
+        gtkweb.Sys.to_top(shell.ids.BOOK_LIST)
+        return
+    }
+    if id == shell.ids.BOOK_UNDO {
+        let .Some(m) = b.books.gone else { return }
+        if b.books.data.find(m.url).is_some() { gtkweb.Sys.toast("That bookmark already exists"); return }
+        let next = b.books.data.clone()
+        next.items.push(m.clone())
+        if b.save_books(next) { b.books.gone = .None }
+        return
+    }
+    if id < shell.ids.BOOK_ROWS { return }
+    let row = ((id - shell.ids.BOOK_ROWS) / shell.ids.BOOK_BLOCK).to_u64()
+    if row >= b.books.rows.len() { return }
+    let i = b.books.rows[row]
+    let m = b.books.data.items[i].clone()
+    match (id - shell.ids.BOOK_ROWS) % shell.ids.BOOK_BLOCK {
+        0 => b.open(m.url, true)
+        2 => b.edit_book(m.url)
+        3 => {
+            let next = b.books.data.clone()
+            let _removed = next.items.remove(i) catch { NotFound { .. } => { return } }
+            if !b.save_books(next) { return }
+            if b.books.original == m.url { b.finish_book(false) }
+            b.books.gone = .Some(m)
+            gtkweb.Sys.offer(shell.ids.BOOK_UNDO, "Bookmark removed", "Undo")
+        }
+        4 => { gtkweb.Sys.text(shell.ids.BOOK_FIND, m.folder); b.book_typing(shell.ids.BOOK_FIND, m.folder) }
+        _ => ()
+    }
+}
+
+priv fn Browser.draw_books(mut b: Browser) needs { gtkweb.Sys } {
+    let q = core.history.asked(b.books.query)
+    let hits = [i for i in 0..b.books.index.len() if q.words.is_empty() || q.fit(b.books.index[i]) > 0]
+    if b.books.offset >= hits.len() { b.books.offset = 0 }
+    let start = hits.len() - b.books.offset
+    let end = start - std.num.min(start, BOOK_PAGE_SIZE)
+    let xml = "<interface><object class='GtkBox' id='n${shell.ids.BOOK_LIST}'><property name='orientation'>vertical</property>"
+    b.books.rows = []
+    let at = start
+    while at > end {
+        at -= 1
+        let i = hits[at]
+        xml.push(book_row(shell.ids.book(b.books.rows.len().to_u32()), b.books.data.items[i]))
+        b.books.rows.push(i)
+    }
+    xml.push("</object></interface>")
+    if gtkweb.Sys.exists(shell.ids.BOOK_LIST) != 0 { gtkweb.Sys.drop_object(shell.ids.BOOK_LIST) }
+    gtkweb.Sys.build(xml)
+    gtkweb.Sys.add(shell.ids.BOOK_HOLD, shell.ids.BOOK_LIST)
+    for k in 0..b.books.rows.len() { gtkweb.Sys.page_icon(shell.ids.book(k.to_u32()) + 1, b.books.data.items[b.books.rows[k]].url) }
+    let count = if b.books.broken { "Your library couldn’t be read. The original file is untouched." }
+        else if b.books.data.items.is_empty() { "Press Ctrl D on a page to save it here." }
+        else if hits.is_empty() { "No matching bookmarks" }
+        else if hits.len() == 1 { "1 bookmark" }
+        else if hits.len() <= BOOK_PAGE_SIZE { "${hits.len()} bookmarks" }
+        else { "${b.books.offset + 1}–${b.books.offset + b.books.rows.len()} of ${hits.len()} bookmarks" }
+    gtkweb.Sys.text(shell.ids.BOOK_COUNT, count)
+    gtkweb.Sys.visible(shell.ids.BOOK_BEFORE, if b.books.offset > 0 { 1 } else { 0 })
+    gtkweb.Sys.visible(shell.ids.BOOK_AFTER, if end > 0 { 1 } else { 0 })
+}

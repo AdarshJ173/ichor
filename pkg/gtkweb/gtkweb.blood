@@ -156,6 +156,7 @@ pub extern service Sys {
     fn voice_state() -> i32 = "ic_voice_state"
     fn init() -> i32 = "ic_init"
     fn lock_profile() -> i32 = "ic_lock_profile"
+    fn profile_exists(which: u32) -> i32 = "ic_profile_exists"
     fn read_profile(which: u32, mut out: [u8]) -> u64 = "ic_read_profile"
     fn write_profile(which: u32, json: [u8]) -> i32 = "ic_write_profile"
     fn append_profile(which: u32, lines: [u8]) -> i32 = "ic_append_profile"

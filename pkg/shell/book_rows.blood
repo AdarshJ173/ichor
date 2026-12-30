@@ -1,0 +1,89 @@
+/// A paged list keeps large imports from building thousands of off-screen widgets.
+namespace shell
+
+pub fn book_row(n: u32, m: core.bookmarks.Mark) -> str {
+    let folder = if m.folder.is_empty() { "" } else {
+        "<child><object class='GtkButton' id='n${n + 4}'><property name='tooltip-text'>${shell.menus.escape(m.folder)}</property><style><class name='book-folder'/></style><child><object class='GtkLabel'><property name='label'>${shell.menus.escape(m.folder)}</property><property name='max-width-chars'>22</property><property name='ellipsize'>middle</property></object></child></object></child>"
+    }
+    """
+    <child><object class='GtkBox'>
+      <style><class name='past-row'/><class name='book-row'/></style>
+      <child><object class='GtkButton' id='n$n'>
+        <property name='hexpand'>1</property>
+        <property name='tooltip-text'>${shell.menus.escape(core.session.short(m.url, 300))}</property>
+        <child><object class='GtkBox'>
+          <property name='spacing'>14</property>
+          <child><object class='GtkImage' id='n${n + 1}'><property name='icon-name'>ic-bookmark</property></object></child>
+          <child><object class='GtkBox'>
+            <property name='orientation'>vertical</property>
+            <property name='spacing'>2</property>
+            <child><object class='GtkLabel'><property name='label'>${shell.menus.escape(m.title)}</property><property name='xalign'>0</property><property name='ellipsize'>end</property></object></child>
+            <child><object class='GtkLabel'><property name='label'>${shell.menus.escape(core.address.site_of(m.url))}</property><property name='xalign'>0</property><property name='ellipsize'>end</property><style><class name='past-site'/></style></object></child>
+          </object></child>
+        </object></child>
+      </object></child>
+      $folder
+      <child><object class='GtkButton' id='n${n + 2}'><property name='icon-name'>ic-pencil</property><property name='tooltip-text'>Edit bookmark</property><property name='valign'>center</property><style><class name='shut'/></style></object></child>
+      <child><object class='GtkButton' id='n${n + 3}'><property name='icon-name'>ic-trash</property><property name='tooltip-text'>Remove bookmark</property><property name='valign'>center</property><style><class name='shut'/></style></object></child>
+    </object></child>
+    """
+}
+
+priv fn book_button(n: u32, label: str) -> str {
+    "<child><object class='GtkButton' id='n$n'><property name='label'>$label</property><property name='valign'>center</property><style><class name='set-act'/></style></object></child>"
+}
+
+priv fn book_entry(n: u32, label: str, length: u32) -> str {
+    "<child><object class='GtkEntry' id='n$n'><property name='hexpand'>1</property><property name='width-chars'>4</property><property name='max-length'>$length</property><property name='placeholder-text'>$label</property><property name='tooltip-text'>$label</property><style><class name='set-line'/></style></object></child>"
+}
+
+pub fn build_books() needs { gtkweb.Sys } {
+    gtkweb.Sys.build("""
+    <interface>
+      <object class='GtkScrolledWindow' id='n${shell.ids.BOOKS}'>
+        <property name='hscrollbar-policy'>never</property>
+        <style><class name='settings'/></style>
+        <child><object class='AdwClamp'>
+          <property name='maximum-size'>790</property>
+          <property name='tightening-threshold'>790</property>
+          <child><object class='GtkBox'>
+            <property name='orientation'>vertical</property>
+            <style><class name='set-body'/></style>
+            <child><object class='GtkBox'>
+              <property name='spacing'>7</property>
+              <style><class name='past-head'/></style>
+              <child><object class='GtkLabel'><property name='label'>Bookmarks</property><property name='xalign'>0</property><property name='hexpand'>1</property><property name='ellipsize'>end</property><style><class name='todo-title'/></style></object></child>
+              ${book_button(shell.ids.BOOK_ADD, "Add")}
+            </object></child>
+            <child><object class='GtkBox'>
+              <property name='spacing'>10</property>
+              <style><class name='todo-add'/><class name='set-find'/></style>
+              <child><object class='GtkImage'><property name='icon-name'>ic-search</property></object></child>
+              ${book_entry(shell.ids.BOOK_FIND, "Search bookmarks and folders", 512)}
+            </object></child>
+            <child><object class='GtkBox' id='n${shell.ids.BOOK_EDIT}'>
+              <property name='orientation'>vertical</property><property name='spacing'>8</property><property name='visible'>0</property>
+              <style><class name='option'/><class name='set-card'/></style>
+              ${book_entry(shell.ids.BOOK_NAME, "Name", 512)}
+              ${book_entry(shell.ids.BOOK_URL, "https://example.com", 8192)}
+              ${book_entry(shell.ids.BOOK_PATH, "Folder  ·  e.g. Reading / Design", 512)}
+              <child><object class='GtkBox'>
+                <property name='halign'>end</property><property name='spacing'>6</property>
+                ${book_button(shell.ids.BOOK_CANCEL, "Cancel")}
+                ${book_button(shell.ids.BOOK_SAVE, "Save")}
+              </object></child>
+            </object></child>
+            <child><object class='GtkBox'>
+              <property name='spacing'>6</property><style><class name='past-head'/></style>
+              <child><object class='GtkLabel' id='n${shell.ids.BOOK_COUNT}'><property name='xalign'>0</property><property name='hexpand'>1</property><property name='wrap'>1</property><style><class name='set-group'/></style></object></child>
+              ${book_button(shell.ids.BOOK_BEFORE, "Previous")}
+              ${book_button(shell.ids.BOOK_AFTER, "Next")}
+            </object></child>
+            <child><object class='GtkBox' id='n${shell.ids.BOOK_HOLD}'><property name='orientation'>vertical</property></object></child>
+          </object></child>
+        </object></child>
+      </object>
+    </interface>
+    """)
+    gtkweb.Sys.voice_bind(shell.ids.BOOK_FIND, 1)
+}

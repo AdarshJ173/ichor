@@ -65,8 +65,9 @@ pub fn Browser.save_visits(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.places_for(mut b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys } {
     let out: Vec<Hit> = []
     let asked = core.history.asked(text)
-    if asked.words.is_empty() { return out }
+    if asked.words.is_empty() || b.private_field || b.private_window { return out }
     b.recall()
+    b.load_books()
     let now = gtkweb.Sys.now()
     let typed = text.trim()
     let means = core.address.parse(typed)
@@ -83,7 +84,18 @@ pub fn Browser.places_for(mut b: Browser, text: str) -> Vec<Hit> needs { gtkweb.
         taken.push(core.history.page_of(t.url))
         out.push(Hit { icon: if t.own() { own_page(t.url).icon } else { "globe" }, title: t.label(), more: if t.own() { "" } else { bare }, note: "Switch to tab", line: "", tab: t.key, place: if t.own() { "" } else { t.url.clone() } })
     }
-    for i in b.past.find(asked, now, 9) {
+    let k = b.books.data.items.len()
+    let before = out.len()
+    while k > 0 && out.len() < before + 3 {
+        k -= 1
+        if asked.fit(b.books.index[k]) == 0 { continue }
+        let m = b.books.data.items[k]
+        let page = core.history.page_of(m.url)
+        if taken.contains(page) { continue }
+        taken.push(page)
+        out.push(Hit { icon: "bookmark", title: m.title.clone(), more: core.history.bare(m.url), note: "Bookmark", line: core.history.bare(m.url), place: m.url.clone() })
+    }
+    for i in b.past.find(asked, now, 12) {
         let v = b.past.all[i]
         if out.len() == 7 { break }
         if taken.contains(v.url) { continue }

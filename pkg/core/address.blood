@@ -16,7 +16,8 @@ pub enum Intent {
 pub const TODO: str = "ichor:todo"
 pub const SETTINGS: str = "ichor:settings"
 pub const HISTORY: str = "ichor:history"
-pub fn is_own(url: str) -> bool { url == TODO || url == SETTINGS || url == HISTORY }
+pub const BOOKMARKS: str = "ichor:bookmarks"
+pub fn is_own(url: str) -> bool { url == TODO || url == SETTINGS || url == HISTORY || url == BOOKMARKS }
 
 pub fn parse(typed: str) -> Intent {
     let text = clean(typed)

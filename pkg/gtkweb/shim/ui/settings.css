@@ -67,3 +67,7 @@ window.ichor .past-row .past-time, window.ichor .past-row .past-site { color: va
 window.ichor .past-row .past-time { font-feature-settings: "tnum"; }
 window.ichor .past-row button.shut { opacity: 0; min-height: 26px; min-width: 26px; padding: 0; }
 window.ichor .past-row:hover button.shut, window.ichor .past-row button.shut:focus-visible { opacity: 1; }
+
+window.ichor .book-row > button { min-height: 52px; }
+window.ichor .book-row button.book-folder { color: var(--dim); font-size: 12px; font-weight: 450; }
+window.ichor .book-row button.book-folder:hover { color: var(--accent-color); }

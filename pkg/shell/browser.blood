@@ -94,6 +94,7 @@ pub struct Browser {
     /// Where the person has been, once somebody asked, and what of it isn't on disk yet.
     pub past: core.history.Past = core.history.Past {}
     pub past_read: bool = false
+    pub books: Books = Books {}
     pub unsaved: Vec<str> = []
     /// The history page: the words searched for, how many rows it may have, and the page each one leads to.
     pub past_words: str = ""
@@ -223,6 +224,8 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && key == ' ' { b.ai_toggle() }
     else if ctrl && key == 'f' { b.find_open() }
     else if ctrl && key == 'h' { b.open_past() }
+    else if ctrl && ((shift && key == 'o') || key == 'b') { b.open_books("") }
+    else if ctrl && !shift && key == 'd' { b.keep_book() }
     else if ctrl && key == 'm' { if b.front() is .Some(i) { b.toggle_mute(i) } }
     else if key == shell.chrome.F3 || (ctrl && key == 'g') || key == shell.chrome.ENTER { b.find_step(shift) }
     else if key == shell.chrome.F10 { gtkweb.Sys.unroll(shell.ids.MENU) }
@@ -285,6 +288,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             if ev.id == shell.ids.FIELD { b.field_done(text, b.hit) }
             else if shell.ids.is_todo(ev.id) { b.todo_enter(ev.id, text) }
             else if shell.ids.is_setting(ev.id) { b.settings_enter(ev.id, text) }
+            else if shell.ids.is_book(ev.id) { b.book_enter(ev.id) }
             else if ev.id == shell.ids.AI_FIELD { b.ai_enter(text) }
             else if ev.id == shell.ids.FIND_FIELD { b.find_step(false) }
             else if ev.id == shell.ids.RENAME_TEXT { b.named(text) }
@@ -299,6 +303,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_setting(ev.id) { b.settings_typing(ev.id, text) }
             else if ev.id == shell.ids.AI_FIELD { b.ai_typing(text) }
             else if ev.id == shell.ids.FIND_FIELD { b.find_typing(text) }
+            else if shell.ids.is_book(ev.id) { b.book_typing(ev.id, text) }
             else if ev.id == shell.ids.PAST_FIND { b.past_typing(text) }
             else if ev.id == shell.ids.EDIT_NAME { b.edit_name(text) }
         }
@@ -333,6 +338,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_setting(ev.id) { b.settings_click(ev.id) }
             else if shell.ids.is_ai(ev.id) { b.ai_click(ev.id) }
             else if shell.ids.is_find(ev.id) { b.find_click(ev.id) }
+            else if shell.ids.is_book(ev.id) { b.book_click(ev.id) }
             else if ev.id == shell.ids.PAST_OPEN { b.open_past() }
             else if shell.ids.is_past(ev.id) { b.past_click(ev.id) }
             else if shell.ids.is_folder(ev.id) { b.toggle_folder(shell.ids.folder_of(ev.id)) }
