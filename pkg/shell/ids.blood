@@ -351,4 +351,15 @@ pub const BOOK_EXPORT: u32 = BOOKS + 19
 pub const BOOK_ROWS: u32 = BOOKS + 256
 pub const BOOK_BLOCK: u32 = 8
 pub fn book(row: u32) -> u32 { BOOK_ROWS + row * BOOK_BLOCK }
-pub fn is_book(id: u32) -> bool { id >= BOOKS && id < 0x7400_0000 }
+pub fn is_book(id: u32) -> bool { id >= BOOKS && id < LOGINS }
+
+/// The list under a field that wants a password, its rows, and the ones in the settings, a block of four for each.
+pub const LOGINS: u32 = 0x7400_0000
+pub const LOGIN_ALL: u32 = LOGINS + 1
+/// Yes, forget that one.
+pub const LOGIN_GONE: u32 = LOGINS + 2
+pub const LOGIN: u32 = LOGINS + 16
+pub const LOGIN_ROWS: u32 = LOGINS + 256
+pub const LOGIN_COPY: u32 = 0
+pub const LOGIN_FORGET: u32 = 1
+pub fn is_login(id: u32) -> bool { id >= LOGINS && id < 0x7500_0000 }

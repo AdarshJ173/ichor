@@ -21,6 +21,10 @@ def site(pages=None, host="127.0.0.1"):
         def log_message(self, *_):
             pass
 
+        def do_POST(self):
+            self.sent = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+            self.do_GET()
+
         def do_GET(self):
             log.append(self.path)
             path = urlsplit(self.path).path

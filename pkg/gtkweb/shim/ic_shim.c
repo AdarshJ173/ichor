@@ -74,6 +74,7 @@ enum {
     EV_USES = 44,
     EV_CALLED = 45,
     EV_REFRESHED = 46,
+    EV_LOGIN = 47,
 };
 
 static GArray *g_events;
@@ -515,12 +516,15 @@ void ic_watch(uint32_t id, int32_t fd) {
 
 // ---------------------------------------------------------------- web views
 
+static void login_moved_on(WebKitWebView *v, uint32_t id);
+
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
     if (e == WEBKIT_LOAD_COMMITTED) {
         if (g_object_get_data(G_OBJECT(v), "ic-trouble") != DATA(2)) g_object_set_data(G_OBJECT(v), "ic-retry", NULL);
         g_object_set_data(G_OBJECT(v), "ic-acted", NULL);
         g_object_set_data_full(G_OBJECT(v), "ic-here", g_strdup(webkit_web_view_get_uri(v)), g_free);
         g_object_set_data(G_OBJECT(v), "ic-trouble", DATA(g_object_get_data(G_OBJECT(v), "ic-trouble") == DATA(2)));
+        login_moved_on(v, ID(id));
     }
     push(EV_LOAD, ID(id), (int64_t)e, g_get_monotonic_time(), webkit_web_view_get_uri(v));
 }
@@ -586,10 +590,12 @@ void ic_mute(uint32_t id, int32_t on) {
 #include "rest.h"
 #include "find.h"
 #include "permits.h"
+#include "logins.h"
 
 static void wire_view(uint32_t id, GtkWidget *v) {
     connect_tab_icon(WEBKIT_WEB_VIEW(v), id);
     g_object_set_data(G_OBJECT(v), "ic-id", DATA(id));
+    g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::logins", G_CALLBACK(on_login_said), DATA(id));
     g_signal_connect(v, "create", G_CALLBACK(on_create), DATA(id));
     g_signal_connect(v, "close", G_CALLBACK(on_page_done), DATA(id));
     g_signal_connect(v, "decide-policy", G_CALLBACK(on_policy), DATA(id));
@@ -665,6 +671,7 @@ void ic_view_load(uint32_t id, const uint8_t *url, size_t n) {
     }
     guard(v, s);
     g_object_set_data(G_OBJECT(v), "ic-guess", NULL);
+    g_object_set_data(G_OBJECT(v), "ic-login", NULL);
     webkit_web_view_load_uri(v, s);
 }
 

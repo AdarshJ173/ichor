@@ -33,7 +33,7 @@ FILE_PART = {"row": 0, "face": 1, "yes": 6, "again": 7, "show": 8, "no": 9}
 TASK_PART = {"row": 0, "tick": 1, "face": 3, "edit": 5, "more": 11, "gone": 12, "bell": 13}
 OPTION_PART = {"row": 0, "main": 1, "note": 3, "back": 4, "less": 5, "more": 6, "choice": 9}
 FRAME = {"settings_find": SETTINGS + 1, "settings_section": SETTINGS + 0x100, "side": 3, "back": 16, "forward": 17, "address": 19, "field": 8, "fold": 14, "unfold": 15, "reload": 18, "make": 38, "stars": 36, "edit_name": 41, "edit_apart": 42, "edit_tint": 48, "edit_icon": 64, "rename": 45,
-         "time_picker": 240, "want": 221, "want_yes": 225, "want_no": 226, "want_later": 227, "rights_reset": 230, "right": 232, "shield": 231,
+         "time_picker": 240, "want": 221, "want_yes": 225, "want_no": 226, "want_later": 227, "rights_reset": 230, "right": 232, "login": 0x74000010, "key_copy": 0x74000100, "key_forget": 0x74000101, "shield": 231,
          "files": 200, "files_list": 201, "files_folder": 205, "files_clear": 206, "menu": 212, "hit": 0x40000008,
          "todo_add": TODO + 1, "todo_bell": TODO + 21, "todo_switch": TODO + 8, "todo_clear": TODO + 16, "place": TODO + 0x40, "place_plus": TODO + 0x70}
 

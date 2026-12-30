@@ -1,8 +1,8 @@
 /// What pages ask the person for, the small card that says so, and what a site may use from then on.
 namespace shell
 
-/// One page that waits. `token` is what the engine calls it.
-pub struct Want { pub token: u32, pub tab: u32, pub what: u32, pub site: str }
+/// One page that waits. `token` is what the engine calls it, and `name` who signed in when it is about a password.
+pub struct Want { pub token: u32, pub tab: u32, pub what: u32, pub site: str, pub name: str = "" }
 
 /// What the person said to it. `Later` is a no that nobody remembers.
 @derive(Copy, Eq)
@@ -16,6 +16,7 @@ pub fn Browser.wanted(mut b: Browser, ev: gtkweb.RawEvent, url: str) needs { gtk
     let what = (ev.b & 0xFF).to_u32()
     let site = core.permits.site_of(url)
     let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { gtkweb.Sys.answer(token, 0); return }
+    if what & (core.permits.LOGINS | core.permits.LOGIN_CHANGED) != 0 { b.may_keep(b.tabs[at].key, token, what, url.split("\n")); return }
     let word = b.word(at, site, what)
     if ev.b & gtkweb.WANT_QUERY != 0 { gtkweb.Sys.answer(token, match word { .Yes => 1, .No => 0, .Ask => 2 }); return }
     // The desktop asks which window or screen on its own, so nobody has to say yes twice.
@@ -27,6 +28,18 @@ pub fn Browser.wanted(mut b: Browser, ev: gtkweb.RawEvent, url: str) needs { gtk
     }
     gtkweb.Sys.answer(token, if word == .Yes { 1 } else { 0 })
 }
+
+/// Whether to keep a password. Only a no to that is remembered.
+priv fn Browser.may_keep(mut b: Browser, tab: u32, token: u32, what: u32, said: Vec<str>) needs { gtkweb.Sys } {
+    if said.len() < 2 || core.permits.word(b.prefs.sites, said[0], core.permits.LOGINS) == .No { gtkweb.Sys.answer(token, 0); return }
+    for w in b.wants { if w.tab == tab && w.what == what { gtkweb.Sys.answer(w.token, 0) } }
+    b.wants = [w.again() for w in b.wants if w.tab != tab || w.what != what]
+    b.wants.push(Want { token, tab, what, site: said[0].clone(), name: said[1].clone() })
+    b.show_want()
+}
+
+priv fn Want.again(w: Want) -> Want { Want { token: w.token, tab: w.tab, what: w.what, site: w.site.clone(), name: w.name.clone() } }
+priv fn Want.keeps(w: Want) -> bool { w.what & (core.permits.LOGINS | core.permits.LOGIN_CHANGED) != 0 }
 
 /// What was decided for a site. A private tab has its own answers, and nobody's desktop hears from it.
 priv fn Browser.word(b: Browser, at: u64, site: str, what: u32) -> core.permits.Word {
@@ -41,14 +54,8 @@ pub fn Browser.show_want(mut b: Browser) needs { gtkweb.Sys } {
     if token == b.want { return }
     b.want = token
     b.want_since = gtkweb.Sys.ticks()
-    if token != 0 {
-        let w = b.wants[at]
-        if gtkweb.Sys.exists(shell.ids.WANT_CARD) == 0 { build_want() }
-        for k in core.permits.kinds() { if w.what & k.bit != 0 { gtkweb.Sys.icon(shell.ids.WANT_ICON, k.icon); break } }
-        gtkweb.Sys.text(shell.ids.WANT_SITE, core.address.site_of(w.site))
-        gtkweb.Sys.text(shell.ids.WANT_SAYS, core.permits.wish(w.what))
-    }
-    if gtkweb.Sys.exists(shell.ids.WANT_CARD) != 0 { gtkweb.Sys.visible(shell.ids.WANT_CARD, if token == 0 { 0 } else { 1 }) }
+    gtkweb.Sys.drop_object(shell.ids.WANT_CARD)
+    if token != 0 { build_want(b.wants[at]) }
     b.claim_escape()
 }
 
@@ -57,13 +64,15 @@ pub fn Browser.answer_want(mut b: Browser, said: Said) needs { gtkweb.Sys } {
     let at = for i in 0..b.wants.len() { if b.wants[i].token == b.want { break i } } else { return }
     let w = b.wants.remove(at) catch { NotFound { .. } => { return } }
     let yes = said == .Allow
-    if said != .Later { b.decide(w.tab, w.site, w.what, yes) }
+    if w.keeps() { if said == .Block { b.decide(w.tab, w.site, core.permits.LOGINS, false) } }
+    else if said != .Later { b.decide(w.tab, w.site, w.what, yes) }
     gtkweb.Sys.answer(w.token, if yes { 1 } else { 0 })
     // The same answer goes for everything else it was meant for.
     let left: Vec<Want> = []
     for other in b.wants {
+        if other.keeps() { left.push(other.again()); continue }
         let word = if b.index_of(other.tab) is .Some(i) { b.word(i, other.site, other.what) } else { core.permits.Word.No }
-        if word == .Ask { left.push(Want { token: other.token, tab: other.tab, what: other.what, site: other.site.clone() }) } else { gtkweb.Sys.answer(other.token, if word == .Yes { 1 } else { 0 }) }
+        if word == .Ask { left.push(other.again()) } else { gtkweb.Sys.answer(other.token, if word == .Yes { 1 } else { 0 }) }
     }
     b.wants = move left
     if yes && w.what & core.permits.PLACE != 0 && gtkweb.Sys.place_known() == 0 { gtkweb.Sys.toast("Location is off in your computer’s settings, so no site can see it") }
@@ -71,11 +80,11 @@ pub fn Browser.answer_want(mut b: Browser, said: Said) needs { gtkweb.Sys } {
     b.focus_page()
 }
 
-/// The page that asked is gone.
-pub fn Browser.drop_wants(mut b: Browser, tab: u32) needs { gtkweb.Sys } {
+/// The page that asked is gone. Whether to keep a password can still be said on the next one, unless the tab is gone too.
+pub fn Browser.drop_wants(mut b: Browser, tab: u32, shut: bool) needs { gtkweb.Sys } {
     if b.wants.is_empty() { return }
-    for w in b.wants { if w.tab == tab { gtkweb.Sys.answer(w.token, 0) } }
-    b.wants = [Want { token: w.token, tab: w.tab, what: w.what, site: w.site.clone() } for w in b.wants if w.tab != tab]
+    for w in b.wants { if w.tab == tab && (shut || !w.keeps()) { gtkweb.Sys.answer(w.token, 0) } }
+    b.wants = [w.again() for w in b.wants if w.tab != tab || (!shut && w.keeps())]
     b.show_want()
 }
 
@@ -146,25 +155,30 @@ priv fn Browser.stop_recording(b: Browser, site: str, what: u32) needs { gtkweb.
 
 // ---------------------------------------------------------------- how they look
 
-priv fn build_want() needs { gtkweb.Sys } {
+priv fn build_want(w: Want) needs { gtkweb.Sys } {
+    let icon = for k in core.permits.kinds() { if w.what & k.bit != 0 { break k.icon.clone() } } else { "key-round" }
+    let who = if w.name.is_empty() { "" } else { " for ${w.name}" }
+    let says = if !w.keeps() { core.permits.wish(w.what) } else if w.what == core.permits.LOGINS { "Save the password$who?" } else { "Save the new password$who?" }
+    let yes = if w.keeps() { "Save" } else { "Allow" }
+    let more = if w.keeps() { "Into your keyring. Ichor fills it in when you ask for it" } else { "Always on this site. You can change it under the shield" }
     gtkweb.Sys.build("""
         <interface>
           <object class='GtkBox' id='n${shell.ids.WANT_CARD}'>
             <property name='halign'>center</property>
             <property name='valign'>start</property>
             <style><class name='want'/></style>
-            <child><object class='GtkImage' id='n${shell.ids.WANT_ICON}'><property name='valign'>center</property></object></child>
+            <child><object class='GtkImage'><property name='icon-name'>ic-$icon</property><property name='valign'>center</property></object></child>
             <child>
               <object class='GtkBox'>
                 <property name='orientation'>vertical</property>
                 <property name='hexpand'>1</property>
                 <property name='valign'>center</property>
-                <child><object class='GtkLabel' id='n${shell.ids.WANT_SITE}'><property name='xalign'>0</property><property name='ellipsize'>start</property><property name='max-width-chars'>44</property><style><class name='heading'/></style></object></child>
-                <child><object class='GtkLabel' id='n${shell.ids.WANT_SAYS}'><property name='xalign'>0</property><property name='wrap'>1</property></object></child>
+                <child><object class='GtkLabel'><property name='label'>${shell.menus.escape(core.address.site_of(w.site))}</property><property name='xalign'>0</property><property name='ellipsize'>start</property><property name='max-width-chars'>44</property><style><class name='heading'/></style></object></child>
+                <child><object class='GtkLabel'><property name='label'>${shell.menus.escape(says)}</property><property name='xalign'>0</property><property name='wrap'>1</property></object></child>
               </object>
             </child>
-            <child><object class='GtkButton' id='n${shell.ids.WANT_NO}'><property name='label'>Block</property><property name='valign'>center</property><property name='tooltip-text'>Never ask again on this site</property></object></child>
-            <child><object class='GtkButton' id='n${shell.ids.WANT_YES}'><property name='label'>Allow</property><property name='valign'>center</property><property name='tooltip-text'>Always on this site. You can change it under the shield</property><style><class name='yes'/></style></object></child>
+            <child><object class='GtkButton' id='n${shell.ids.WANT_NO}'><property name='label'>${if w.keeps() { "Never here" } else { "Block" }}</property><property name='valign'>center</property><property name='tooltip-text'>Never ask again on this site</property></object></child>
+            <child><object class='GtkButton' id='n${shell.ids.WANT_YES}'><property name='label'>$yes</property><property name='valign'>center</property><property name='tooltip-text'>$more</property><style><class name='yes'/></style></object></child>
             <child><object class='GtkButton' id='n${shell.ids.WANT_LATER}'><property name='icon-name'>ic-x</property><property name='valign'>center</property><property name='tooltip-text'>Not now  ·  Esc</property><style><class name='later'/></style></object></child>
           </object>
         </interface>

@@ -136,7 +136,7 @@ pub fn fill(section: u64, items: Vec<core.options.Item>) needs { gtkweb.Sys } {
 
 priv fn row(number: u32, it: core.options.Item) -> str {
     let n = shell.ids.option(number, 0)
-    let below = it.kind == .Look || it.kind == .Line
+    let below = it.kind == .Look || it.kind == .Line || it.kind == .Rows
     let note = if it.note.is_empty() && it.kind != .Line && it.kind != .Act { "" } else {
         "<child><object class='GtkLabel' id='n${n + shell.ids.OPTION_NOTE}'><property name='label'>${text(it.note)}</property><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><style><class name='note'/></style></object></child>"
     }
@@ -203,6 +203,7 @@ priv fn control(n: u32, it: core.options.Item) -> str {
         .Line => "<child><object class='GtkEntry' id='n$main'><property name='max-length'>2048</property><property name='width-chars'>4</property><style><class name='set-line'/></style>$label</object></child>"
         .Act => "<child><object class='GtkButton' id='n$main'><property name='label'>${text(it.names[0])}</property><property name='valign'>center</property><property name='halign'>start</property><property name='focus-on-click'>0</property><style><class name='set-act'/></style></object></child>"
         .Fact => "<child><object class='GtkLabel' id='n$main'><property name='xalign'>1</property><property name='wrap'>1</property><property name='selectable'>1</property><property name='valign'>center</property><style><class name='fact'/></style></object></child>"
+        .Rows => "<child><object class='GtkBox' id='n$main'><property name='orientation'>vertical</property></object></child>"
         .Keys => {
             let all = ["<child><object class='GtkLabel'><property name='label'>${text(k)}</property><style><class name='key'/></style></object></child>" for k in it.names]
             "<child><object class='GtkBox' id='n$main'><property name='spacing'>4</property><property name='valign'>center</property>${std.text.join(all, "")}</object></child>"

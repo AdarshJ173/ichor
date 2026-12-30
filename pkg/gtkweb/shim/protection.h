@@ -78,7 +78,7 @@ static gboolean on_request(WebKitWebView *v, WebKitPermissionRequest *req, gpoin
 
 // What the person wants from the engine. It is kept as numbers until there is a first page: a window without one
 // shouldn't pay for an engine.
-enum { ENGINE_TEXT, ENGINE_SMALLEST, ENGINE_LAST };
+enum { ENGINE_TEXT, ENGINE_SMALLEST, ENGINE_NO_LOGINS, ENGINE_LAST };
 static int engine_wants[ENGINE_LAST];
 static gboolean engine_said[ENGINE_LAST];
 static WebKitSettings *engine;
@@ -209,17 +209,28 @@ static void sweep_jars(void) {
     }
 }
 
+// Ichor's own scripts share one world in a page, which the page itself can't see.
+#define PAGE_WORLD "io.ichor.cosmetic"
+
 static WebKitUserContentManager *protected_content(void) {
     WebKitUserContentManager *content = webkit_user_content_manager_new();
     webkit_user_content_manager_add_filter(content, base_filter);
+    webkit_user_content_manager_register_script_message_handler(content, "logins", PAGE_WORLD);
     static const char cosmetic[] = {
 #embed "ui/cosmetic.js" suffix(,)
         0
     };
-    WebKitUserScript *script = webkit_user_script_new_for_world(cosmetic, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, "io.ichor.cosmetic", NULL, NULL);
-    webkit_user_content_manager_add_script(content, script);
-    webkit_user_script_unref(script);
+    static const char logins[] = {
+#embed "ui/logins.js" suffix(,)
+        0
+    };
+    const char *const all[] = { cosmetic, logins };
+    for (guint i = 0; i < G_N_ELEMENTS(all); i++) {
+        WebKitUserScript *script = webkit_user_script_new_for_world(all[i], WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, PAGE_WORLD, NULL, NULL);
+        webkit_user_content_manager_add_script(content, script);
+        webkit_user_script_unref(script);
+    }
     return content;
 }
 

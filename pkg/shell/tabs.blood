@@ -310,7 +310,7 @@ priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkw
     let place = b.place_of(at)
     let t = b.take(at)
     b.part(t.key)
-    b.drop_wants(t.key)
+    b.drop_wants(t.key, true)
     b.ai_gone(t.key)
     b.walk = []
     if t.live && !t.own() {
@@ -413,7 +413,7 @@ pub fn Browser.sleep(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.tabs[at].crashed = false
     b.tabs[at].sounds = false
     b.tabs[at].uses = 0
-    b.drop_wants(key)
+    b.drop_wants(key, true)
     shell.chrome.sound(b.tabs[at])
     shell.chrome.busy(key, false)
     shell.chrome.settle(b.tabs[at])

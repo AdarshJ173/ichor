@@ -1,0 +1,134 @@
+/// Names and passwords for sites: the list under a field that wants one, and all of them in the settings.
+/// The passwords themselves never come here, see logins.h in gtkweb.
+namespace shell
+
+/// One the keyring has. `site` says where it belongs, and is empty when that is where the person is.
+pub struct Login { pub name: str, pub site: str }
+
+/// The list takes no clicks right after it came, like every card over a page.
+priv const LURED: u64 = 400
+priv const LOGIN_HIGH: i32 = 38
+
+pub fn Browser.login_heard(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
+    let lines = text.split("\n")
+    if ev.a == gtkweb.LOGIN_ALL { b.keys = if text.is_empty() { [] } else { logins_of(lines) }; b.show_setting(.LoginList); b.arrange_settings(); return }
+    b.login_away()
+    if ev.a != gtkweb.LOGIN_HERE || b.field_open || shell.ids.tab(ev.id) != b.shown { return }
+    b.login_tab = b.shown
+    b.login_since = gtkweb.Sys.ticks()
+    b.logins = logins_of(lines[1..])
+    build_logins(b.logins, [std.num.parse_i32(n) ?? 0 for n in lines[0].split(" ")])
+    gtkweb.Sys.window_chord(shell.chrome.DOWN, 0, 1)
+    b.claim_escape()
+}
+
+priv fn logins_of(lines: [str]) -> Vec<Login> {
+    let all: Vec<Login> = []
+    for line in lines {
+        let parts = line.split("\t")
+        if parts.len() == 2 { all.push(Login { name: parts[0].clone(), site: core.address.site_of(parts[1]) }) }
+    }
+    all
+}
+
+/// Takes the list away.
+pub fn Browser.login_away(mut b: Browser) needs { gtkweb.Sys } {
+    if b.login_tab == 0 { return }
+    b.login_tab = 0
+    b.logins = []
+    gtkweb.Sys.drop_object(shell.ids.LOGINS)
+    if !b.field_open { gtkweb.Sys.window_chord(shell.chrome.DOWN, 0, 0) }
+    b.claim_escape()
+}
+
+/// From the field into the list, with the arrow key.
+pub fn Browser.login_enter(b: Browser) needs { gtkweb.Sys } {
+    gtkweb.Sys.window_chord(shell.chrome.DOWN, 0, 0)
+    gtkweb.Sys.focus(shell.ids.LOGIN)
+}
+
+pub fn Browser.login_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    if id >= shell.ids.LOGIN_ROWS {
+        let which = (id - shell.ids.LOGIN_ROWS) / 4
+        if id % 4 == shell.ids.LOGIN_COPY { gtkweb.Sys.login_do(which, 1); return }
+        b.key_gone = which
+        let k = b.keys[which.to_u64()]
+        gtkweb.Sys.confirm(shell.ids.LOGIN_GONE, "Forget this password?", "${k.name} on ${k.site}. It leaves your keyring, and nobody can bring it back.", "Forget", 1)
+        return
+    }
+    if id == shell.ids.LOGIN_GONE { gtkweb.Sys.login_do(b.key_gone, 0); return }
+    if b.login_tab == 0 || gtkweb.Sys.ticks() - b.login_since < LURED { return }
+    gtkweb.Sys.login_fill(id - shell.ids.LOGIN)
+    b.login_away()
+    b.focus_page()
+}
+
+priv fn build_logins(all: Vec<Login>, at: Vec<i32>) needs { gtkweb.Sys } {
+    if at.len() < 6 { return }
+    let high = all.len().to_i32() * LOGIN_HIGH + 12
+    let below = at[1] + at[3] + 6
+    let top = if below + high > at[5] && at[1] - 6 - high >= 0 { at[1] - 6 - high } else { below }
+    let wide = std.num.clamp(at[2], 230, 380)
+    let left = std.num.clamp(at[0], 6, std.num.max(6, at[4] - wide - 6))
+    let rows: Vec<str> = []
+    for i in 0..all.len() {
+        let site = if all[i].site.is_empty() { "" } else { "<child><object class='GtkLabel'><property name='label'>${shell.menus.escape(all[i].site)}</property><property name='ellipsize'>start</property><property name='xalign'>1</property><style><class name='dim'/></style></object></child>" }
+        rows.push("""
+            <child>
+              <object class='GtkButton' id='n${shell.ids.LOGIN + i.to_u32()}'>
+                <property name='focus-on-click'>0</property>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='spacing'>10</property>
+                    <child><object class='GtkImage'><property name='icon-name'>ic-key-round</property></object></child>
+                    <child><object class='GtkLabel'><property name='label'>${if all[i].name.is_empty() { "Password without a name" } else { shell.menus.escape(all[i].name) }}</property><property name='xalign'>0</property><property name='hexpand'>1</property><property name='ellipsize'>end</property></object></child>
+                    $site
+                  </object>
+                </child>
+              </object>
+            </child>
+            """)
+    }
+    gtkweb.Sys.build("""
+        <interface>
+          <object class='GtkBox' id='n${shell.ids.LOGINS}'>
+            <property name='orientation'>vertical</property>
+            <property name='halign'>start</property>
+            <property name='valign'>start</property>
+            <property name='margin-start'>$left</property>
+            <property name='margin-top'>${std.num.max(top, 0)}</property>
+            <property name='width-request'>$wide</property>
+            <style><class name='logins'/></style>
+            ${std.text.join(rows, "")}
+          </object>
+        </interface>
+        """)
+    gtkweb.Sys.add(shell.ids.STAGE, shell.ids.LOGINS)
+}
+
+priv fn login_tool(id: u32, icon: str, hint: str) -> str {
+    "<child><object class='GtkButton' id='n$id'><property name='icon-name'>ic-$icon</property><property name='tooltip-text'>$hint</property><property name='valign'>center</property><property name='focus-on-click'>0</property><style><class name='shut'/></style></object></child>"
+}
+
+/// The rows in the settings.
+pub fn login_rows(all: Vec<Login>, box_id: u32) needs { gtkweb.Sys } {
+    gtkweb.Sys.drop_object(shell.ids.LOGIN_ALL)
+    let rows: Vec<str> = []
+    for i in 0..all.len() {
+        let n = shell.ids.LOGIN_ROWS + i.to_u32() * 4
+        rows.push("""
+            <child>
+              <object class='GtkBox'>
+                <property name='spacing'>10</property>
+                <child><object class='GtkLabel'><property name='label'>${shell.menus.escape(all[i].site)}</property><property name='xalign'>0</property><property name='width-chars'>18</property><property name='max-width-chars'>28</property><property name='ellipsize'>start</property></object></child>
+                <child><object class='GtkLabel'><property name='label'>${shell.menus.escape(all[i].name)}</property><property name='xalign'>0</property><property name='hexpand'>1</property><property name='ellipsize'>end</property><style><class name='note'/></style></object></child>
+                ${login_tool(n + shell.ids.LOGIN_COPY, "copy", "Copy the password")}
+                ${login_tool(n + shell.ids.LOGIN_FORGET, "trash", "Forget it…")}
+              </object>
+            </child>
+            """)
+    }
+    if rows.is_empty() { return }
+    gtkweb.Sys.build("<interface><object class='GtkBox' id='n${shell.ids.LOGIN_ALL}'><property name='orientation'>vertical</property><property name='spacing'>4</property><style><class name='login-rows'/></style>${std.text.join(rows, "")}</object></interface>")
+    gtkweb.Sys.add(box_id, shell.ids.LOGIN_ALL)
+}

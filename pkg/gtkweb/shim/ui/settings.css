@@ -24,6 +24,8 @@ window.ichor .option + .option { border-top: 1px solid var(--edge); }
 window.ichor .option .note { color: var(--dim); font-size: 12px; margin-top: 2px; }
 window.ichor .option .note.wrong { color: var(--wrong); }
 window.ichor .option .fact { color: var(--dim); }
+window.ichor .login-rows button { min-width: 28px; min-height: 28px; padding: 0; opacity: .6; }
+window.ichor .login-rows button:hover, window.ichor .login-rows button:focus-visible { opacity: 1; }
 window.ichor .option button.shut.back { opacity: .55; min-width: 26px; min-height: 26px; }
 window.ichor .option button.shut.back:hover, window.ichor .option button.shut.back:focus-visible { opacity: 1; }
 

@@ -325,6 +325,13 @@ window.ichor .want button.yes { background: var(--accent-bg-color); }
 window.ichor .want button.yes label { color: var(--accent-fg-color); }
 window.ichor .want button.later { min-width: 28px; min-height: 28px; padding: 0; margin-left: 4px; background: none; color: var(--dim); }
 window.ichor .want button.later:hover { background: var(--hover); color: var(--ink); }
+
+/* Under a field that wants a password: what the keyring has for it. */
+window.ichor .logins { padding: 5px; border: 1px solid var(--edge); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 28px rgba(21,22,16,.18); }
+window.ichor .logins button { min-height: 36px; padding: 0 11px; border: 0; border-radius: 9px; background: none; box-shadow: none; font-size: 13px; }
+window.ichor .logins button:hover, window.ichor .logins button:focus-visible { background: var(--hover); }
+window.ichor .logins image { color: var(--accent-color); }
+window.ichor .logins .dim { color: var(--dim); font-size: 12px; }
 window.ichor .rights { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--edge); }
 window.ichor .rights image { margin-right: 9px; -gtk-icon-size: 14px; color: var(--dim); }
 window.ichor .rights box button { min-height: 24px; padding: 0 9px; margin: 1px 0; border: 0; border-radius: 7px; background: none; box-shadow: none; }

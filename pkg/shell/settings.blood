@@ -28,6 +28,12 @@ pub fn Browser.wake_settings(mut b: Browser) needs { gtkweb.Sys } {
     }
     for i in 0..b.pane.items.len() { b.show_option(i) }
     b.arrange_settings()
+    b.ask_logins(b.pane.at)
+}
+
+/// The keyring is asked when somebody looks at the section about it, and not before.
+priv fn Browser.ask_logins(b: Browser, section: u64) needs { gtkweb.Sys } {
+    if section == core.options.PRIVACY && !b.private_window { gtkweb.Sys.login_list() }
 }
 
 /// Goes to a section.
@@ -36,12 +42,14 @@ pub fn Browser.settings_at(mut b: Browser, section: u64) needs { gtkweb.Sys } {
     b.pane.words = ""
     gtkweb.Sys.text(shell.ids.SET_FIND, "")
     b.arrange_settings()
+    b.ask_logins(section)
     gtkweb.Sys.to_top(shell.ids.SET_BODY)
 }
 
 priv fn Browser.draw_section(mut b: Browser, section: u64) needs { gtkweb.Sys } {
     if b.pane.drawn[section] { return }
     b.pane.drawn[section] = true
+    if section != b.pane.at { b.ask_logins(section) }
     shell.pane.fill(section, b.pane.items)
     if b.pane.limit != 0 { shell.pane.squeeze(b.pane.sections, b.pane.items, b.pane.limit) }
     for i in 0..b.pane.items.len() { if b.pane.items[i].section == section { b.show_option(i) } }
@@ -53,11 +61,12 @@ priv fn Browser.applies(b: Browser, it: core.options.Item) -> bool {
     if it.key == .Custom { return b.pane.asking || b.prefs.engine == 5 }
     if it.key == .LetThrough { return !b.prefs.open.is_empty() }
     if it.key == .Rights { return !b.prefs.sites.is_empty() }
+    if it.key == .LoginList { return !b.keys.is_empty() }
     true
 }
 
 /// Shows the section in front, or everything that has the searched words.
-priv fn Browser.arrange_settings(mut b: Browser) needs { gtkweb.Sys } {
+pub fn Browser.arrange_settings(mut b: Browser) needs { gtkweb.Sys } {
     let words = b.pane.words.trim()
     let searching = !words.is_empty()
     let any = false
@@ -93,6 +102,7 @@ priv fn Browser.show_option(b: Browser, at: u64) needs { gtkweb.Sys } {
     if it.key == .Custom { if !b.pane.asking { gtkweb.Sys.text(main, b.prefs.custom) } }
     else if it.key == .LetThrough { b.option_note(.LetThrough, std.text.join(b.prefs.open, ", "), false) }
     else if it.key == .Rights { b.option_note(.Rights, core.permits.listing(b.prefs.sites), false) }
+    else if it.key == .LoginList { login_rows(b.keys, main) }
     else if it.key == .Folder { b.option_note(.Folder, b.folder(), false) }
     else if it.key == .Main {
         let ours = gtkweb.Sys.default_browser(0)

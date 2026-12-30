@@ -73,6 +73,15 @@ pub const EV_USES: u32 = 44
 /// The person clicked a notification of this page.
 pub const EV_CALLED: u32 = 45
 pub const EV_REFRESHED: u32 = 46
+/// Names and passwords, never the passwords themselves: `a` is one of the `LOGIN_` words.
+pub const EV_LOGIN: u32 = 47
+/// The person left the field.
+pub const LOGIN_AWAY: i64 = 0
+/// They are in a field Ichor knows something for: on the first line where it is over the page and how big that is, then
+/// a name and, when it is from another part of the site, where, for each.
+pub const LOGIN_HERE: i64 = 1
+/// Everything there is: a name and where it belongs, for each.
+pub const LOGIN_ALL: i64 = 2
 
 pub const AI_BROKE: i64 = 0
 pub const AI_PIECE: i64 = 1
@@ -116,6 +125,7 @@ pub const LOAD_FINISHED: i64 = 3
 /// What `Sys.engine` changes, for all pages at once.
 pub const ENGINE_TEXT: u32 = 0
 pub const ENGINE_SMALLEST: u32 = 1
+pub const ENGINE_NO_LOGINS: u32 = 2
 
 pub const DO_STOP: i32 = 0
 pub const DO_RELOAD: i32 = 1
@@ -259,6 +269,9 @@ pub extern service Sys {
     fn capture(id: u32, state: i32) = "ic_capture"
     fn trust(calls: [u8], notes: [u8], quiet: [u8]) = "ic_trust"
     fn place_known() -> i32 = "ic_place_known"
+    fn login_fill(which: u32) = "ic_login_fill"
+    fn login_list() = "ic_login_list"
+    fn login_do(which: u32, what: i32) = "ic_login_do"
     fn pretend() = "ic_pretend"
     fn clear(jar: i32, sites: i32) = "ic_clear"
     fn ask_folder(id: u32, now: [u8]) = "ic_ask_folder"

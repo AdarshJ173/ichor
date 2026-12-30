@@ -9,9 +9,13 @@ pub const NOTES: u32 = 8
 pub const CLIPS: u32 = 16
 /// Never remembered: the desktop itself asks which window or screen, every time.
 pub const SCREEN: u32 = 32
+/// Not a wish of the page but of Ichor: to keep a password. Only a no is remembered here.
+pub const LOGINS: u32 = 64
+/// It has one for this name, and the person typed another.
+pub const LOGIN_CHANGED: u32 = 128
 
 pub const CALLS: u32 = 3
-priv const KEPT: u32 = 31
+priv const KEPT: u32 = 31 | LOGINS
 
 /// `site` is where its pages come from, such as `https://meet.example`.
 @derive(std.Json)
@@ -29,6 +33,7 @@ pub fn kinds() -> Vec<Kind> {
         Kind { bit: PLACE, name: "Location", icon: "map-pin" },
         Kind { bit: NOTES, name: "Notifications", icon: "bell" },
         Kind { bit: CLIPS, name: "What you copied", icon: "clipboard" },
+        Kind { bit: LOGINS, name: "Saving passwords", icon: "key-round" },
     ]
 }
 
@@ -69,7 +74,9 @@ pub fn sound(all: Vec<Permit>) -> Vec<Permit> {
     for p in all {
         let no = p.no & KEPT
         let yes = p.yes & KEPT & ~no
-        if site_of(p.site) == p.site && !p.site.is_empty() && (yes | no) != 0 && of(out, p.site).is_none() { out.push(Permit { site: p.site.clone(), yes, no }) }
+        // A device at home may have no https, and can still be told never to have its password kept.
+        let here = site_of(p.site) == p.site || ((yes | no) == LOGINS && p.site.starts_with("http://"))
+        if here && !p.site.is_empty() && (yes | no) != 0 && of(out, p.site).is_none() { out.push(Permit { site: p.site.clone(), yes, no }) }
     }
     out
 }

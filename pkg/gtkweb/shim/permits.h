@@ -1,11 +1,17 @@
 // What pages want from the person: camera, microphone, screen, place, notifications, and what was copied.
 // Nothing is granted here. A request waits in a table until Blood answers it.
 enum { WANT_CAMERA = 1, WANT_MIC = 2, WANT_PLACE = 4, WANT_NOTES = 8, WANT_CLIPS = 16, WANT_SCREEN = 32,
+       WANT_LOGIN = 64, WANT_LOGIN_NEW = 128,  // Ichor itself wants to keep a password, or a new one for a name it knows
        WANT_QUERY = 256 };  // the page only wants to know how things are
+
+typedef struct Login Login;  // see logins.h
+static void login_keep(const Login *l);
+static void login_free(gpointer login);
 
 typedef struct {
     WebKitPermissionRequest *request;
     WebKitPermissionStateQuery *query;
+    Login *login;
     uint32_t id, what;
 } Want;
 
@@ -15,6 +21,7 @@ static void want_free(gpointer data) {
     Want *w = data;
     if (w->request) g_object_unref(w->request);
     if (w->query) webkit_permission_state_query_unref(w->query);
+    if (w->login) login_free(w->login);
     g_free(w);
 }
 
@@ -68,7 +75,8 @@ static gboolean on_query(WebKitWebView *v, WebKitPermissionStateQuery *q, gpoint
 void ic_answer(uint32_t token, int32_t answer) {
     Want *w = wants ? g_hash_table_lookup(wants, DATA(token)) : NULL;
     if (!w) return;
-    if (w->query) webkit_permission_state_query_finish(w->query, answer == 1 ? WEBKIT_PERMISSION_STATE_GRANTED :
+    if (w->login) { if (answer == 1) login_keep(w->login); }
+    else if (w->query) webkit_permission_state_query_finish(w->query, answer == 1 ? WEBKIT_PERMISSION_STATE_GRANTED :
                                                        answer == 0 ? WEBKIT_PERMISSION_STATE_DENIED : WEBKIT_PERMISSION_STATE_PROMPT);
     else if (answer == 1) webkit_permission_request_allow(w->request);
     else webkit_permission_request_deny(w->request);  // from then on WebKit itself wants a click before this page can ask again
