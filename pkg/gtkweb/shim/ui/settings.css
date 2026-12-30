@@ -1,7 +1,7 @@
 /* The settings page: sections on the left, cards of options on the right. */
 window.ichor .settings { background: var(--paper); color: var(--ink); }
 window.ichor .set-nav { padding: 34px 6px 20px 18px; }
-window.ichor .set-nav button { min-height: 34px; min-width: 0; padding: 0 14px 0 11px; margin: 0; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--dim); font-weight: 500; }
+window.ichor .set-nav button { min-height: 34px; min-width: 0; padding: 0 14px 0 11px; margin: 0; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--dim); }
 window.ichor .set-nav button image { -gtk-icon-size: 16px; }
 window.ichor .set-nav button:hover { background: var(--hover); color: var(--ink); }
 window.ichor .set-nav button.on { background: var(--surface); color: var(--ink); box-shadow: var(--lift); }
@@ -11,17 +11,16 @@ window.ichor .set-body { padding: 34px 26px 60px; }
 window.ichor .set-find { margin: 0 0 24px; }
 window.ichor .set-find entry, window.ichor .set-find entry:focus-within { min-height: 42px; }
 window.ichor .set-hint { margin: -6px 0 22px; padding: 10px 14px; border-radius: 12px; background: alpha(var(--private), .1); }
-window.ichor .set-title { font-size: 22px; font-weight: 680; letter-spacing: -.5px; margin: 0 4px; }
+window.ichor .set-title { font-size: 22px; font-weight: 600; letter-spacing: -.5px; margin: 0 4px; }
 window.ichor .set-says { color: var(--dim); margin: 1px 4px 14px; }
 window.ichor .set-part { margin-bottom: 26px; }
-window.ichor .set-group { font-size: 12.5px; font-weight: 620; color: var(--dim); margin: 10px 4px 7px; }
+window.ichor .set-group { font-weight: 600; color: var(--dim); margin: 10px 4px 7px; }
 window.ichor .set-none { padding: 40px 0; color: var(--dim); }
 
 window.ichor .set-card { border-radius: 14px; background: var(--surface); box-shadow: var(--lift); margin-bottom: 14px; }
 window.ichor .option { padding: 11px 14px 11px 16px; min-height: 32px; }
 window.ichor .option.slim { padding-top: 5px; padding-bottom: 5px; }
 window.ichor .option + .option { border-top: 1px solid var(--edge); }
-window.ichor .option .name { font-weight: 520; }
 window.ichor .option .note { color: var(--dim); font-size: 12px; margin-top: 2px; }
 window.ichor .option .note.wrong { color: var(--wrong); }
 window.ichor .option .fact { color: var(--dim); }
@@ -30,9 +29,9 @@ window.ichor .option button.shut.back:hover, window.ichor .option button.shut.ba
 
 /* What one uses. */
 window.ichor .option switch { margin: 0; }
-window.ichor .option .pick button { min-height: 26px; padding: 0 11px; border-radius: 8px; font-size: 12.5px; }
+window.ichor .option .pick button { min-height: 26px; padding: 0 11px; border-radius: 8px; }
 window.ichor .option .pick { padding: 3px; border-radius: 11px; }
-window.ichor .option dropdown > button, window.ichor .option button.set-act { min-height: 32px; padding: 0 11px; border: 0; border-radius: 10px; background: var(--hover); box-shadow: none; color: var(--ink); font-size: 12.5px; font-weight: 520; }
+window.ichor .option dropdown > button, window.ichor .option button.set-act { min-height: 32px; padding: 0 11px; border: 0; border-radius: 10px; background: var(--hover); box-shadow: none; color: var(--ink); }
 window.ichor .option dropdown > button:hover, window.ichor .option button.set-act:hover { background: alpha(var(--ink), .12); }
 window.ichor .option dropdown popover listview { padding: 0; }
 window.ichor .option dropdown popover row { min-height: 30px; padding: 0 10px; border-radius: 8px; outline: none; }
@@ -41,11 +40,10 @@ window.ichor .option .step { border-radius: 11px; background: var(--hover); padd
 window.ichor .option .step button { min-width: 26px; min-height: 26px; padding: 0; margin: 0; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--dim); }
 window.ichor .option .step button:hover { background: var(--surface); color: var(--ink); box-shadow: var(--lift); }
 window.ichor .option .step button:disabled { opacity: .35; }
-window.ichor .option .step label { font-size: 12.5px; font-weight: 540; }
 window.ichor .option entry.set-line { min-height: 36px; padding: 0 12px; border-radius: 10px; background: var(--hover); box-shadow: none; }
-window.ichor .option .key { min-width: 14px; padding: 2px 7px; border-radius: 6px; background: var(--hover); box-shadow: inset 0 -1px 0 var(--edge); color: var(--dim); font-size: 11.5px; font-weight: 550; }
+window.ichor .option .key { min-width: 14px; padding: 2px 7px; border-radius: 6px; background: var(--hover); box-shadow: inset 0 -1px 0 var(--edge); color: var(--dim); font-size: 11px; font-weight: 600; }
 
-window.ichor button.swatch { background: none; box-shadow: none; border: 0; border-radius: 13px; padding: 7px 7px 6px; color: var(--dim); font-size: 12px; font-weight: 520; }
+window.ichor button.swatch { background: none; box-shadow: none; border: 0; border-radius: 13px; padding: 7px 7px 6px; color: var(--dim); font-size: 12px; }
 window.ichor button.swatch:hover { background: var(--hover); }
 window.ichor button.swatch.on { box-shadow: inset 0 0 0 2px var(--accent-color); color: var(--accent-color); }
 window.ichor .sample { min-height: 58px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--edge); }
@@ -57,17 +55,17 @@ window.ichor .swatch-line { min-height: 8px; background: rgba(140,140,140,.32); 
 
 /* The history: a day, then one line for each page. */
 window.ichor .past-head { margin: 0 4px 16px; }
-window.ichor .past-head button.set-act, window.ichor button.past-more { min-height: 32px; padding: 0 13px; border: 0; border-radius: 10px; background: var(--hover); box-shadow: none; color: var(--ink); font-size: 12.5px; font-weight: 520; }
+window.ichor .past-head button.set-act, window.ichor button.past-more { min-height: 32px; padding: 0 13px; border: 0; border-radius: 10px; background: var(--hover); box-shadow: none; color: var(--ink); }
 window.ichor button.past-more { margin-top: 18px; }
 window.ichor .past-row { border-radius: 10px; padding-right: 6px; }
 window.ichor .past-row:hover { background: var(--hover); }
-window.ichor .past-row > button { min-height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; box-shadow: none; font-weight: 500; }
+window.ichor .past-row > button { min-height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; box-shadow: none; }
 window.ichor .past-row image { -gtk-icon-size: 16px; color: var(--dim); }
-window.ichor .past-row .past-time, window.ichor .past-row .past-site { color: var(--dim); font-size: 12px; font-weight: 450; }
+window.ichor .past-row .past-time, window.ichor .past-row .past-site { color: var(--dim); font-size: 12px; }
 window.ichor .past-row .past-time { font-feature-settings: "tnum"; }
 window.ichor .past-row button.shut { opacity: 0; min-height: 26px; min-width: 26px; padding: 0; }
 window.ichor .past-row:hover button.shut, window.ichor .past-row button.shut:focus-visible { opacity: 1; }
 
 window.ichor .book-row > button { min-height: 52px; }
-window.ichor .book-row button.book-folder { color: var(--dim); font-size: 12px; font-weight: 450; }
+window.ichor .book-row button.book-folder { color: var(--dim); font-size: 12px; }
 window.ichor .book-row button.book-folder:hover { color: var(--accent-color); }
