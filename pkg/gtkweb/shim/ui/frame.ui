@@ -61,6 +61,7 @@
                                 </child>
                               </object>
                             </child>
+                            <child><object class="GtkButton" id="reader"><property name="icon-name">ic-book-open-text</property><property name="visible">false</property><property name="focus-on-click">false</property><property name="valign">center</property><style><class name="tool"/></style></object></child>
                             <child>
                               <object class="GtkMenuButton" id="shield">
                                 <property name="icon-name">ic-shield-check</property>

@@ -17,7 +17,7 @@ pub struct SpaceState { pub id: u32, pub name: str, pub icon: str, pub tint: u32
 
 /// `kind`: 0 an open tab, 1 a pin, 2 a favorite. `space` is the space's id, or 0 for a favorite spaces share.
 @derive(std.Json)
-pub struct TabState { pub key: u32, pub renderer: u32, pub kind: u32, pub space: u32, pub home: str, pub name: str, pub url: str, pub title: str, pub loading: bool, pub live: bool, pub rested: bool, pub crashed: bool, pub ephemeral: bool, pub blocked: i64, pub zoom: i32, pub sounds: bool, pub muted: bool, pub uses: u32, pub paused: bool, pub folder: u32 }
+pub struct TabState { pub key: u32, pub renderer: u32, pub kind: u32, pub space: u32, pub home: str, pub name: str, pub url: str, pub title: str, pub loading: bool, pub live: bool, pub rested: bool, pub crashed: bool, pub ephemeral: bool, pub blocked: i64, pub zoom: i32, pub sounds: bool, pub muted: bool, pub uses: u32, pub paused: bool, pub folder: u32, pub article: bool, pub reading: bool }
 
 /// `state` is one of the numbers in `core.downloads`.
 @derive(std.Json)
@@ -169,7 +169,7 @@ priv fn result(ok: bool, value: str) -> str {
 
 priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
     let tabs = [TabState {
-        key: t.key, renderer: gtkweb.Sys.renderer(t.view()), sounds: t.sounds, muted: t.muted, uses: t.uses, paused: t.paused, folder: t.folder, kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone(), zoom: if t.zoom == 0 { b.prefs.zoom.to_i32() } else { t.zoom }, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, rested: t.rested, crashed: t.crashed, ephemeral: t.ephemeral, blocked: gtkweb.Sys.blocked(shell.ids.of(t.key, shell.ids.PART_VIEW)),
+        key: t.key, renderer: gtkweb.Sys.renderer(t.view()), sounds: t.sounds, muted: t.muted, uses: t.uses, paused: t.paused, folder: t.folder, article: t.article, reading: t.reading, kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone(), zoom: if t.zoom == 0 { b.prefs.zoom.to_i32() } else { t.zoom }, url: t.url.clone(), title: t.title.clone(), loading: t.loading, live: t.live, rested: t.rested, crashed: t.crashed, ephemeral: t.ephemeral, blocked: gtkweb.Sys.blocked(shell.ids.of(t.key, shell.ids.PART_VIEW)),
     } for t in b.tabs]
     let spaces = [SpaceState { id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart } for s in b.spaces]
     let files = [FileState { number: d.number, name: d.file.name.clone(), path: d.file.path.clone(), url: d.file.url.clone(), site: d.file.site.clone(), state: d.file.state, size: d.file.size, got: d.got, note: d.note(), there: d.there, ephemeral: d.ephemeral, lanes: d.plan.parts.len(), good: d.plan.good, most: d.plan.most, ours: d.planned } for d in b.files]

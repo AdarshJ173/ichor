@@ -754,6 +754,8 @@ void ic_view_turn(uint32_t id, const uint8_t *moves, size_t n, int64_t token) {
     webkit_web_view_call_async_javascript_function(v, script, -1, g_variant_dict_end(&said), AGENT_WORLD, NULL, NULL, on_turn, ask);
 }
 
+#include "reader.h"
+
 typedef struct { uint32_t id; char *path; } Snap;
 
 static void on_snapshot(GObject *o, GAsyncResult *r, gpointer data) {

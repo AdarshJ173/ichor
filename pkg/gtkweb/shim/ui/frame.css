@@ -59,6 +59,7 @@ window.ichor button.tool:hover, window.ichor button.new-tab:hover, window.ichor 
   background: var(--hover); color: var(--ink);
 }
 window.ichor button.tool:disabled { opacity: .38; }
+window.ichor button.tool.on { background: var(--hover); color: var(--accent-color); }
 window.ichor button.new-tab { min-height: 36px; padding: 0 10px; margin: 6px 10px; }
 window.ichor .hint { font-size: 12px; color: var(--dim); }
 window.ichor .rows { padding: 3px 10px 8px; }

@@ -57,6 +57,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.PAUSE, "pause")
     gtkweb.Sys.bind(shell.ids.RIGHTS_PLACE, "rights")
     gtkweb.Sys.bind(shell.ids.SHIELD, "shield")
+    gtkweb.Sys.bind(shell.ids.READER, "reader")
     gtkweb.Sys.bind(shell.ids.ZOOM_IN, "larger")
     gtkweb.Sys.bind(shell.ids.ZOOM_OUT, "smaller")
     gtkweb.Sys.bind(shell.ids.ZOOM_RESET, "reset_zoom")
@@ -68,6 +69,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.command(shell.ids.BOOK_OPEN, 0, "Bookmarks", "bookmark", "Ctrl Shift O")
     gtkweb.Sys.command(shell.ids.TODO_OPEN, 0, "To-do", "list-todo", "/todo")
     gtkweb.Sys.command(shell.ids.FIND_OPEN, 1, "Find in page", "search", "Ctrl F")
+    gtkweb.Sys.command(shell.ids.READ, 1, "Reading view", "book-open-text", "Ctrl Alt R")
     gtkweb.Sys.command(shell.ids.BOOK_KEEP, 1, "Bookmark this page", "bookmark", "Ctrl D")
     gtkweb.Sys.command(shell.ids.COPY, 1, "Copy clean link", "link", "Ctrl Shift C")
     gtkweb.Sys.command(shell.ids.PRINT, 1, "Print…", "printer", "Ctrl P")
@@ -89,7 +91,7 @@ pub fn build() needs { gtkweb.Sys } {
     let both = gtkweb.CTRL | gtkweb.SHIFT
     for c in "tlwrqspjfghmdb, 1234567890=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
     for c in "trnelcs+dkgo".chars() { gtkweb.Sys.window_chord(c, both, 1) }
-    for c in "zv".chars() { gtkweb.Sys.window_chord(c, gtkweb.CTRL | gtkweb.ALT, 1) }
+    for c in "zvr".chars() { gtkweb.Sys.window_chord(c, gtkweb.CTRL | gtkweb.ALT, 1) }
     for c in "123456789".chars() { gtkweb.Sys.window_chord(c, gtkweb.ALT, 1) }
     // GNOME keeps Ctrl+Alt+arrows for its own workspaces, so the page keys do the same here.
     for c in [LEFT, RIGHT, PAGE_UP, PAGE_DOWN] { gtkweb.Sys.window_chord(c, gtkweb.CTRL | gtkweb.ALT, 1) }

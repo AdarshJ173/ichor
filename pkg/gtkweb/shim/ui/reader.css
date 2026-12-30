@@ -1,0 +1,25 @@
+:host { color-scheme: light dark; }
+main {
+    --paper: light-dark(#fcfaf6, #222522); --ink: light-dark(#343833, #e6e3dc); --dim: light-dark(#686c63, #b4b5ad); --edge: light-dark(#e6e1d7, #3c403b); --accent: light-dark(#a7482d, #ffab84);
+    box-sizing: border-box; max-width: 720px; min-height: 100vh; margin: 0 auto; padding: 72px 28px 140px; background: var(--paper); color: var(--ink);
+    font: 19px/1.68 "Source Serif 4", Charter, "Noto Serif", Georgia, serif; overflow-wrap: break-word; hanging-punctuation: first; text-rendering: optimizeLegibility;
+}
+main.black { --paper: #000; --edge: #2a2a2a; }
+h1, h2, h3, h4, h5, h6 { font-family: Inter, "Adwaita Sans", system-ui, sans-serif; line-height: 1.25; letter-spacing: -.012em; margin: 1.9em 0 .6em; text-wrap: balance; }
+main > h1 { font-size: 34px; margin: 0 0 14px; letter-spacing: -.022em; }
+h1, h2 { font-size: 25px; } h3 { font-size: 21px; } h4, h5, h6 { font-size: 18px; }
+.facts { font: 14px/1.5 Inter, "Adwaita Sans", system-ui, sans-serif; color: var(--dim); margin: 0 0 40px; padding-bottom: 22px; border-bottom: 1px solid var(--edge); }
+p, ul, ol, dl, blockquote, pre, figure, table { margin: 0 0 1.15em; }
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+img, video, svg, picture { max-width: 100%; height: auto; border-radius: 10px; }
+figure { margin-inline: 0; } figure img { display: block; margin: 0 auto; }
+figcaption { font: 14px/1.5 Inter, "Adwaita Sans", system-ui, sans-serif; color: var(--dim); margin-top: 10px; }
+iframe { width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 10px; }
+blockquote { margin-inline: 0; padding-inline-start: 20px; border-inline-start: 3px solid var(--edge); color: var(--dim); }
+code, kbd, samp, pre { font: .84em/1.55 "JetBrains Mono", "Adwaita Mono", ui-monospace, monospace; }
+pre { padding: 16px 18px; overflow-x: auto; border: 1px solid var(--edge); border-radius: 10px; } pre code { font-size: 1em; }
+hr { border: 0; border-top: 1px solid var(--edge); margin: 2.4em 0; }
+table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .9em; } th, td { padding: 7px 12px; border: 1px solid var(--edge); text-align: start; vertical-align: top; }
+li { margin-bottom: .35em; } sup, sub { line-height: 0; font-size: .72em; }
+@media print { main { padding: 0; max-width: none; background: none; color: #000; } }

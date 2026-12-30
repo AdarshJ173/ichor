@@ -46,6 +46,9 @@ pub struct Tab {
     pub noted: str = ""
     pub typed: bool = false
     pub failed: bool = false
+    /// It has an article, and the person reads it in Ichor's own type.
+    pub article: bool = false
+    pub reading: bool = false
 }
 
 /// What it takes to bring a closed tab back where it was. Tabs closed in one go share a `batch`.

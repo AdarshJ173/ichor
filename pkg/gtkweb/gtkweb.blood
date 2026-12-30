@@ -300,6 +300,7 @@ pub extern service Sys {
     fn view_do(id: u32, what: i32) = "ic_view_do"
     fn view_eval(id: u32, world: [u8], js: [u8], token: i64) = "ic_view_eval"
     fn view_turn(id: u32, moves: [u8], token: i64) = "ic_view_turn"
+    fn view_read(id: u32, what: i32, token: i64) = "ic_view_read"
     fn hurry(on: i32) = "ic_hurry"
     fn find(id: u32, words: [u8], step: i32) = "ic_find"
     fn ai_ask(run: u32, json: [u8]) = "ic_ai_ask"

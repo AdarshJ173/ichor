@@ -97,6 +97,9 @@ pub const RIGHTS_PLACE: u32 = 228
 pub const RIGHTS: u32 = 229
 pub const RIGHTS_RESET: u32 = 230
 pub const SHIELD: u32 = 231
+/// The button in the bar, and the line in the menu.
+pub const READER: u32 = 248
+pub const READ: u32 = 249
 pub const RIGHT: u32 = 232
 // 240 to 247 belong to the clock of a reminder, see reminders.h.
 

@@ -1,0 +1,30 @@
+/// The reading view of the page in front, and the button that is there when it has an article.
+namespace shell
+
+pub const ARTICLE: i64 = -3
+pub const READING: i64 = -4
+
+pub fn Browser.read_page(mut b: Browser) needs { gtkweb.Sys } {
+    let .Some(at) = b.front() else { return }
+    if b.tabs[at].own() || !b.tabs[at].live { return }
+    gtkweb.Sys.view_read(b.tabs[at].view(), if b.prefs.theme == 3 || (b.prefs.theme == 0 && b.prefs.night == 3) { 2 } else { 1 }, READING)
+}
+
+/// What the page answered, as JSON.
+pub fn Browser.read_heard(mut b: Browser, at: u64, token: i64, said: str) needs { gtkweb.Sys } {
+    if token == ARTICLE { b.tabs[at].article = said == "true" }
+    else {
+        b.tabs[at].reading = said == "\"on\""
+        if said == "\"none\"" { gtkweb.Sys.toast("There is no article on this page") }
+    }
+    b.show_reader()
+}
+
+pub fn Browser.show_reader(b: Browser) needs { gtkweb.Sys } {
+    let there = false
+    let on = false
+    if b.front() is .Some(i) && !b.tabs[i].own() { there = b.tabs[i].article || b.tabs[i].reading; on = b.tabs[i].reading }
+    gtkweb.Sys.visible(shell.ids.READER, if there { 1 } else { 0 })
+    gtkweb.Sys.class(shell.ids.READER, "on", if on { 1 } else { 0 })
+    gtkweb.Sys.hint(shell.ids.READER, if on { "Back to the page  ·  Ctrl+Alt+R" } else { "Reading view  ·  Ctrl+Alt+R" })
+}

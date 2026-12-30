@@ -249,6 +249,7 @@ pub fn all() -> Vec<Item> {
         keys("Page", "Copy the link without trackers", "Ctrl Shift C"),
         keys("Page", "Pause protection for the site", "Ctrl Shift E"),
         keys("Page", "Find in page", "Ctrl F"),
+        keys("Page", "Reading view, or the page again", "Ctrl Alt R"),
         keys("Page", "Print", "Ctrl P"),
         keys("Window", "Space before and after", "Ctrl Alt PageUp PageDown"),
         keys("Window", "Space one to nine", "Alt 1–9"),

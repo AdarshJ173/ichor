@@ -158,6 +158,7 @@ pub fn Browser.claim_escape(b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.location(mut b: Browser) needs { gtkweb.Sys } {
     b.show_want()
     b.show_rights()
+    b.show_reader()
     let .Some(i) = b.front() else { gtkweb.Sys.own_location("", ""); return }
     let t = b.tabs[i]
     if t.own() { let page = own_page(t.url); gtkweb.Sys.own_location(page.title, page.icon); return }
@@ -242,6 +243,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if key == shell.chrome.F11 { gtkweb.Sys.fullscreen() }
     else if ctrl && alt && key == 'z' { b.toggle_zen() }
     else if ctrl && alt && key == 'v' { b.toggle_split() }
+    else if ctrl && alt && key == 'r' { b.read_page() }
     else if key == shell.chrome.F2 { if b.front() is .Some(i) { b.ask_name(i) } }
     else if ctrl && alt && (key == shell.chrome.LEFT || key == shell.chrome.PAGE_UP) { b.step_space(true) }
     else if ctrl && alt && (key == shell.chrome.RIGHT || key == shell.chrome.PAGE_DOWN) { b.step_space(false) }
@@ -411,6 +413,7 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.ZEN => b.toggle_zen()
         shell.ids.SETTINGS => b.settings()
         shell.ids.FIND_OPEN => b.find_open()
+        shell.ids.READER | shell.ids.READ => b.read_page()
         shell.ids.QUIT => b.leave()
         shell.ids.LEAVE => { b.running = false }
         shell.ids.FILES_OPEN => gtkweb.Sys.unroll(shell.ids.FILES)
@@ -503,7 +506,8 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         gtkweb.EV_CALLED => { b.show(at); gtkweb.Sys.window_present(shell.ids.WINDOW) }
         gtkweb.EV_LOAD => {
             b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
-            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut(); b.login_away() }; b.drop_wants(key, false); b.landed(at) }
+            if ev.a == gtkweb.LOAD_FINISHED && !b.tabs[at].failed { gtkweb.Sys.view_read(ev.id, 0, ARTICLE) }
+            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].article = false; b.tabs[at].reading = false; b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut(); b.login_away() }; b.drop_wants(key, false); b.landed(at) }
             shell.chrome.busy(key, b.tabs[at].loading)
             if front { b.location() }
             b.ai_load(key, ev.a)
@@ -511,7 +515,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         gtkweb.EV_OPEN => { b.follow(at, ev.a.to_u32(), ev.b & gtkweb.BEHIND != 0, text) }
         gtkweb.EV_SHUT => { b.done(at) }
         gtkweb.EV_OUTSIDE => { b.outside(at, text) }
-        gtkweb.EV_RESULT => { if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a == HOLDS && ev.b != 0 { b.nap(at, text) } else if ev.a < SEEN { b.ai_saw((SEEN - ev.a).to_u32(), ev.b != 0, text) } }
+        gtkweb.EV_RESULT => { if ev.a == ARTICLE || ev.a == READING { b.read_heard(at, ev.a, text) } else if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a == HOLDS && ev.b != 0 { b.nap(at, text) } else if ev.a < SEEN { b.ai_saw((SEEN - ev.a).to_u32(), ev.b != 0, text) } }
         gtkweb.EV_CRASHED => {
             b.tabs[at].crashed = true
             b.tabs[at].loading = false
