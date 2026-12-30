@@ -158,8 +158,8 @@ uint64_t ic_downloads_folder(uint8_t *out, size_t cap) {
 }
 
 static void file_opened(GObject *o, GAsyncResult *r, gpointer data) {
-    (void)data;
-    if (!gtk_file_launcher_launch_finish(GTK_FILE_LAUNCHER(o), r, NULL)) toast("No app here opens this kind of file");
+    (void)o; (void)data;
+    if (!g_app_info_launch_default_for_uri_finish(r, NULL)) toast("No app here opens this kind of file");
 }
 
 static void folder_opened(GObject *o, GAsyncResult *r, gpointer data) {
@@ -173,8 +173,13 @@ int32_t ic_file_do(const uint8_t *path, size_t n, int32_t what) {
     g_autoptr(GFile) file = g_file_new_for_path(p);
     if (!g_path_is_absolute(p) || !g_file_query_exists(file, NULL)) return 0;
     if (what == 2) return g_file_trash(file, NULL, NULL);
-    g_autoptr(GtkFileLauncher) launcher = gtk_file_launcher_new(file);
-    if (what == 1) gtk_file_launcher_open_containing_folder(launcher, GTK_WINDOW(UI("window")), NULL, folder_opened, NULL);
-    else gtk_file_launcher_launch(launcher, GTK_WINDOW(UI("window")), NULL, file_opened, NULL);
+    if (what == 1) {
+        g_autoptr(GtkFileLauncher) launcher = gtk_file_launcher_new(file);
+        gtk_file_launcher_open_containing_folder(launcher, GTK_WINDOW(UI("window")), NULL, folder_opened, NULL);
+        return 1;
+    }
+    g_autoptr(GAppLaunchContext) app = other_app();
+    g_autofree char *uri = g_file_get_uri(file);
+    g_app_info_launch_default_for_uri_async(uri, app, NULL, file_opened, NULL);
     return 1;
 }

@@ -5,6 +5,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 from urllib.parse import urlsplit
 
+# First line of a program Ichor starts: it only runs when it got none of the browser's own words for graphics drivers.
+CLEAN = '[ -z "$__EGL_VENDOR_LIBRARY_FILENAMES$VK_LOADER_DRIVERS_DISABLE" ] || exit 1\n'
+
 
 @contextmanager
 def site(pages=None, host="127.0.0.1"):

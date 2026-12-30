@@ -136,6 +136,7 @@ static void put(uint32_t id, gpointer object) {
 #define DUP(p, n) g_strndup((const char *)(p), (n))
 
 #include "filters.h"
+#include "card.h"
 
 int32_t ic_init(void) {
     if (g_objects) return 1;
@@ -146,6 +147,7 @@ int32_t ic_init(void) {
     g_set_prgname("io.github.AdarshJ173.Ichor");
     g_set_application_name("Ichor");
     if (!gtk_init_check()) { g_printerr("ichor: no graphical display\n"); return 0; }
+    leave_other_card_asleep();
     // Some Wayland sessions leave gtk-xft-dpi unset (-1). WebKitGTK 2.54
     // then gives subsequent views a NaN zoom and a zero-sized CSS viewport.
     // Preserve any real desktop DPI. The GTK fallback is 96 dpi in 1024ths.

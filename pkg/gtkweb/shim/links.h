@@ -89,15 +89,15 @@ uint64_t ic_program(const uint8_t *url, size_t n, uint8_t *out, size_t cap) {
 }
 
 static void launched(GObject *o, GAsyncResult *r, gpointer data) {
-    (void)data;
-    if (!gtk_uri_launcher_launch_finish(GTK_URI_LAUNCHER(o), r, NULL)) toast("That app didn’t start");
+    (void)o; (void)data;
+    if (!g_app_info_launch_default_for_uri_finish(r, NULL)) toast("That app didn’t start");
 }
 
 void ic_launch(const uint8_t *url, size_t n) {
     g_autofree char *uri = DUP(url, n);
     if (ours(uri)) return;
-    g_autoptr(GtkUriLauncher) launcher = gtk_uri_launcher_new(uri);
-    gtk_uri_launcher_launch(launcher, GTK_WINDOW(UI("window")), NULL, launched, NULL);
+    g_autoptr(GAppLaunchContext) app = other_app();
+    g_app_info_launch_default_for_uri_async(uri, app, NULL, launched, NULL);
 }
 
 // ---------------------------------------------------------------- where a link leads

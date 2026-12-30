@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import time
 
-from fixture import site
+from fixture import CLEAN, site
 from ichor import LEFT, MIDDLE, RIGHT, Ichor, Seat
 
 START = """<!doctype html><title>Start</title><style>body{margin:0;font:16px sans-serif}
@@ -29,7 +29,7 @@ def handler():
     apps.mkdir(parents=True)
     note = Path(os.environ["ICHOR_ROOT"]) / "mail"
     script = Path(os.environ["ICHOR_ROOT"]) / "mail.sh"
-    script.write_text(f'#!/bin/sh\necho "$1" > {note}\n')
+    script.write_text(f'#!/bin/sh\n{CLEAN}echo "$1" > {note}\n')
     script.chmod(0o755)
     (apps / "pen.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Pen & Paper\nExec={script} %u\nMimeType=x-scheme-handler/mailto;\n")
     config = Path(os.environ["XDG_CONFIG_HOME"])

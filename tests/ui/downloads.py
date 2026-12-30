@@ -5,7 +5,7 @@ from pathlib import Path
 import threading
 import time
 
-from fixture import site
+from fixture import CLEAN, site
 from ichor import RIGHT, Ichor, Seat
 
 HOME = Path(os.environ["HOME"])
@@ -53,7 +53,7 @@ def handler():
     apps = Path(os.environ["XDG_DATA_HOME"]) / "applications"
     apps.mkdir(parents=True)
     script = Path(os.environ["ICHOR_ROOT"]) / "open.sh"
-    script.write_text(f'#!/bin/sh\necho "$1" >> {NOTE}\n')
+    script.write_text(f'#!/bin/sh\n{CLEAN}echo "$1" >> {NOTE}\n')
     script.chmod(0o755)
     kinds = ["application/zip", "application/x-shellscript", "inode/directory"]
     (apps / "tray.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Tray\nExec={script} %f\nMimeType={';'.join(kinds)};\n")
