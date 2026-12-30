@@ -20,6 +20,7 @@ pub enum Key {
     Bottom
     Jump
     Nap
+    ShareRenderer
     Recent
     Engine
     Custom
@@ -194,6 +195,7 @@ pub fn all() -> Vec<Item> {
 
         Item { section: TABS, group: "New tabs", key: .Bottom, kind: .Pick, title: "New tabs come", also: "open position order top bottom", names: ["On top", "At the end"] },
         Item { section: TABS, group: "New tabs", key: .Jump, kind: .Switch, title: "Go to them at once", note: "When you open a link with the middle button or with Ctrl.", also: "background foreground switch immediately" },
+        Item { section: TABS, group: "Memory", key: .ShareRenderer, kind: .Switch, title: "Reuse a renderer on the same site", note: "New tabs with the same origin and sign-in can share a process. This saves memory. If it crashes, several tabs may need to reload. Private tabs stay separate.", also: "performance process isolation ram memory efficiency" },
         Item { section: TABS, group: "Memory", key: .Nap, kind: .List, title: "Let tabs sleep", note: "Optional. Idle tabs can unload and restore their history when reopened. Pins, favorites, private tabs, media, downloads and edited forms stay awake.", also: "memory saver unload discard suspend ram battery", names: ["Never", "After 30 minutes", "After 1 hour", "After 3 hours", "After 12 hours"], values: [0, 30, 60, 180, 720] },
         Item { section: TABS, group: "Keyboard", key: .Recent, kind: .Pick, title: "Ctrl+Tab goes", note: "The last one used comes first, for as long as you hold Ctrl.", also: "switch cycle recently used order mru", names: ["Down the list", "By last use"] },
         Item { section: TABS, group: "Start", key: .Restore, kind: .Switch, title: "Open where you left off", note: "The tabs of last time are there again when Ichor starts. Pins and favorites always are.", also: "startup session restore continue", lasting: true },

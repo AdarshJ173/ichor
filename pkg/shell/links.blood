@@ -28,7 +28,7 @@ pub fn Browser.beside(mut b: Browser, at: u64, token: u32, url: str) -> u64 need
     b.tabs[new].loading = true
     shell.chrome.busy(key, true)
     let view = b.tabs[new].view()
-    if token == 0 || gtkweb.Sys.adopt(view, token) == 0 { gtkweb.Sys.view(view, b.jar_of(new), opener) }
+    if token == 0 || gtkweb.Sys.adopt(view, token) == 0 { gtkweb.Sys.view(view, b.jar_of(new), opener, b.sibling(new), url) }
     gtkweb.Sys.add(shell.ids.PAGES, view)
     b.size_up(new)
     if token == 0 { gtkweb.Sys.view_load(view, url) }

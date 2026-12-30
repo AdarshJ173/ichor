@@ -87,7 +87,8 @@ static gboolean on_filter_message(WebKitWebView *view, WebKitUserMessage *msg, g
     const char *name = webkit_user_message_get_name(msg);
     guint value = g_variant_get_uint32(v);
     if (!strcmp(name, "ichor-engine")) {
-        g_object_set_data(G_OBJECT(view), "ic-engine", GUINT_TO_POINTER(value != 0));
+        if (value && value == GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(view), "ic-engine"))) return TRUE;
+        g_object_set_data(G_OBJECT(view), "ic-engine", GUINT_TO_POINTER(value));
         // A new process, which knows nothing yet.
         if ((let_through && *let_through) || (call_sites && *call_sites)) tell_page(view);
     } else if (!strcmp(name, "ichor-count")) {
@@ -95,6 +96,11 @@ static gboolean on_filter_message(WebKitWebView *view, WebKitUserMessage *msg, g
     } else return FALSE;
     push(EV_FILTER, ID(data), value, 0, NULL);
     return TRUE;
+}
+
+uint32_t ic_renderer(uint32_t id) {
+    WebKitWebView *v = VIEW(id);
+    return v ? GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(v), "ic-engine")) : 0;
 }
 
 int64_t ic_blocked(uint32_t id) {

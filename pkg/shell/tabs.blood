@@ -192,13 +192,37 @@ pub fn Browser.focus_page(b: Browser) needs { gtkweb.Sys } {
 /// Whose cookies the engine should use for a tab. Private ones last no longer than the tab.
 pub fn Browser.jar_of(b: Browser, at: u64) -> i32 { if b.tabs[at].ephemeral { -1 } else { b.cookies_of(at).to_i32() } }
 
+/// Share one engine process among a few independent views of one origin. Never
+/// cross session boundaries or join a page with a popup, active call or media.
+pub fn Browser.sibling(b: Browser, at: u64) -> u32 needs { gtkweb.Sys } {
+    let t = b.tabs[at]
+    if !b.prefs.share_renderer || t.ephemeral || t.scripted || t.arrived || t.rested { return 0 }
+    let origin = core.permits.site_of(t.url)
+    if origin.is_empty() { return 0 }
+    let groups = Map.new<u32, u64>()
+    let siblings: Vec<(u32, u32)> = []
+    for i in 0..b.tabs.len() {
+        let other = b.tabs[i]
+        if i == at || !other.live || other.own() || other.ephemeral { continue }
+        let tag = gtkweb.Sys.renderer(other.view())
+        if tag == 0 { continue }
+        let count = groups.lookup(tag) ?? 0
+        let busy = other.scripted || other.crashed || other.uses != 0 || other.sounds
+        groups.insert(tag, if busy { 4 } else { count + 1 })
+        if busy || other.loading || !other.arrived { continue }
+        if t.space == other.space && b.jar_of(i) == b.jar_of(at) && core.permits.site_of(other.url) == origin { siblings.push((tag, other.view())) }
+    }
+    for (tag, view) in siblings { if (groups.lookup(tag) ?? 0) < 4 { return view } }
+    0
+}
+
 /// Gives a tab its engine view and loads its page.
 pub fn Browser.wake(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let view = b.tabs[at].view()
     b.tabs[at].live = true
-    b.tabs[at].rested = false
     if b.tabs[at].own() { let url = b.tabs[at].url.clone(); b.wake_own(url); shell.chrome.settle(b.tabs[at]); return }
-    gtkweb.Sys.view(view, b.jar_of(at), 0)
+    gtkweb.Sys.view(view, b.jar_of(at), 0, b.sibling(at), b.tabs[at].url)
+    b.tabs[at].rested = false
     gtkweb.Sys.add(shell.ids.PAGES, view)
     if b.tabs[at].muted { gtkweb.Sys.mute(view, 1) }
     b.size_up(at)

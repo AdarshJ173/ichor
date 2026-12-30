@@ -210,9 +210,16 @@ static char *css_lookup(const char *classes, const char *ids, gpointer uri) {
     return copy;
 }
 
+static guint renderer_tag(void) {
+    static guint tag;
+    if (!tag) tag = g_random_int() | 1u;
+    return engine ? tag : 0;
+}
+
 static void new_document(WebKitScriptWorld *scope, WebKitWebPage *page, WebKitFrame *frame, gpointer unused) {
     (void)unused;
     if (!engine || !webkit_frame_is_main_frame(frame)) return;
+    report(page, "ichor-engine", renderer_tag());
     const char *url = webkit_frame_get_uri(frame);
     if (!is_http(url)) url = webkit_web_page_get_uri(page);
     if (!is_http(url) || let_through(url)) return;
@@ -226,7 +233,8 @@ static void created(WebKitWebProcessExtension *ext, WebKitWebPage *page, gpointe
     (void)ext; (void)unused;
     g_signal_connect(page, "send-request", G_CALLBACK(before_send), NULL);
     g_signal_connect(page, "user-message-received", G_CALLBACK(on_message), NULL);
-    report(page, "ichor-engine", engine != NULL);
+    // An opaque per-renderer tag. Only Ichor sees it, never page script.
+    report(page, "ichor-engine", renderer_tag());
 }
 
 G_MODULE_EXPORT void webkit_web_process_extension_initialize_with_user_data(WebKitWebProcessExtension *extension, GVariant *lists) {

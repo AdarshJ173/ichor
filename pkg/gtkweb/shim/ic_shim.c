@@ -608,7 +608,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
 
 // `jar` says whose cookies it uses: 0 the shared ones, more than 0 those of one space, -1 none that last.
 // With `like`, it uses those of that view instead.
-void ic_view(uint32_t id, int32_t jar, uint32_t like) {
+void ic_view(uint32_t id, int32_t jar, uint32_t like, uint32_t sibling, const uint8_t *url, size_t n) {
     static gboolean first = TRUE;
     if (first) {
         first = FALSE;
@@ -618,6 +618,22 @@ void ic_view(uint32_t id, int32_t jar, uint32_t like) {
     }
     WebKitWebView *other = VIEW(like);
     g_autoptr(WebKitNetworkSession) session = other ? g_object_ref(webkit_web_view_get_network_session(other)) : open_jar(jar);
+    WebKitWebView *related = VIEW(sibling);
+    if (related && jar >= 0 && !(kept && g_hash_table_contains(kept, DATA(id))) &&
+        webkit_web_view_get_network_session(related) == session &&
+        !webkit_web_view_is_loading(related) && !g_object_get_data(G_OBJECT(related), "ic-trouble")) {
+        const char *here = g_object_get_data(G_OBJECT(related), "ic-here");
+        g_autofree char *there = DUP(url, n);
+        g_autoptr(WebKitSecurityOrigin) a = here ? webkit_security_origin_new_for_uri(here) : NULL;
+        g_autoptr(WebKitSecurityOrigin) b = webkit_security_origin_new_for_uri(there);
+        g_autofree char *origin = a ? webkit_security_origin_to_string(a) : NULL;
+        g_autofree char *target = b ? webkit_security_origin_to_string(b) : NULL;
+        if (origin && target && !strcmp(origin, target) &&
+            (g_str_has_prefix(target, "https://") || g_str_has_prefix(target, "http://"))) {
+            wire_view(id, opened_view(related));
+            return;
+        }
+    }
     wire_view(id, protected_view(session));
 }
 

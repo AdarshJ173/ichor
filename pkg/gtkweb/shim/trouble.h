@@ -60,7 +60,7 @@ static gboolean own_up(gpointer v) {
     const char *uri = VIEW(ID(g_object_get_data(G_OBJECT(v), "ic-id"))) == v ? webkit_web_view_get_uri(v) : NULL;
     gboolean full = g_object_get_data(G_OBJECT(v), "ic-full") != NULL;
     if (uri) show_trouble(v, uri, full ? "This page used too much memory" : "This page crashed",
-                          "Only this tab is affected. Everything else goes on.", uri);
+                          "Reload to try again. Other pages on this site may also need reloading.", uri);
     return G_SOURCE_REMOVE;
 }
 
