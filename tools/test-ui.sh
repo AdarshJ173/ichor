@@ -3,8 +3,8 @@
 # usage: tools/test-ui.sh [NAME...]     JOBS=4 sets how many run at once
 set -uo pipefail
 cd "$(dirname "$0")/.."
-# These two are helpers, and these two compare or launch something else.
-skip=' fixture ichor installed reference '
+# Shared helpers, followed by tests that need a separate reference build or installation.
+skip=' asking fixture ichor installed reference '
 names=("$@")
 if ((${#names[@]} == 0)); then
     for file in tests/ui/*.py; do

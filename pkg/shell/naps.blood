@@ -15,7 +15,7 @@ pub fn Browser.step_back(mut b: Browser) needs { gtkweb.Sys } {
     shell.chrome.mark(b.shown, false)
     b.note_share()
     shell.chrome.near(b.aside, false)
-    for key in [b.shown, b.aside] { if b.index_of(key) is .Some(i) { b.tabs[i].left = gtkweb.Sys.ticks(); b.watch_naps() } }
+    for key in [b.shown, b.aside] { if b.index_of(key) is .Some(i) { b.tabs[i].left = gtkweb.Sys.ticks().to_i64(); b.watch_naps() } }
     b.aside = 0
 }
 
@@ -44,7 +44,7 @@ pub fn Browser.take_naps(mut b: Browser) needs { gtkweb.Sys } {
 priv fn Browser.can_nap(b: Browser, at: u64, now: u64) -> bool needs { gtkweb.Sys } {
     let t = b.tabs[at]
     if b.prefs.nap == 0 || t.kind != core.session.TAB || t.ephemeral || !t.live || t.own() || b.in_sight(t.key) || b.ai_works(t.key) { return false }
-    if t.scripted || t.loading || t.crashed || !t.arrived || now < t.left + b.prefs.nap.to_u64() * 60_000 { return false }
+    if t.scripted || t.loading || t.crashed || !t.arrived || now.to_i64() < t.left + b.prefs.nap.to_i64() * 60_000 { return false }
     for child in b.tabs { if child.from == t.key && child.scripted && child.live { return false } }
     for file in b.files { if file.tab == t.key && file.busy() { return false } }
     gtkweb.Sys.busy(t.view()) == 0

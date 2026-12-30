@@ -122,8 +122,9 @@ priv fn obey(mut b: shell.Browser, mut asked: Vec<Asked>, marks: Marks, line: st
     if line == "pretend" { gtkweb.Sys.pretend(); return .Some("{\"ok\":true}") }
     // Lets time pass for the tabs behind, in minutes.
     if line.starts_with("later ") {
-        let ago = (std.json.decode<u64>(line[6..]) ?? 0) * 60_000
-        for t in mut b.tabs { t.left = if t.left > ago { t.left - ago } else { 0 } }
+        // A three-hour test should work even one minute after boot.
+        let ago = std.num.min(std.json.decode<u64>(line[6..]) ?? 0, 100_000).to_i64() * 60_000
+        for t in mut b.tabs { t.left = std.num.max(t.left - ago, -6_000_000_000) }
         b.take_naps()
         return .Some("{\"ok\":true}")
     }

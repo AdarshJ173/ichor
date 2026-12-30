@@ -23,7 +23,7 @@ pub fn Browser.beside(mut b: Browser, at: u64, token: u32, url: str) -> u64 need
     let key = b.next_key
     b.next_key += 1
     let address = if url.is_empty() { "about:blank" } else { url.clone() }
-    let new = b.put(Tab { key, space, url: address.clone(), title: address, ephemeral: hidden, from, scripted: token != 0, left: gtkweb.Sys.ticks() }, place)
+    let new = b.put(Tab { key, space, url: address.clone(), title: address, ephemeral: hidden, from, scripted: token != 0, left: gtkweb.Sys.ticks().to_i64() }, place)
     b.tabs[new].live = true
     b.tabs[new].loading = true
     shell.chrome.busy(key, true)

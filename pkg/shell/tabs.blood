@@ -29,8 +29,8 @@ pub struct Tab {
     pub paused: bool = false
     /// Percent, or 0 for the usual size.
     pub zoom: i32 = 0
-    /// When it left the front, in milliseconds since some moment.
-    pub left: u64 = 0
+    /// Monotonic milliseconds when it left the front. The test driver can move this before boot.
+    pub left: i64 = 0
     /// It was awake before and sleeps now.
     pub rested: bool = false
     /// When it was last in front, counted in switches.
