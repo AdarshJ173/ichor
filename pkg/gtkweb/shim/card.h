@@ -2,6 +2,9 @@
 // load the big one's driver as well: 60 ms at the start, 5 MB each, and a card that wakes up and drinks the battery.
 // The compositor says which card it draws with, so the other one's driver can stay out.
 #include <dlfcn.h>
+#define EGL_NO_X11
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
 #define G_SETTINGS_ENABLE_BACKEND
 #include <gio/gsettingsbackend.h>
 #include <gdk/wayland/gdkwayland.h>
@@ -35,7 +38,7 @@ static void on_card(void *card, struct wl_proxy *p, struct wl_array *device) {
     if (device->size == sizeof(dev_t)) memcpy(&((Card *)card)->card, device->data, sizeof(dev_t));
 }
 
-static const char *const card_words[] = { "__EGL_VENDOR_LIBRARY_FILENAMES", "VK_LOADER_DRIVERS_DISABLE" };
+static const char *const card_words[] = { "__EGL_VENDOR_LIBRARY_FILENAMES", "VK_LOADER_DRIVERS_DISABLE", "DRIRC_CONFIGDIR" };
 static const char mesa[] = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
 
 static void leave_other_card_asleep(void) {
@@ -72,20 +75,27 @@ static void leave_other_card_asleep(void) {
     if (!driver || !strcmp(driver, "nvidia")) return;
     g_setenv(card_words[0], mesa, TRUE);
     g_setenv(card_words[1], "*nvidia*", TRUE);
+    // Every process would also read some 30 files with workarounds for games, twice: 5 ms. They go by the name of the
+    // program and none names a browser's processes. Only panfrost has a line for everyone.
+    if (strcmp(driver, "panfrost") && !g_file_test("/etc/drirc", G_FILE_TEST_EXISTS)) g_setenv(card_words[2], "/none", FALSE);
 }
 
-static gpointer load_driver(gpointer name) {
-    dlopen(name, RTLD_LAZY | RTLD_LOCAL);
+static gpointer start_driver(gpointer screen) {
+    void *egl = dlopen("libEGL.so.1", RTLD_LAZY | RTLD_LOCAL);
+    PFNEGLGETPLATFORMDISPLAYPROC find = egl ? (PFNEGLGETPLATFORMDISPLAYPROC)dlsym(egl, "eglGetPlatformDisplay") : NULL;
+    PFNEGLINITIALIZEPROC start = egl ? (PFNEGLINITIALIZEPROC)dlsym(egl, "eglInitialize") : NULL;
+    if (find && start) start(find(EGL_PLATFORM_WAYLAND_KHR, screen, NULL), NULL, NULL);
     return NULL;
 }
 
-// Loading the driver takes 20 ms, and another core can do that while this one builds the window. Until it is done nobody
-// else can open a library or look up a symbol in one, so the two things the window needs of that kind come first.
-static void load_driver_meanwhile(void) {
+// Loading and starting the driver takes 30 ms, and another core can do that while this one builds the window. While it
+// loads nobody else can open a library or look up a symbol in one, so the two things the window needs of that kind come
+// first. The window then finds the same screen started already.
+static void start_driver_meanwhile(void) {
     if (g_strcmp0(g_getenv(card_words[0]), mesa)) return;
     g_object_unref(g_settings_backend_get_default());
     gtk_test_register_all_types();
-    g_thread_unref(g_thread_new("driver", load_driver, "libEGL_mesa.so.0"));
+    g_thread_unref(g_thread_new("driver", start_driver, gdk_wayland_display_get_wl_display(gdk_display_get_default())));
 }
 
 // With big memory pages on for everything, the kernel hands out 2 MB at a first touch, and the engine's many small heaps

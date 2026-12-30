@@ -165,7 +165,7 @@ int32_t ic_init(void) {
         return 0;
     }
     if (!prepare_filter()) return 0;
-    load_driver_meanwhile();
+    start_driver_meanwhile();
     published = g_build_filename(cache_dir, "protection-v1", "published", NULL);
     if (g_mkdir_with_parents(published, 0700) || !trusted_path(published, geteuid(), TRUE))
         g_clear_pointer(&published, g_free);
