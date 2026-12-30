@@ -1,3 +1,7 @@
+#include "lists.h"
+
+static char *published;
+
 // Restrict native modules to the dedicated directory beside this executable.
 // Never search the working directory or a website/profile directory for code.
 static gboolean trusted_path(const char *path, uid_t owner, gboolean dir) {
@@ -13,7 +17,7 @@ static char *let_through, *call_sites;
 static void tell_process(WebKitWebContext *context, gpointer data) {
     (void)data;
     webkit_web_context_set_web_process_extensions_initialization_user_data(context,
-        g_variant_new("(ss)", let_through ? let_through : "", call_sites ? call_sites : ""));
+        g_variant_new("(sss)", let_through ? let_through : "", call_sites ? call_sites : "", published ? published : ""));
 }
 
 static gboolean configure_extension(void) {
@@ -32,6 +36,7 @@ static gboolean configure_extension(void) {
         if (strcmp(name, "ichor-page.so")) return FALSE;
     }
     WebKitWebContext *context = webkit_web_context_get_default();
+    if (published) webkit_web_context_add_path_to_sandbox(context, published, TRUE);
     webkit_web_context_add_path_to_sandbox(context, dir, TRUE);
     webkit_web_context_set_web_process_extensions_directory(context, dir);
     g_signal_connect(context, "initialize-web-process-extensions", G_CALLBACK(tell_process), NULL);

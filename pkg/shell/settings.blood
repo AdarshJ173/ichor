@@ -104,6 +104,11 @@ priv fn Browser.show_option(b: Browser, at: u64) needs { gtkweb.Sys } {
         let n = gtkweb.Sys.versions(mut bytes)
         gtkweb.Sys.text(main, std.text.from_utf8_lossy(bytes.view_of()[0..n]))
     }
+    else if it.key == .UpdateNow {
+        let bytes = Vec.filled<u8>(260, 0)
+        let n = gtkweb.Sys.list_status(mut bytes)
+        b.option_note(.UpdateNow, std.text.from_utf8_lossy(bytes.view_of()[0..n]), false)
+    }
     else if it.holds() { shell.pane.show(at.to_u32(), it, if it.key == .Engine && b.pane.asking { 5 } else { b.prefs.get(it.key) }, core.preferences.Settings {}.get(it.key)) }
 }
 
@@ -201,6 +206,7 @@ priv fn Browser.settings_act(mut b: Browser, key: core.options.Key) needs { gtkw
         .Forget => b.ask_forget()
         .Folder => gtkweb.Sys.ask_folder(shell.ids.SET_PAGE, b.folder())
         .Main => { let _done = gtkweb.Sys.default_browser(1); b.show_setting(.Main) }
+        .UpdateNow => { if !b.private_window { gtkweb.Sys.check_lists(); b.show_setting(.UpdateNow) } }
         _ => ()
     }
 }

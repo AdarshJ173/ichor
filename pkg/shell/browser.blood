@@ -275,6 +275,7 @@ pub fn Browser.act(mut b: Browser, what: i32) needs { gtkweb.Sys } {
 pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
     match ev.kind {
         gtkweb.EV_TIMER => { b.ring(ev.id) }
+        gtkweb.EV_REFRESHED => b.show_setting(.UpdateNow)
         gtkweb.EV_PREF => { if ev.a == gtkweb.PREF_WIDTH { b.set_width(ev.b.to_u32()) } else { b.preference(.Sidebar, ev.b.to_u32()) } }
         gtkweb.EV_CLOSE => { b.leave() }
         gtkweb.EV_FILE => { b.file_event(ev, text) }

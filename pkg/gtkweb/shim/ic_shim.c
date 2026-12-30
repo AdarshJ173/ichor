@@ -73,6 +73,7 @@ enum {
     EV_WANT = 43,
     EV_USES = 44,
     EV_CALLED = 45,
+    EV_REFRESHED = 46,
 };
 
 static GArray *g_events;
@@ -159,6 +160,10 @@ int32_t ic_init(void) {
         return 0;
     }
     if (!prepare_filter()) return 0;
+    published = g_build_filename(cache_dir, "protection-v1", "published", NULL);
+    if (g_mkdir_with_parents(published, 0700) || !trusted_path(published, geteuid(), TRUE))
+        g_clear_pointer(&published, g_free);
+    read_reports(published);
     g_events = g_array_new(FALSE, FALSE, sizeof(IcEvent));
     g_text = g_byte_array_new();
     g_objects = g_hash_table_new_full(NULL, NULL, NULL, g_object_unref);
@@ -272,6 +277,7 @@ static void hear(GtkWidget *w, uint32_t id) {
 
 #include "ring.h"
 #include "frame.h"
+#include "updates.h"
 #include "drag.h"
 #include "downloads.h"
 #include "choices.h"
@@ -517,8 +523,19 @@ static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
 // Some old sites have no https at all. A site that has it and shows a wrong certificate is not one of them.
 static gboolean no_https(WebKitWebView *v, const char *uri, GError *err) {
     const char *guess = g_object_get_data(G_OBJECT(v), "ic-guess");
-    return guess && uri && err && g_str_has_prefix(guess, "https://") && !strcmp(guess, uri) && err->domain != WEBKIT_POLICY_ERROR &&
-           err->domain != G_RESOLVER_ERROR && !g_error_matches(err, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED);
+    if (!guess || !uri || !err || !g_str_has_prefix(guess, "https://") || strcmp(guess, uri)) return FALSE;
+    // Never silently downgrade public sites or a bad certificate. Only a local appliance
+    // without a TLS endpoint can justify trying the typed host over cleartext.
+    if (!g_error_matches(err, G_TLS_ERROR, G_TLS_ERROR_NOT_TLS) &&
+        !g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CONNECTION_REFUSED) &&
+        !g_error_matches(err, G_TLS_ERROR, G_TLS_ERROR_EOF)) return FALSE;
+    g_autoptr(GUri) parsed = g_uri_parse(uri, G_URI_FLAGS_ENCODED, NULL);
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL;
+    if (!host || g_uri_get_userinfo(parsed)) return FALSE;
+    g_autoptr(GInetAddress) address = g_inet_address_new_from_string(host);
+    return !strcmp(host, "localhost") || g_str_has_suffix(host, ".local") ||
+           (address && (g_inet_address_get_is_loopback(address) || g_inet_address_get_is_site_local(address) ||
+                        g_inet_address_get_is_link_local(address)));
 }
 
 static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent e, const char *uri, GError *err, gpointer unused) {
@@ -617,6 +634,12 @@ void ic_view_load(uint32_t id, const uint8_t *url, size_t n) {
     WebKitWebView *v = VIEW(id);
     g_autofree char *s = DUP(url, n);
     if (!v) return;
+    if (reported_site(s)) {
+        show_trouble(v, s, "Suspected phishing site",
+                     "This address appears on the Phishing Army list. Ichor blocked it before sending a request.",
+                     "Check the spelling or open a trusted bookmark instead.");
+        return;
+    }
     guard(v, s);
     g_object_set_data(G_OBJECT(v), "ic-guess", NULL);
     webkit_web_view_load_uri(v, s);

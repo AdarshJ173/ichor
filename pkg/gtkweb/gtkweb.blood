@@ -72,6 +72,7 @@ pub const WANT_QUERY: i64 = 256
 pub const EV_USES: u32 = 44
 /// The person clicked a notification of this page.
 pub const EV_CALLED: u32 = 45
+pub const EV_REFRESHED: u32 = 46
 
 pub const AI_BROKE: i64 = 0
 pub const AI_PIECE: i64 = 1
@@ -263,6 +264,9 @@ pub extern service Sys {
     fn ask_place(id: u32, path: [u8]) = "ic_ask_place"
     fn default_browser(make: i32) -> i32 = "ic_default_browser"
     fn versions(mut out: [u8]) -> u64 = "ic_versions"
+    fn list_updates(on: i32) = "ic_list_updates"
+    fn check_lists() = "ic_check_lists"
+    fn list_status(mut out: [u8]) -> u64 = "ic_list_status"
     fn blocked(id: u32) -> i64 = "ic_blocked"
     fn view(id: u32, jar: i32, like: u32) = "ic_view"
     fn adopt(id: u32, token: u32) -> i32 = "ic_adopt"

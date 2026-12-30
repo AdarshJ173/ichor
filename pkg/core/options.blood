@@ -28,6 +28,8 @@ pub enum Key {
     AiConsent
     Notices
     Shield
+    Updates
+    UpdateNow
     LetThrough
     Rights
     History
@@ -257,6 +259,8 @@ pub fn all() -> Vec<Item> {
         Item { section: SYSTEM, group: "Tasks", key: .Notices, kind: .List, title: "Desktop reminders", note: "Alerts can appear even when Ichor is closed. Paused reminders wait until you resume them. Do Not Disturb is respected.", also: "notifications to-do todo alarm dynamic island snooze background desktop", names: ["Top center", "System notifications", "Pause alerts"], lasting: true },
 
         Item { section: ABOUT, key: .Version, kind: .Fact, title: "Ichor", also: "version webkit gtk engine update" },
+        Item { section: ABOUT, group: "Protection", key: .Updates, kind: .Switch, title: "Keep protection lists up to date", note: "Check ad and phishing lists while Ichor is open. Site addresses stay on this device.", also: "security update filters trackers", lasting: true },
+        Item { section: ABOUT, group: "Protection", key: .UpdateNow, kind: .Act, title: "Ad and phishing filters", names: ["Check now"], also: "security refresh block lists", lasting: true },
         Item { section: ABOUT, key: .Reset, kind: .Act, title: "Put every setting back", note: "Your tabs, spaces, tasks and downloads stay as they are.", also: "reset default factory", names: ["Reset…"] },
     ]
 }

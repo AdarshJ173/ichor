@@ -2,12 +2,34 @@
 // No connections, filesystem access, or calls into the UI on the request path.
 #include <webkit/webkit-web-process-extension.h>
 #include "engine.h"
+#include "../pkg/gtkweb/shim/lists.h"
 
 extern const uint8_t ichor_rules[], ichor_rules_end[];
 static Engine *engine;
 static WebKitScriptWorld *world;
 
 static void leave_mapped(void *data) { (void)data; }
+
+static char *published;
+static void unmap_rules(void *map) { g_mapped_file_unref(map); }
+
+static void reload_rules(void) {
+    read_reports(published);
+    GMappedFile *map = checked_list(published, "rules.bin", 1);
+    if (!map) return;
+    // The engine takes ownership of the mapping even when deserialization fails.
+    Engine *next = rust_content_blocker_create((const guint8 *)g_mapped_file_get_contents(map) + 32,
+                                               g_mapped_file_get_length(map) - 32, map, unmap_rules);
+    if (!next) return;
+    ichor_load_scripts(next);
+    rust_content_blocker_free(engine);
+    engine = next;
+}
+
+static void update_lists(WebKitWebProcessExtension *ext, WebKitUserMessage *msg, gpointer data) {
+    (void)ext; (void)data;
+    if (!strcmp(webkit_user_message_get_name(msg), "ichor-refresh")) reload_rules();
+}
 
 static const char *header(SoupMessageHeaders *h, const char *name) {
     const char *value = h ? soup_message_headers_get_one(h, name) : NULL;
@@ -72,7 +94,9 @@ static gboolean before_send(WebKitWebPage *page, WebKitURIRequest *req, WebKitUR
     (void)redirected; (void)unused;
     const char *url = webkit_uri_request_get_uri(req);
     const char *top = webkit_web_page_get_uri(page);
-    if (!engine || !is_http(url) || !is_http(top) || let_through(top)) return FALSE;
+    if (!is_http(url)) return FALSE;
+    if ((redirected || g_str_equal(url, top ? top : "")) && reported_site(url)) return TRUE;
+    if (!engine || !is_http(top) || let_through(top)) return FALSE;
     const char *kind = resource_kind(req, url, top);
     if (!strcmp(kind, "document")) return FALSE;
     const char *method = webkit_uri_request_get_http_method(req);
@@ -206,14 +230,18 @@ static void created(WebKitWebProcessExtension *ext, WebKitWebPage *page, gpointe
 }
 
 G_MODULE_EXPORT void webkit_web_process_extension_initialize_with_user_data(WebKitWebProcessExtension *extension, GVariant *lists) {
-    if (lists && g_variant_is_of_type(lists, G_VARIANT_TYPE("(ss)"))) {
+    if (lists && g_variant_is_of_type(lists, G_VARIANT_TYPE("(sss)"))) {
         const char *open, *calls;
-        g_variant_get(lists, "(&s&s)", &open, &calls);
+        g_variant_get(lists, "(&s&ss)", &open, &calls, &published);
         take(&open_hosts, open);
         take(&call_sites, calls);
     }
-    engine = rust_content_blocker_create(ichor_rules, (uintptr_t)ichor_rules_end - (uintptr_t)ichor_rules, NULL, leave_mapped);
-    ichor_load_scripts(engine);
+    reload_rules();
+    if (!engine) {
+        engine = rust_content_blocker_create(ichor_rules, (uintptr_t)ichor_rules_end - (uintptr_t)ichor_rules, NULL, leave_mapped);
+        ichor_load_scripts(engine);
+    }
+    g_signal_connect(extension, "user-message-received", G_CALLBACK(update_lists), NULL);
     world = webkit_script_world_new_with_name("io.ichor.cosmetic");
     g_signal_connect(world, "window-object-cleared", G_CALLBACK(new_document), NULL);
     g_signal_connect(webkit_script_world_get_default(), "window-object-cleared", G_CALLBACK(new_window), NULL);

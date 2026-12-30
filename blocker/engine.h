@@ -13,6 +13,7 @@ typedef struct { bool blocked; Owned rewrite; Owned redirect; } Decision;
 
 static inline Span span(const char *s) { return (Span){ (const uint8_t *)s, s ? strlen(s) : 0 }; }
 extern Engine *rust_content_blocker_create(const uint8_t *, size_t, void *, void (*)(void *));
+extern void rust_content_blocker_free(Engine *);
 extern Decision rust_content_blocker_check(const Engine *, Span, Span, Span, Span);
 extern Owned rust_content_blocker_cosmetic_css(const Engine *, Span, Span, Span);
 extern void ichor_load_scripts(Engine *);

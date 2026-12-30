@@ -20,3 +20,28 @@ repository. `own.txt` has our few own rules.
 Many rules ask for a script by name, for example to skip a waiting page or to keep a pop-up shut. `src/scripts.js` has our
 own functions for them, written from their public descriptions. A list can only call these by name; it can never bring code.
 Rules that ask for trust (`trusted-…`) are left out.
+
+## Updating protection
+
+An installed Ichor checks for new filter data while a regular window is open.
+Settings → About → Protection lets you turn off automatic checks or check now.
+Automatic checks skip metered networks. Phishing Army is checked every four
+hours, uBlock quick fixes every twelve hours and the remaining lists daily.
+The providers see the list downloads. No visited URL is submitted to them.
+
+The updater fetches text over HTTPS, reuses ETags and rejects HTML, unexpected
+titles, small files and abrupt drops in size. Only the installed compiler runs.
+It publishes read-only data in the XDG cache with an integrity checksum and
+atomic replacement. The page processes can read the published data, never the
+source cache. Existing pages can use updated rules on the next navigation.
+If cached rules fail validation, Ichor has a built-in copy of the ad filters.
+A missing phishing list means the local reputation check is unavailable until
+the next successful download. This check uses exact hostnames, independent of
+ad-blocking exceptions. It cannot detect every malicious site.
+
+The [Phishing Army](https://phishing.army/) feed is fetched on the user's device
+for personal use and is not redistributed here. Check the feed's terms before
+organizational or commercial use.
+
+Run `python3 tests/protection.py` to exercise the download failure cases and
+`tools/test-ui.sh lists` to check live updates, redirects and the fallback.

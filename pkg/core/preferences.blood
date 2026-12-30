@@ -43,6 +43,7 @@ pub struct Settings {
     pub calm: bool = false
     /// Ads and trackers stay out, except on these hosts.
     pub shield: bool = true
+    pub updates: bool = true
     pub open: Vec<str> = []
     /// What sites may use, as the person said.
     pub sites: Vec<core.permits.Permit> = []
@@ -94,6 +95,7 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .AiConsent => bit(s.ai_consent)
         .Engine => s.engine
         .Shield => bit(s.shield)
+        .Updates => bit(s.updates)
         .History => bit(s.history)
         .Cookies => bit(s.cookies)
         .Ask => bit(s.ask)
@@ -126,6 +128,7 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .AiConsent => { s.ai_consent = on }
         .Engine => { s.engine = value }
         .Shield => { s.shield = on }
+        .Updates => { s.updates = on }
         .History => { s.history = on }
         .Cookies => { s.cookies = on }
         .Ask => { s.ask = on }

@@ -20,10 +20,13 @@ fi
 mkdir -p "$base" "$(dirname "$launcher")" "$(dirname "$desktop")" "$(dirname "$icon")"
 stage=$(mktemp -d "$base/.install.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-tag=$(sha256sum build/ichor build/ichor-reminders build/ichor-island build/extensions/ichor-page.so | sha256sum | cut -c1-20)
+tag=$(sha256sum build/ichor build/ichor-reminders build/ichor-island build/extensions/ichor-page.so \
+    tools/protection.py blocker/target/release/ichor-filter blocker/own.txt | sha256sum | cut -c1-20)
 dest="$base/$tag"
 mkdir -m 755 -p "$stage/bin/extensions"
 install -m 755 build/ichor build/ichor-reminders build/ichor-island "$stage/bin/"
+install -m 755 tools/protection.py blocker/target/release/ichor-filter "$stage/bin/"
+install -m 644 blocker/own.txt "$stage/bin/"
 install -m 644 build/extensions/ichor-page.so "$stage/bin/extensions/"
 python3 - "$launcher" "$stage/$app.desktop" "$app" <<'PY'
 from pathlib import Path

@@ -55,6 +55,11 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolic
     if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) return on_response(v, d);
     WebKitNavigationAction *a = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(d));
     const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(a));
+    if (reported_site(uri)) {
+        webkit_policy_decision_ignore(d);
+        toast("Blocked a suspected phishing site");
+        return TRUE;
+    }
     if (!ours(uri)) {
         // Only something a person did may lead out of the browser.
         if (webkit_navigation_action_is_user_gesture(a)) push(EV_OUTSIDE, ID(id), 0, 0, uri);
