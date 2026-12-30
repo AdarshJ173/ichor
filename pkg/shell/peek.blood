@@ -1,0 +1,39 @@
+/// A look at where a link leads, in a card over the page it is on. It goes away again, or stays as a tab.
+namespace shell
+
+/// The tab whose row stands for another one: the tab a preview lies over, else itself.
+pub fn Browser.under(b: Browser, key: u32) -> u32 {
+    if b.index_of(key) is .Some(i) { if b.tabs[i].kind == core.session.PEEK { return b.tabs[i].from } }
+    key
+}
+
+/// The preview that lies over a tab.
+pub fn Browser.peek_of(b: Browser, key: u32) -> Option<u64> {
+    for i in 0..b.tabs.len() { if b.tabs[i].kind == core.session.PEEK && b.tabs[i].from == key { return .Some(i) } }
+    .None
+}
+
+/// Whether a preview is what the person sees first.
+pub fn Browser.peeking(b: Browser) -> bool { b.shown != 0 && b.under(b.shown) != b.shown }
+
+/// Alt and a click on a link. Within a preview, the same card goes there.
+pub fn Browser.peek(mut b: Browser, at: u64, url: str) needs { gtkweb.Sys } {
+    if b.tabs[at].kind == core.session.PEEK { gtkweb.Sys.view_load(b.tabs[at].view(), url); return }
+    if b.is_full() { return }
+    b.unpeek(b.tabs[at].key)
+    b.show(b.beside(at, core.session.PEEK, 0, url))
+}
+
+/// Makes the preview a tab right below the one it came from, or puts the two side by side. The page goes on as it is.
+pub fn Browser.keep_peek(mut b: Browser, beside: bool) needs { gtkweb.Sys } {
+    let .Some(at) = b.front() else { return }
+    if b.tabs[at].kind != core.session.PEEK { return }
+    let key = b.tabs[at].key
+    let from = b.tabs[at].from
+    let place = if b.index_of(from) is .Some(i) && b.tabs[i].kind == core.session.TAB { b.place_of(i) + 1 } else { b.fresh_place() }
+    b.file(at, core.session.TAB, b.tabs[at].space, place)
+    if beside { b.split(from, key, false) }
+}
+
+/// Closes the preview over a tab, if there is one.
+pub fn Browser.unpeek(mut b: Browser, key: u32) needs { gtkweb.Sys } { if b.peek_of(key) is .Some(i) { b.close(i) } }

@@ -1,6 +1,6 @@
 // What a page may ask of its browser: another tab, an end to its own, or another program.
 
-enum { BEHIND = 1 };  // open it without going there
+enum { BEHIND = 1, PEEK = 2 };  // open it without going there, or in a card over the page
 
 // Views that pages opened and that no tab holds yet. Blood gives each its number a moment later.
 static GHashTable *waiting;
@@ -68,6 +68,11 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolic
     }
     if (webkit_navigation_action_get_navigation_type(a) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED) return FALSE;
     guint button = webkit_navigation_action_get_mouse_button(a), mods = webkit_navigation_action_get_modifiers(a);
+    if (button == GDK_BUTTON_PRIMARY && (mods & (GDK_ALT_MASK | GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == GDK_ALT_MASK) {
+        push(EV_OPEN, ID(id), 0, PEEK, uri);
+        webkit_policy_decision_ignore(d);
+        return TRUE;
+    }
     gboolean behind = button == GDK_BUTTON_MIDDLE || (mods & GDK_CONTROL_MASK);
     if (!behind && !(button && mods & GDK_SHIFT_MASK)) return FALSE;
     push(EV_OPEN, ID(id), 0, behind && !(mods & GDK_SHIFT_MASK) ? BEHIND : 0, uri);

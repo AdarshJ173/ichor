@@ -151,7 +151,7 @@ pub fn Browser.ask_private(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.claim_escape(b: Browser) needs { gtkweb.Sys } {
     let searching = !b.pane.words.trim().is_empty()
     if searching { searching = if b.front() is .Some(i) { b.tabs[i].url == core.address.SETTINGS } else { false } }
-    let ours = b.field_open || b.ai_open || b.finding || b.want != 0 || b.login_tab != 0 || b.editing != 0 || searching
+    let ours = b.field_open || b.ai_open || b.finding || b.want != 0 || b.login_tab != 0 || b.editing != 0 || b.peeking() || searching
     gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if ours { 1 } else { 0 })
 }
 
@@ -225,7 +225,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
         else if b.login_tab != 0 { b.login_away(); b.focus_page() }
         else if b.want != 0 { b.answer_want(.Later) }
         else if b.finding { b.find_shut(); b.focus_page() }
-        else if b.ai_open { if !b.ai_stop() { b.ai_show(false) } } else if b.shown != 0 { b.dismiss() } else { b.put_away() }
+        else if b.ai_open { if !b.ai_stop() { b.ai_show(false) } } else if b.peeking() { b.unpeek(b.under(b.shown)) } else if b.shown != 0 { b.dismiss() } else { b.put_away() }
     }
     else if mods == 0 && key == shell.chrome.DOWN && b.login_tab != 0 { b.login_enter() }
     else if mods == 0 && (key == shell.chrome.UP || key == shell.chrome.DOWN) { b.step_hit(key == shell.chrome.UP) }
@@ -236,6 +236,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && key == 'h' { b.open_past() }
     else if ctrl && ((shift && key == 'o') || key == 'b') { b.open_books("") }
     else if ctrl && !shift && key == 'd' { b.keep_book() }
+    else if ctrl && key == 'o' { b.keep_peek(false) }
     else if ctrl && key == 'm' { if b.front() is .Some(i) { b.toggle_mute(i) } }
     else if key == shell.chrome.F3 || (ctrl && key == 'g') || key == shell.chrome.ENTER { b.find_step(shift) }
     else if key == shell.chrome.F10 { gtkweb.Sys.unroll(shell.ids.MENU) }
@@ -244,7 +245,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && alt && key == 'z' { b.toggle_zen() }
     else if ctrl && alt && key == 'v' { b.toggle_split() }
     else if ctrl && alt && key == 'r' { b.read_page() }
-    else if key == shell.chrome.F2 { if b.front() is .Some(i) { b.ask_name(i) } }
+    else if key == shell.chrome.F2 { if b.index_of(b.under(b.shown)) is .Some(i) { b.ask_name(i) } }
     else if ctrl && alt && (key == shell.chrome.LEFT || key == shell.chrome.PAGE_UP) { b.step_space(true) }
     else if ctrl && alt && (key == shell.chrome.RIGHT || key == shell.chrome.PAGE_DOWN) { b.step_space(false) }
     else if ctrl && (key == shell.chrome.PAGE_UP || key == shell.chrome.PAGE_DOWN) { b.step(key == shell.chrome.PAGE_UP) }
@@ -399,6 +400,9 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.MAKE => b.make_menu()
         shell.ids.ADDRESS => b.ask(false)
         shell.ids.SCRIM => b.dismiss()
+        shell.ids.PEEK_OUT | shell.ids.PEEK_SHUT => b.unpeek(b.under(b.shown))
+        shell.ids.PEEK_KEEP => b.keep_peek(false)
+        shell.ids.PEEK_SIDE => b.keep_peek(true)
         shell.ids.FOLD => b.toggle_sidebar(gtkweb.Sys.narrow() == 0 && b.prefs.sidebar != 2)
         shell.ids.UNFOLD => b.toggle_sidebar(false)
         shell.ids.BACK => b.act(gtkweb.DO_BACK)
@@ -512,7 +516,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
             if front { b.location() }
             b.ai_load(key, ev.a)
         }
-        gtkweb.EV_OPEN => { b.follow(at, ev.a.to_u32(), ev.b & gtkweb.BEHIND != 0, text) }
+        gtkweb.EV_OPEN => { if ev.b == gtkweb.PEEK { b.peek(at, text) } else { b.follow(at, ev.a.to_u32(), ev.b & gtkweb.BEHIND != 0, text) } }
         gtkweb.EV_SHUT => { b.done(at) }
         gtkweb.EV_OUTSIDE => { b.outside(at, text) }
         gtkweb.EV_RESULT => { if ev.a == ARTICLE || ev.a == READING { b.read_heard(at, ev.a, text) } else if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a == HOLDS && ev.b != 0 { b.nap(at, text) } else if ev.a < SEEN { b.ai_saw((SEEN - ev.a).to_u32(), ev.b != 0, text) } }

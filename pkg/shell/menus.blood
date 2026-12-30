@@ -51,6 +51,7 @@ pub const LINK_COPY: u32 = 62
 pub const IMAGE_OPEN: u32 = 63
 pub const SEARCH: u32 = 64
 pub const LINK_BESIDE: u32 = 65
+pub const LINK_PEEK: u32 = 66
 
 /// On a task. The days, and the three stages, exclude each other.
 pub const TASK_TODAY: u32 = 80

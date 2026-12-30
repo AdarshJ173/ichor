@@ -318,9 +318,10 @@ static void on_pointer_left(GtkEventControllerMotion *motion, gpointer data) {
 // What pages did since the last click or key press. More than one of a kind is not what the person asked for.
 static guint windows_opened, files_started;
 
-// Which of the two places for pages holds a widget. With only one page there is no doubt.
+// Which of the places for pages holds a widget: the card in front of them, or one of the two. With only one page there is no doubt.
 static GtkWidget *page_place(GtkWidget *w) {
-    GtkWidget *one = UI("pages"), *two = UI("pages_side");
+    GtkWidget *one = UI("pages"), *two = UI("pages_side"), *card = UI("peek_page");
+    if (gtk_widget_is_visible(card)) return card;
     if (!two_pages) return gtk_widget_get_visible(one) ? one : two;
     return w && gtk_widget_is_ancestor(w, one) ? one : w && gtk_widget_is_ancestor(w, two) ? two : NULL;
 }
@@ -337,7 +338,8 @@ static void on_page_press(GtkGestureClick *g, int count, double x, double y, gpo
     GtkWidget *stage = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g));
     GtkWidget *hit = gtk_widget_pick(stage, x, y, GTK_PICK_DEFAULT);
     person_acted(hit);
-    if (two_pages && page_place(hit)) push(EV_TURNED, 0, page_place(hit) == UI("pages_side"), 0, NULL);
+    GtkWidget *place = page_place(hit);
+    if (two_pages && place && place != UI("peek_page")) push(EV_TURNED, 0, place == UI("pages_side"), 0, NULL);
     if (floats(&side_bar) && is_out(&side_bar) && !side_bar.visiting) put_out(&side_bar, FALSE);
 }
 
@@ -376,6 +378,8 @@ static void show_sign(const char *name, gboolean secure) {
 
 static gboolean on_cinema(WebKitWebView *v, gpointer on) {
     cinema = on != NULL;
+    set_class(UI("peek_page"), "whole", cinema);
+    gtk_widget_set_visible(UI("peek_tools"), !cinema);
     // The page beside it makes room.
     if (two_pages) {
         gtk_widget_set_visible(gtk_widget_get_parent(GTK_WIDGET(v)) == UI("pages") ? UI("pages_side") : UI("pages"), !cinema);

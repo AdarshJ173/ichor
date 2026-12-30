@@ -147,7 +147,7 @@ priv fn Browser.file_started(mut b: Browser, job: u32, view: u32, nth: i64, url:
         tab = b.tabs[at].key
         site = core.address.site_of(b.tabs[at].url)
         let from = b.tabs[at].from
-        if !b.tabs[at].arrived && b.tabs[at].kind == core.session.TAB {
+        if !b.tabs[at].arrived && (b.tabs[at].kind == core.session.TAB || b.tabs[at].kind == core.session.PEEK) {
             // This tab was opened for the file alone, and there is nothing to see in it.
             if b.index_of(from) is .Some(i) { site = core.address.site_of(b.tabs[i].url); tab = from }
             b.leave_empty(at)

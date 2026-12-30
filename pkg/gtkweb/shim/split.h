@@ -13,6 +13,15 @@ static void house(GtkWidget *page, GtkWidget *stack) {
     gtk_stack_set_visible_child(GTK_STACK(stack), page);
 }
 
+// One more page may lie over them, in a card. 0 takes the card away.
+void ic_peek(uint32_t page) {
+    GtkWidget *w = WIDGET(page);
+    if (w) house(w, UI("peek_page"));
+    gtk_widget_set_visible(UI("peek"), w != NULL);
+    // The pointer has left the link it was on.
+    gtk_revealer_set_reveal_child(GTK_REVEALER(UI("target")), FALSE);
+}
+
 // Shows one page, or two beside each other. One that is alone again stays where it is and only grows.
 void ic_lay(uint32_t left, uint32_t right) {
     GtkWidget *a = WIDGET(left), *b = WIDGET(right), *one = UI("pages"), *two = UI("pages_side");

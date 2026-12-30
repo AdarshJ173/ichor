@@ -3,7 +3,7 @@ namespace shell
 
 pub struct Tab {
     pub key: u32
-    /// `core.session.TAB`, `PIN` or `STAR`.
+    /// `core.session.TAB`, `PIN`, `STAR` or `PEEK`.
     pub kind: u32 = core.session.TAB
     /// The space it is in. For a favorite: whose sign-ins it uses, see `Browser.jar`.
     pub space: u32 = 0
@@ -75,6 +75,9 @@ pub fn Browser.section(b: Browser, kind: u32, owner: u32) -> Vec<u64> {
     [i for i in 0..b.tabs.len() if b.tabs[i].kind == kind && b.tabs[i].space == owner]
 }
 
+/// It is the page in front, or the one under the preview that is.
+priv fn Browser.is_front(b: Browser, key: u32) -> bool { key == b.shown || key == b.under(b.shown) }
+
 /// Every tab the space in front offers, from top to bottom.
 pub fn Browser.strip(b: Browser) -> Vec<u64> {
     let all = b.section(core.session.STAR, b.jar(b.space))
@@ -105,7 +108,7 @@ pub fn Browser.put(mut b: Browser, move t: Tab, place: u64) -> u64 needs { gtkwe
     let owner = t.space
     b.tabs.insert(at, move t) catch { NotFound { .. } => { return 0 } }
     b.tabs[at].folder = folder
-    shell.chrome.add_row(b.tabs[at], row)
+    if kind != core.session.PEEK { shell.chrome.add_row(b.tabs[at], row) }
     if kind == core.session.STAR { b.arrange(owner) } else if kind == core.session.PIN { b.group(owner, false) }
     if key == b.shown { shell.chrome.mark(key, true) }
     b.tidy()
@@ -165,7 +168,9 @@ pub fn Browser.show(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 }
 
 /// Makes a tab the one in front, but leaves the keyboard where it is.
-pub fn Browser.attend(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+pub fn Browser.attend(mut b: Browser, asked: u64) needs { gtkweb.Sys } {
+    // A preview stays open over its tab.
+    let at = b.peek_of(b.tabs[asked].key) ?? asked
     let key = b.tabs[at].key
     // Only turned to the other one of two pages.
     let turned = key == b.aside
@@ -177,9 +182,10 @@ pub fn Browser.attend(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.clock += 1
     b.tabs[at].seen = b.clock
     b.changed()
-    shell.chrome.mark(key, true)
+    shell.chrome.mark(b.under(key), true)
     if (b.tabs[at].own() && !turned) || !b.tabs[at].live { b.wake(at) }
     b.lay(!turned)
+    b.claim_escape()
     gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].label())
     gtkweb.Sys.sidebar(2)
     b.fold(b.space)
@@ -252,6 +258,7 @@ pub fn Browser.nothing(mut b: Browser) needs { gtkweb.Sys } {
     b.spaces[b.space].last = 0
     b.changed()
     gtkweb.Sys.lay(shell.ids.BLANK, 0)
+    gtkweb.Sys.peek(0)
     b.location()
     b.ask(true)
 }
@@ -259,6 +266,7 @@ pub fn Browser.nothing(mut b: Browser) needs { gtkweb.Sys } {
 /// Who comes to the front when this tab leaves it: the page beside it, the tab it came from if that was on screen
 /// just before, else the next open tab, or the last pin that is still awake.
 priv fn Browser.after(b: Browser, at: u64) -> u32 {
+    if b.tabs[at].kind == core.session.PEEK { return b.tabs[at].from }
     if b.aside != 0 { return b.aside }
     if b.index_of(b.tabs[at].from) is .Some(i) { if b.offers(i) && b.previous(at) == b.tabs[i].key { return b.tabs[i].key } }
     if b.tabs[at].kind == core.session.TAB {
@@ -291,7 +299,8 @@ priv fn Browser.show_or_nothing(mut b: Browser, key: u32) needs { gtkweb.Sys } {
 /// What Ctrl+W and the small button do. An open tab goes; a pin or favorite only falls asleep.
 pub fn Browser.shut(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.tabs.len() { return }
-    if b.tabs[at].kind != core.session.TAB && b.tabs[at].live { b.rest(at) } else { b.close(at) }
+    let keeps = b.tabs[at].kind == core.session.PIN || b.tabs[at].kind == core.session.STAR
+    if keeps && b.tabs[at].live { b.rest(at) } else { b.close(at) }
 }
 
 /// Removes a tab for good, though Ctrl+Shift+T brings it back.
@@ -300,7 +309,7 @@ pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } { b.close_tab
 /// Temporary popups and empty download tabs never enter the undo list, even when it is full.
 pub fn Browser.close_tab(mut b: Browser, at: u64, remember: bool) needs { gtkweb.Sys } {
     if at >= b.tabs.len() { return }
-    let shown = b.tabs[at].key == b.shown
+    let shown = b.is_front(b.tabs[at].key)
     let next = if shown { b.after(at) } else { 0 }
     b.batch += 1
     b.remove_tab(at, remember)
@@ -312,6 +321,7 @@ pub fn Browser.remove(mut b: Browser, at: u64) needs { gtkweb.Sys } { b.remove_t
 priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkweb.Sys } {
     let place = b.place_of(at)
     let t = b.take(at)
+    if b.peek_of(t.key) is .Some(i) { b.remove_tab(i, false) }
     b.part(t.key)
     b.drop_wants(t.key, true)
     b.ai_gone(t.key)
@@ -325,6 +335,8 @@ priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkw
     t.sounds = false
     t.uses = 0
     if !remember || t.ephemeral { forget(t); return }
+    // A preview comes back as a tab.
+    if t.kind == core.session.PEEK { t.kind = core.session.TAB; if b.index_of(t.from) is .Some(i) && b.tabs[i].kind == core.session.TAB { place = b.place_of(i) + 1 } }
     b.closed.push(Closed { tab: move t, place, batch: b.batch })
     if b.closed.len() > 100 { let old = b.closed.remove(0) catch { NotFound { .. } => { return } }; forget(old.tab) }
 }
@@ -364,7 +376,7 @@ pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.clear(mut b: Browser) needs { gtkweb.Sys } {
     let gone = b.section(core.session.TAB, b.here())
     if gone.is_empty() { return }
-    let leaves = b.front() is .Some(i) && b.tabs[i].kind == core.session.TAB
+    let leaves = b.index_of(b.under(b.shown)) is .Some(i) && b.tabs[i].kind == core.session.TAB
     b.batch += 1
     let n = gone.len()
     while !gone.is_empty() {
@@ -383,10 +395,12 @@ pub fn Browser.clear(mut b: Browser) needs { gtkweb.Sys } {
 /// Ends a tab's page but keeps the tab. A pin or favorite is back on its own page when it wakes.
 pub fn Browser.rest(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.tabs.len() || !b.tabs[at].live { return }
-    let shown = b.tabs[at].key == b.shown
+    let key = b.tabs[at].key
+    let shown = b.is_front(key)
     let next = if shown { b.after(at) } else { 0 }
-    if b.in_sight(b.tabs[at].key) { b.part(b.tabs[at].key) }
+    if b.in_sight(key) { b.part(key) }
     if b.tabs[at].kind == core.session.TAB { b.sleep(at) } else { b.start_over(at) }
+    if b.peek_of(key) is .Some(i) { b.remove_tab(i, false) }
     if shown { b.show_or_nothing(next) }
 }
 
@@ -437,8 +451,12 @@ pub fn Browser.has_room(b: Browser, owner: u32) -> bool { b.section(core.session
 pub fn Browser.file(mut b: Browser, at: u64, kind: u32, owner: u32, place: u64) needs { gtkweb.Sys } { b.file_in(at, kind, owner, place, 0) }
 
 /// The same for a pin that goes into a folder.
-pub fn Browser.file_in(mut b: Browser, at: u64, kind: u32, owner: u32, place: u64, folder: u32) needs { gtkweb.Sys } {
-    if at >= b.tabs.len() { return }
+pub fn Browser.file_in(mut b: Browser, asked: u64, kind: u32, owner: u32, place: u64, folder: u32) needs { gtkweb.Sys } {
+    if asked >= b.tabs.len() { return }
+    let key = b.tabs[asked].key
+    b.unpeek(key)
+    let at = b.index_of(key) ?? asked
+    let peek = b.tabs[at].kind == core.session.PEEK
     if kind != core.session.TAB && (b.tabs[at].ephemeral || !core.session.restorable(b.tabs[at].url) || b.tabs[at].url == "about:blank") {
         gtkweb.Sys.toast(if b.tabs[at].ephemeral { "Private tabs can’t be kept" } else { "Only web pages can be kept" })
         return
@@ -450,7 +468,7 @@ pub fn Browser.file_in(mut b: Browser, at: u64, kind: u32, owner: u32, place: u6
     let shown = b.tabs[at].key == b.shown
     let before = b.cookies_of(at)
     let t = b.take(at)
-    if t.kind == core.session.TAB && kind != core.session.TAB { t.home = t.url.clone(); t.home_title = t.title.clone() }
+    if (peek || t.kind == core.session.TAB) && kind != core.session.TAB { t.home = t.url.clone(); t.home_title = t.title.clone() }
     if kind == core.session.TAB { t.home = ""; t.home_title = "" }
     t.kind = kind
     t.space = owner
@@ -463,6 +481,8 @@ pub fn Browser.file_in(mut b: Browser, at: u64, kind: u32, owner: u32, place: u6
         if shown && b.offers(new) { b.show(new) }
     }
     if shown && !b.offers(new) { b.show_or_nothing(b.latest()) }
+    // Out of the card, into the window.
+    if peek && shown && b.index_of(b.shown) is .Some(i) { b.show(i) }
 }
 
 /// The tab of this space seen last that is still awake.
@@ -512,6 +532,6 @@ pub fn Browser.step(mut b: Browser, back: bool) needs { gtkweb.Sys } {
     let n = ring.len()
     if n == 0 { return }
     let now: u64 = 0
-    for i in 0..n { if b.tabs[ring[i]].key == b.shown { now = i } }
+    for i in 0..n { if b.tabs[ring[i]].key == b.under(b.shown) { now = i } }
     b.show(ring[if back { (now + n - 1) % n } else { (now + 1) % n }])
 }

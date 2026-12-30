@@ -430,7 +430,7 @@ priv fn Browser.ai_travel(mut b: Browser, i: u64, typed: str, fresh: bool) needs
 
 /// A new tab that nobody looks at yet, next to its own.
 priv fn Browser.ai_beside(mut b: Browser, i: u64, url: str) -> u64 needs { gtkweb.Sys } {
-    if b.index_of(b.agents[i].tab) is .Some(at) && !b.tabs[at].own() { return b.beside(at, 0, url) }
+    if b.index_of(b.agents[i].tab) is .Some(at) && !b.tabs[at].own() { return b.beside(at, core.session.TAB, 0, url) }
     let new = b.add(url, url, b.fresh_place(), b.private_window)
     b.wake(new)
     new

@@ -5,13 +5,13 @@ namespace shell
 pub fn Browser.follow(mut b: Browser, at: u64, token: u32, behind: bool, url: str) needs { gtkweb.Sys } {
     if b.is_full() { gtkweb.Sys.refuse(token); return }
     let from = b.tabs[at].key
-    let new = b.beside(at, token, url)
+    let new = b.beside(at, core.session.TAB, token, url)
     b.ai_follow(from, b.tabs[new].key, behind)
     if !behind || b.prefs.jump { b.show(new) } else { b.watch_naps() }
 }
 
-/// A new tab right under another one, that already loads. The page in front stays there.
-pub fn Browser.beside(mut b: Browser, at: u64, token: u32, url: str) -> u64 needs { gtkweb.Sys } {
+/// A new tab right under another one, or a preview over it, that already loads. The page in front stays there.
+pub fn Browser.beside(mut b: Browser, at: u64, kind: u32, token: u32, url: str) -> u64 needs { gtkweb.Sys } {
     let from = b.tabs[at].key
     let opener = b.tabs[at].view()
     let hidden = b.tabs[at].ephemeral
@@ -23,13 +23,13 @@ pub fn Browser.beside(mut b: Browser, at: u64, token: u32, url: str) -> u64 need
     let key = b.next_key
     b.next_key += 1
     let address = if url.is_empty() { "about:blank" } else { url.clone() }
-    let new = b.put(Tab { key, space, url: address.clone(), title: address, ephemeral: hidden, from, scripted: token != 0, left: gtkweb.Sys.ticks().to_i64() }, place)
+    let new = b.put(Tab { key, kind, space, url: address.clone(), title: address, ephemeral: hidden, from, scripted: token != 0, left: gtkweb.Sys.ticks().to_i64() }, place)
     b.tabs[new].live = true
     b.tabs[new].loading = true
     shell.chrome.busy(key, true)
     let view = b.tabs[new].view()
     if token == 0 || gtkweb.Sys.adopt(view, token) == 0 { gtkweb.Sys.view(view, b.jar_of(new), opener, b.sibling(new), url) }
-    gtkweb.Sys.add(shell.ids.PAGES, view)
+    if kind != core.session.PEEK { gtkweb.Sys.add(shell.ids.PAGES, view) }
     b.size_up(new)
     if token == 0 { gtkweb.Sys.view_load(view, url) }
     new
@@ -60,10 +60,11 @@ pub fn Browser.page_choice(mut b: Browser, at: u64, action: u32, text: str) need
         shell.menus.LINK_OPEN => b.follow(at, 0, true, text)
         shell.menus.IMAGE_OPEN => b.follow(at, 0, true, text)
         shell.menus.LINK_COPY => copy_link(text)
+        shell.menus.LINK_PEEK => b.peek(at, text)
         shell.menus.LINK_BESIDE => {
             if b.is_full() { return }
             let key = b.tabs[at].key
-            let new = b.beside(at, 0, text)
+            let new = b.beside(at, core.session.TAB, 0, text)
             b.split(key, b.tabs[new].key, false)
         }
         shell.menus.LINK_PRIVATE => {

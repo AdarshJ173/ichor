@@ -31,7 +31,7 @@ pub fn Browser.tab_menu(b: Browser, at: u64, x: i32, y: i32) needs { gtkweb.Sys 
     }
     page.push(shell.menus.keyed("Rename…", shell.menus.RENAME, "F2"))
     if b.pair_of(t.key).is_some() { page.push(shell.menus.keyed("Separate the two pages", shell.menus.PART, if b.in_sight(t.key) { "<Control><Alt>v" } else { "" })) }
-    else if t.key == b.shown { page.push(shell.menus.keyed("Open a page beside it…", shell.menus.SPLIT, "<Control><Alt>v")) }
+    else if t.key == b.under(b.shown) { page.push(shell.menus.keyed("Open a page beside it…", shell.menus.SPLIT, "<Control><Alt>v")) }
     else if b.shown != 0 { page.push(shell.menus.item("Open beside this page", shell.menus.SPLIT)) }
     let end: Vec<str> = []
     if t.live && !t.ephemeral { end.push(shell.menus.item("Put to sleep", shell.menus.SLEEP)) }
@@ -102,7 +102,7 @@ pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs
         shell.menus.CLOSE_OTHERS => b.close_near(at, false)
         shell.menus.CLOSE_BELOW => b.close_near(at, true)
         shell.menus.TO_NEW => b.send_to_new(at)
-        shell.menus.SPLIT => { let key = b.tabs[at].key; if key == b.shown { b.ask_beside() } else { b.split(b.shown, key, false) } }
+        shell.menus.SPLIT => { let key = b.tabs[at].key; if key == b.under(b.shown) { b.ask_beside() } else { b.split(b.shown, key, false) } }
         shell.menus.PART => b.part(b.tabs[at].key)
         shell.menus.MUTE => b.toggle_mute(at)
         // Out of it means below it.
@@ -159,7 +159,7 @@ priv fn Browser.close_near(mut b: Browser, at: u64, below: bool) needs { gtkweb.
     if gone.is_empty() { return }
     b.batch += 1
     let lost = false
-    for k in gone { if b.index_of(k) is .Some(i) { if k == b.shown { lost = true }; b.remove(i) } }
+    for k in gone { if b.index_of(k) is .Some(i) { if k == b.under(b.shown) { lost = true }; b.remove(i) } }
     if lost { if b.index_of(key) is .Some(i) { b.show(i) } }
     offer_undo(gone.len())
 }
@@ -168,7 +168,7 @@ priv fn Browser.close_near(mut b: Browser, at: u64, below: bool) needs { gtkweb.
 pub fn Browser.close_all(mut b: Browser, gone: Vec<u32>) needs { gtkweb.Sys } {
     b.batch += 1
     let lost = false
-    for k in gone { if b.index_of(k) is .Some(i) { if k == b.shown { lost = true }; b.remove(i) } }
+    for k in gone { if b.index_of(k) is .Some(i) { if k == b.under(b.shown) { lost = true }; b.remove(i) } }
     if lost { if b.index_of(b.latest()) is .Some(i) { b.show(i) } else { b.nothing() } }
     offer_undo(gone.len())
 }
@@ -310,7 +310,7 @@ pub fn Browser.edit_name(mut b: Browser, name: str) needs { gtkweb.Sys } {
 pub fn Browser.edit_apart(mut b: Browser, on: bool) needs { gtkweb.Sys } {
     if b.spaces[b.space].apart == on { return }
     let id = b.here()
-    let shown = b.shown
+    let shown = b.under(b.shown)
     if on { shell.chrome.add_grid(id) }
     else {
         // Its favorites can't stay behind in a grid that is going away.

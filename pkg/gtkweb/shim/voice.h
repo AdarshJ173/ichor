@@ -133,7 +133,8 @@ static gboolean voice_tick(gpointer unused) {
         }
         gtk_entry_set_progress_fraction(dictation.entry, 0.025 + 0.95 * MIN(1.0, dictation.level / 10000.0));
         dictation.level = 0;
-        if (++dictation.ticks > 800 && seconds < 60) {
+        // Five seconds without a sound from it, or longer than a minute takes.
+        if (++dictation.ticks > (dictation.record->samples->len ? 800 : 62) && seconds < 60) {
             dictation.clock = 0;
             voice_abort("Microphone stopped responding.");
             return G_SOURCE_REMOVE;

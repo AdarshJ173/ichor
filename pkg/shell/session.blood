@@ -91,21 +91,21 @@ pub fn Browser.shape(b: Browser) -> core.session.Shape {
     let saved = core.session.Shape { space: b.space }
     let keys: Vec<u32> = []
     for t in b.tabs {
-        if t.ephemeral || (t.kind == core.session.TAB && !b.prefs.restore) { continue }
+        if t.ephemeral || t.kind == core.session.PEEK || (t.kind == core.session.TAB && !b.prefs.restore) { continue }
         // A pin on its way through a login page or a local file is still that pin.
         let url = if core.session.restorable(t.url) { t.url.clone() } else { t.home.clone() }
         if !core.session.restorable(url) { continue }
         keys.push(t.key)
         saved.tabs.push(core.session.Entry { url, title: core.session.caption(t.title), kind: t.kind, space: t.space, home: t.home.clone(), name: t.name.clone(), folder: t.folder })
     }
-    saved.active = place_in(keys, b.shown)
+    saved.active = place_in(keys, b.under(b.shown))
     for p in b.pairs {
         let (left, right) = (place_in(keys, p.left), place_in(keys, p.right))
         if left < keys.len() && right < keys.len() { saved.pairs.push(core.session.Pair { left, right, share: p.share }) }
     }
     saved.folders = [core.session.Folder { id: f.id, name: f.name.clone(), shut: f.shut } for f in b.folders if !b.inside(f.id).is_empty()]
     for s in b.spaces {
-        let last = place_in(keys, s.last)
+        let last = place_in(keys, b.under(s.last))
         saved.spaces.push(core.session.Space {
             id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart,
             last: if last < keys.len() { last.to_i64() } else { -1 },

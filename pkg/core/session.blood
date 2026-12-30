@@ -12,6 +12,8 @@ pub const TINTS: u32 = 10
 pub const TAB: u32 = 0
 pub const PIN: u32 = 1
 pub const STAR: u32 = 2
+/// A look at a link, over the tab it came from. It has no row and is never saved.
+pub const PEEK: u32 = 3
 
 @derive(std.Json)
 pub struct Entry {

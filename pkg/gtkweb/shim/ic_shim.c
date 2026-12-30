@@ -230,6 +230,7 @@ static gboolean on_close(GtkWindow *w, gpointer id) {
 static void person_acted(GtkWidget *where);
 static GHashTable *chords;  // what the shell claims; everything else belongs to the page
 static GtkWidget *just_shut;  // the menu this shortcut has just closed
+static gboolean cinema;  // see bars.h
 
 static void key_is_done(gpointer data) {
     (void)data;
@@ -248,6 +249,8 @@ static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModif
     mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
     guint lower = gdk_keyval_to_lower(key);
     if (voice_key(w, lower, mods)) return TRUE;
+    // A video that fills the screen gets Escape first.
+    if (lower == GDK_KEY_Escape && cinema) return FALSE;
     if (!g_hash_table_contains(chords, CHORD(lower, mods))) return FALSE;
     chord_at = gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(c));
     if (GTK_IS_POPOVER(w)) {

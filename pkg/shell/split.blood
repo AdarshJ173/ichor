@@ -11,7 +11,7 @@ pub fn Browser.pair_of(b: Browser, key: u32) -> Option<u64> {
 }
 
 /// Whether the page of a tab can be seen now.
-pub fn Browser.in_sight(b: Browser, key: u32) -> bool { key != 0 && (key == b.shown || key == b.aside) }
+pub fn Browser.in_sight(b: Browser, key: u32) -> bool { key != 0 && (key == b.shown || key == b.aside || key == b.under(b.shown)) }
 
 /// Whether some space has both tabs in its strip.
 priv fn Browser.meet(b: Browser, x: u64, y: u64) -> bool {
@@ -25,26 +25,37 @@ priv fn Browser.meet(b: Browser, x: u64, y: u64) -> bool {
 
 /// Puts the page in front on screen, and beside it the one it shares the window with. `fresh` when neither was there.
 pub fn Browser.lay(mut b: Browser, fresh: bool) needs { gtkweb.Sys } {
-    let .Some(at) = b.front() else { return }
+    let base = b.under(b.shown)
+    let .Some(at) = b.index_of(base) else { return }
+    if !b.tabs[at].live { b.wake(at) }
     let other: u64 = b.tabs.len()
-    if b.pair_of(b.shown) is .Some(i) {
+    if b.pair_of(base) is .Some(i) {
         // A favorite is in many spaces, but its partner may be in another one.
-        let found = b.index_of(if b.pairs[i].left == b.shown { b.pairs[i].right } else { b.pairs[i].left })
+        let found = b.index_of(if b.pairs[i].left == base { b.pairs[i].right } else { b.pairs[i].left })
         if found is .Some(k) { if b.offers(k) { other = k } }
         if other < b.tabs.len() {
             if (fresh && b.tabs[other].own()) || !b.tabs[other].live { b.wake(other) }
-            let first = b.pairs[i].left == b.shown
+            let first = b.pairs[i].left == base
             b.aside = b.tabs[other].key
             gtkweb.Sys.lay(b.tabs[if first { at } else { other }].view(), b.tabs[if first { other } else { at }].view())
             gtkweb.Sys.share(b.pairs[i].share.to_i32())
             gtkweb.Sys.class(shell.ids.PAGES, "front", if first { 1 } else { 0 })
             gtkweb.Sys.class(shell.ids.PAGES_SIDE, "front", if first { 0 } else { 1 })
             shell.chrome.near(b.aside, true)
+            b.lay_peek()
             return
         }
     }
     b.aside = 0
     gtkweb.Sys.lay(b.tabs[at].view(), 0)
+    b.lay_peek()
+}
+
+/// And over all of it the preview, when that is in front.
+priv fn Browser.lay_peek(b: Browser) needs { gtkweb.Sys } {
+    let on = b.peeking()
+    gtkweb.Sys.peek(if on && b.front() is .Some(i) { b.tabs[i].view() } else { 0 })
+    gtkweb.Sys.window_chord('o', gtkweb.CTRL, if on { 1 } else { 0 })
 }
 
 /// Remembers where the person has pulled the line between the two.
@@ -125,7 +136,7 @@ pub fn Browser.ask_beside(mut b: Browser) needs { gtkweb.Sys } {
     b.field_hint()
 }
 
-pub fn Browser.toggle_split(mut b: Browser) needs { gtkweb.Sys } { if b.aside != 0 { b.part(b.shown) } else { b.ask_beside() } }
+pub fn Browser.toggle_split(mut b: Browser) needs { gtkweb.Sys } { if b.peeking() { b.keep_peek(true) } else if b.aside != 0 { b.part(b.shown) } else { b.ask_beside() } }
 
 /// Enter, or a click on one of the lines under the field. What opens may belong beside the page on screen.
 pub fn Browser.field_done(mut b: Browser, text: str, hit: u64) needs { gtkweb.Sys } {

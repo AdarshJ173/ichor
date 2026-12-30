@@ -101,6 +101,8 @@ pub const PULL_REFUSED: i64 = 4
 pub const PULL_DISK: i64 = 5
 
 pub const BEHIND: i64 = 1
+/// Or `PEEK`, for a look at it in a card over the page.
+pub const PEEK: i64 = 2
 
 /// It began. `b` holds the view it came from and, above that, how many began since the last click. The text is its address.
 pub const FILE_STARTED: i64 = 0
@@ -244,6 +246,7 @@ pub extern service Sys {
     fn insert(box_id: u32, child: u32, at: i32) = "ic_insert"
     fn stack_show(stack: u32, child: u32) = "ic_stack_show"
     fn lay(left: u32, right: u32) = "ic_lay"
+    fn peek(page: u32) = "ic_peek"
     fn mute(id: u32, on: i32) = "ic_mute"
     fn share(part: i32) = "ic_share"
     fn shared() -> i32 = "ic_shared"

@@ -58,6 +58,10 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.bind(shell.ids.RIGHTS_PLACE, "rights")
     gtkweb.Sys.bind(shell.ids.SHIELD, "shield")
     gtkweb.Sys.bind(shell.ids.READER, "reader")
+    gtkweb.Sys.bind(shell.ids.PEEK_OUT, "peek_out")
+    gtkweb.Sys.bind(shell.ids.PEEK_SHUT, "peek_shut")
+    gtkweb.Sys.bind(shell.ids.PEEK_KEEP, "peek_keep")
+    gtkweb.Sys.bind(shell.ids.PEEK_SIDE, "peek_side")
     gtkweb.Sys.bind(shell.ids.ZOOM_IN, "larger")
     gtkweb.Sys.bind(shell.ids.ZOOM_OUT, "smaller")
     gtkweb.Sys.bind(shell.ids.ZOOM_RESET, "reset_zoom")
@@ -79,6 +83,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.command(shell.ids.SETTINGS, 2, "Settings", "settings", "Ctrl ,")
     gtkweb.Sys.command(shell.ids.QUIT, 2, "Quit Ichor", "power", "Ctrl Q")
     gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_OPEN, "Open link in new tab")
+    gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_PEEK, "Preview link")
     gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_BESIDE, "Open link beside this page")
     gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_PRIVATE, "Open link in private tab")
     gtkweb.Sys.page_item(gtkweb.ON_LINK, shell.menus.LINK_COPY, "Copy link")
@@ -346,7 +351,7 @@ pub fn sound(t: shell.Tab) needs { gtkweb.Sys } {
     let on = t.sounds || t.muted || t.uses != 0
     gtkweb.Sys.class(row, "sounds", if t.sounds && !t.muted { 1 } else { 0 })
     gtkweb.Sys.class(row, "records", if t.uses != 0 && !t.paused { 1 } else { 0 })
-    if t.kind == core.session.STAR { return }
+    if t.kind == core.session.STAR || t.kind == core.session.PEEK { return }
     if gtkweb.Sys.exists(mark) == 0 {
         if !on { return }
         gtkweb.Sys.button(mark)

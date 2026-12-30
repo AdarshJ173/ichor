@@ -77,7 +77,7 @@ pub fn Browser.places_for(mut b: Browser, text: str) -> Vec<Hit> needs { gtkweb.
     let taken: Vec<str> = [site.clone()]
     for t in b.tabs {
         if out.len() == 3 { break }
-        if t.key == b.shown || (t.ephemeral && !b.private_field) { continue }
+        if t.key == b.shown || t.kind == core.session.PEEK || (t.ephemeral && !b.private_field) { continue }
         let bare = core.history.bare(t.url)
         // One letter in the middle of a name is no reason to name it.
         if asked.fit(std.text.ascii_lower_str("$bare ${t.label()}")) < 6 { continue }
