@@ -1,0 +1,82 @@
+/// Separate from tabs, favorites and history. One bookmark per full URL.
+namespace core.bookmarks
+
+pub const LIMIT: u64 = 20000
+
+@derive(std.Json)
+pub struct Mark { pub url: str, pub title: str, pub folder: str = "" }
+
+@derive(std.Json)
+pub struct Library { pub items: Vec<Mark>, pub version: u32 = 1 }
+
+/// Only fully qualified web links. Never turn an imported string into a search.
+pub fn allowed(url: str) -> bool {
+    if url.len() > 8192 || url.contains(" ") || core.address.site_of(url).is_empty() { return false }
+    if core.address.parse(url) is .Open(original) { return original == url }
+    false
+}
+
+pub fn mark(url: str, title: str, folder: str) -> Mark {
+    let name = core.session.caption(title)
+    let path = [p.trim().clone() for p in core.session.short(folder, 512).split("/") if !p.trim().is_empty()]
+    Mark { url: url.clone(), title: if name.is_empty() { core.session.caption(core.history.bare(url)) } else { name }, folder: std.text.join(path, " / ") }
+}
+
+pub fn Mark.words(m: Mark) -> str {
+    std.text.ascii_lower_str("${core.history.bare(m.url)} ${m.title} ${m.folder}")
+}
+
+pub fn Library.find(s: Library, url: str) -> Option<u64> {
+    for i in 0..s.items.len() { if s.items[i].url == url { return .Some(i) } }
+    .None
+}
+
+/// On disk, unrecognized versions and damaged records make the file read-only.
+pub fn decode(text: str) -> Option<Library> {
+    let .Some(s) = std.json.decode<Option<Library>>(text) ?? .None else { return .None }
+    if s.version != 1 || s.items.len() > LIMIT { return .None }
+    let seen = Map.new<str, u64>()
+    for m in s.items {
+        if !allowed(m.url) || seen.lookup_str(m.url).is_some() || m.title != core.session.caption(m.title) || m.folder != core.session.short(m.folder, 1536) { return .None }
+        seen.insert(m.url.clone(), 1)
+    }
+    .Some(s)
+}
+
+/// Imported duplicates never overwrite a folder or name that somebody chose here.
+pub fn Library.merge(mut s: Library, file: Library) -> u64 {
+    let seen = Map.new<str, u64>()
+    for m in s.items { seen.insert(m.url.clone(), 1) }
+    let before = s.items.len()
+    for m in file.items {
+        if s.items.len() >= LIMIT { break }
+        if !allowed(m.url) || seen.lookup_str(m.url).is_some() { continue }
+        s.items.push(mark(m.url, m.title, m.folder))
+        seen.insert(m.url.clone(), 1)
+    }
+    s.items.len() - before
+}
+
+test "a bookmark preserves its fragment, folder and international title" {
+    let m = mark("https://book.example/a?q=two#three", " 等待\n & coffee ", "/Read /Later/")
+    assert m.title == "等待 & coffee" && m.folder == "Read / Later"
+    let s = Library { items: [m] }
+    let back = decode(std.json.encode(s)) ?? Library { items: [] }
+    assert back.items.len() == 1 && back.items[0].url.ends_with("#three")
+    assert core.history.asked("coffee later").fit(back.items[0].words()) > 0
+    assert mark("https://example.com/", "", "").title == "example.com"
+}
+
+test "bookmark imports ignore commands, credentials, hidden characters and duplicates" {
+    let s = Library { items: [mark("https://a.org/", "My name", "A")] }
+    let rows = [mark(u, "Import", "B") for u in ["https://a.org/", "file:///home", "javascript:bad", "ichor:settings", "https://u:p@a.org/", "data:text/plain,hi", "https://b.org/\nx", "https://a.org/#new", "https://a.org/#new", "two words", "http://127.0.0.1:99/"]]
+    assert s.merge(Library { items: rows }) == 2
+    assert s.items[0].title == "My name" && s.items[2].url.ends_with(":99/")
+    assert s.find("https://a.org/#new") == .Some(1)
+}
+
+test "unrecognized or damaged bookmark files cannot replace a library" {
+    for raw in ["", "null", "{}", "no", "{\"version\":2,\"items\":[]}", "{\"items\":[{\"url\":\"javascript:x\",\"title\":\"x\"}]}"] {
+        assert decode(raw).is_none()
+    }
+}
