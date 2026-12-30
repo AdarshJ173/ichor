@@ -17,6 +17,12 @@ static void show_trouble(WebKitWebView *v, const char *uri, const char *title, c
         , 0
     };
     g_autoptr(GString) page = g_string_new(html);
+    // A renderer that was restarted has no back/forward item. Its alternate
+    // document would reload about:blank. Give it a normal checked navigation.
+    if (g_object_get_data(G_OBJECT(v), "ic-retry") && (g_str_has_prefix(uri, "https://") || g_str_has_prefix(uri, "http://"))) {
+        g_autofree char *target = g_markup_printf_escaped("<a href=\"%s\" referrerpolicy=\"no-referrer\" autofocus>Try again</a>", uri);
+        g_string_replace(page, "{{retry}}", target, 1);
+    } else g_string_replace(page, "{{retry}}", "<button onclick=\"location.reload()\" autofocus>Try again</button>", 1);
     fill_in(page, "{{title}}", title);
     fill_in(page, "{{says}}", says);
     fill_in(page, "{{detail}}", detail);
@@ -57,7 +63,8 @@ static gboolean explain(WebKitWebView *v, const char *uri, GError *err) {
 }
 
 static gboolean own_up(gpointer v) {
-    const char *uri = VIEW(ID(g_object_get_data(G_OBJECT(v), "ic-id"))) == v ? webkit_web_view_get_uri(v) : NULL;
+    if (VIEW(ID(g_object_get_data(G_OBJECT(v), "ic-id"))) != v) return G_SOURCE_REMOVE;
+    const char *uri = g_object_get_data(G_OBJECT(v), "ic-retry");
     gboolean full = g_object_get_data(G_OBJECT(v), "ic-full") != NULL;
     if (uri) show_trouble(v, uri, full ? "This page used too much memory" : "This page crashed",
                           "Reload to try again. Other pages on this site may also need reloading.", uri);
@@ -68,6 +75,11 @@ static gboolean own_up(gpointer v) {
 static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, gpointer id) {
     push(EV_CRASHED, ID(id), (int64_t)why, 0, NULL);
     if (why == WEBKIT_WEB_PROCESS_TERMINATED_BY_API) return;
+    // A terminated process may reset its view to about:blank before the next idle.
+    const char *here = g_object_get_data(G_OBJECT(v), "ic-here");
+    const char *uri = webkit_web_view_get_uri(v);
+    if ((!uri || !strcmp(uri, "about:blank")) && here) uri = here;
+    g_object_set_data_full(G_OBJECT(v), "ic-retry", g_strdup(uri), g_free);
     g_object_set_data(G_OBJECT(v), "ic-full", why == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ? v : NULL);
     g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, own_up, g_object_ref(v), g_object_unref);
 }

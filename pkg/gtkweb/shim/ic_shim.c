@@ -511,6 +511,7 @@ void ic_watch(uint32_t id, int32_t fd) {
 
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
     if (e == WEBKIT_LOAD_COMMITTED) {
+        if (g_object_get_data(G_OBJECT(v), "ic-trouble") != DATA(2)) g_object_set_data(G_OBJECT(v), "ic-retry", NULL);
         g_object_set_data(G_OBJECT(v), "ic-acted", NULL);
         g_object_set_data_full(G_OBJECT(v), "ic-here", g_strdup(webkit_web_view_get_uri(v)), g_free);
         g_object_set_data(G_OBJECT(v), "ic-trouble", DATA(g_object_get_data(G_OBJECT(v), "ic-trouble") == DATA(2)));
@@ -671,6 +672,11 @@ void ic_view_guessed(uint32_t id) {
 void ic_view_do(uint32_t id, int32_t what) {
     WebKitWebView *v = VIEW(id);
     if (!v) return;
+    const char *retry = g_object_get_data(G_OBJECT(v), "ic-retry");
+    if ((what == 1 || what == 2) && retry && (g_str_has_prefix(retry, "https://") || g_str_has_prefix(retry, "http://"))) {
+        ic_view_load(id, (const uint8_t *)retry, strlen(retry));
+        return;
+    }
     switch (what) {
         case 0: webkit_web_view_stop_loading(v); break;
         case 1: webkit_web_view_reload(v); break;
