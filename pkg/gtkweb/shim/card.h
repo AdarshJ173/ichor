@@ -1,6 +1,9 @@
 // A laptop often has two graphics cards, and the small one draws the screen. Every process of a browser would still
 // load the big one's driver as well: 60 ms at the start, 5 MB each, and a card that wakes up and drinks the battery.
 // The compositor says which card it draws with, so the other one's driver can stay out.
+#include <dlfcn.h>
+#define G_SETTINGS_ENABLE_BACKEND
+#include <gio/gsettingsbackend.h>
 #include <gdk/wayland/gdkwayland.h>
 #include <sys/sysmacros.h>
 #include <wayland-client.h>
@@ -32,9 +35,9 @@ static void on_card(void *card, struct wl_proxy *p, struct wl_array *device) {
 }
 
 static const char *const card_words[] = { "__EGL_VENDOR_LIBRARY_FILENAMES", "VK_LOADER_DRIVERS_DISABLE" };
+static const char mesa[] = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
 
 static void leave_other_card_asleep(void) {
-    static const char mesa[] = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
     // Whoever picked a card by hand keeps it.
     static const char *const picked[] = { "__EGL_VENDOR_LIBRARY_FILENAMES", "__EGL_VENDOR_LIBRARY_DIRS", "__NV_PRIME_RENDER_OFFLOAD",
                                           "DRI_PRIME", "VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_LOADER_DRIVERS_DISABLE" };
@@ -68,6 +71,20 @@ static void leave_other_card_asleep(void) {
     if (!driver || !strcmp(driver, "nvidia")) return;
     g_setenv(card_words[0], mesa, TRUE);
     g_setenv(card_words[1], "*nvidia*", TRUE);
+}
+
+static gpointer load_driver(gpointer name) {
+    dlopen(name, RTLD_LAZY | RTLD_LOCAL);
+    return NULL;
+}
+
+// Loading the driver takes 20 ms, and another core can do that while this one builds the window. Until it is done nobody
+// else can open a library or look up a symbol in one, so the two things the window needs of that kind come first.
+static void load_driver_meanwhile(void) {
+    if (g_strcmp0(g_getenv(card_words[0]), mesa)) return;
+    g_object_unref(g_settings_backend_get_default());
+    gtk_test_register_all_types();
+    g_thread_unref(g_thread_new("driver", load_driver, "libEGL_mesa.so.0"));
 }
 
 // Another app starts as if Ichor had never said anything about cards: a game may want the big one.

@@ -140,6 +140,8 @@ static void put(uint32_t id, gpointer object) {
 
 int32_t ic_init(void) {
     if (g_objects) return 1;
+    // Once there are threads, the kernel makes a program wait 10 ms for the room to open a 65th file. Now it is free.
+    close(fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 1023));
     umask(0077);
     g_unsetenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
     g_unsetenv("WEBKIT_INSPECTOR_SERVER");
@@ -162,6 +164,7 @@ int32_t ic_init(void) {
         return 0;
     }
     if (!prepare_filter()) return 0;
+    load_driver_meanwhile();
     published = g_build_filename(cache_dir, "protection-v1", "published", NULL);
     if (g_mkdir_with_parents(published, 0700) || !trusted_path(published, geteuid(), TRUE))
         g_clear_pointer(&published, g_free);
