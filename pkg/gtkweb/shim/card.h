@@ -5,6 +5,7 @@
 #define G_SETTINGS_ENABLE_BACKEND
 #include <gio/gsettingsbackend.h>
 #include <gdk/wayland/gdkwayland.h>
+#include <sys/prctl.h>
 #include <sys/sysmacros.h>
 #include <wayland-client.h>
 
@@ -87,8 +88,14 @@ static void load_driver_meanwhile(void) {
     g_thread_unref(g_thread_new("driver", load_driver, "libEGL_mesa.so.0"));
 }
 
-// Another app starts as if Ichor had never said anything about cards: a game may want the big one.
+// With big memory pages on for everything, the kernel hands out 2 MB at a first touch, and the engine's many small heaps
+// leave most of that empty: 42 MB with one tab. Whoever asks for a big page still gets it. Children inherit this.
+static void small_pages(gboolean on) { prctl(PR_SET_THP_DISABLE, on, on ? PR_THP_DISABLE_EXCEPT_ADVISED : 0, 0, 0); }
+
+// Another app starts as if Ichor had never said anything about cards and memory: a game may want the big one of both.
+// Whoever launches it calls small_pages(TRUE) once it runs.
 static GAppLaunchContext *other_app(void) {
+    small_pages(FALSE);
     GAppLaunchContext *app = G_APP_LAUNCH_CONTEXT(gdk_display_get_app_launch_context(gdk_display_get_default()));
     const char *ours = g_getenv(card_words[1]);
     if (ours && !strcmp(ours, "*nvidia*")) for (guint i = 0; i < G_N_ELEMENTS(card_words); i++) g_app_launch_context_unsetenv(app, card_words[i]);

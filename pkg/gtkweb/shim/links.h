@@ -90,6 +90,7 @@ uint64_t ic_program(const uint8_t *url, size_t n, uint8_t *out, size_t cap) {
 
 static void launched(GObject *o, GAsyncResult *r, gpointer data) {
     (void)o; (void)data;
+    small_pages(TRUE);
     if (!g_app_info_launch_default_for_uri_finish(r, NULL)) toast("That app didn’t start");
 }
 

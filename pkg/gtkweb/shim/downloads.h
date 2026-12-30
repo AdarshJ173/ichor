@@ -159,6 +159,7 @@ uint64_t ic_downloads_folder(uint8_t *out, size_t cap) {
 
 static void file_opened(GObject *o, GAsyncResult *r, gpointer data) {
     (void)o; (void)data;
+    small_pages(TRUE);
     if (!g_app_info_launch_default_for_uri_finish(r, NULL)) toast("No app here opens this kind of file");
 }
 

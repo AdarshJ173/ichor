@@ -142,6 +142,7 @@ int32_t ic_init(void) {
     if (g_objects) return 1;
     // Once there are threads, the kernel makes a program wait 10 ms for the room to open a 65th file. Now it is free.
     close(fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 1023));
+    small_pages(TRUE);
     umask(0077);
     g_unsetenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
     g_unsetenv("WEBKIT_INSPECTOR_SERVER");
