@@ -150,7 +150,13 @@ mod integration {
                 ichor_load_scripts(raw);
                 let read = |url: &str| {
                     let s = ichor_scripts(raw.as_ref(), Span::new(url.as_bytes()));
-                    let text = std::str::from_utf8(ak::slice_from_raw_parts(s.data, s.length)).unwrap().to_owned();
+                    // The ABI returns (NULL, 0) for a page with no matching rules.
+                    // Even an empty Rust slice must have a non-null pointer.
+                    let text = if s.length == 0 {
+                        String::new()
+                    } else {
+                        std::str::from_utf8(ak::slice_from_raw_parts(s.data, s.length)).unwrap().to_owned()
+                    };
                     rust_content_blocker_free_string(s.data, s.length);
                     text
                 };
