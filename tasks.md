@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:25.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:27.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,10 +11,10 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Links clicked in another program**, the first open point under [To do, 2](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december) |
+| Being worked on | Checking that Ctrl+P really prints to a file: its window is a new one since `68c9629`, and so far only "it doesn't block Ichor" is tested. **Then: links clicked in another program**, the first open point under [To do, 2](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december) |
 | Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1`. Same content as `main` |
-| `main` on GitHub | The newest line of the [Log](#log) with a commit number, plus this file |
-| Installed on this computer | Built from `5cb18e5` with the repaired engine, at 23:20: the fixes for artifacts and Reels, and all safety fixes. It needs a full restart of Ichor |
+| `main` on GitHub | `68c9629`: 55 of 55 click tests and 80 of 80 logic tests passed (`names` needed a second try). Later commits that touch only this file are not tested again |
+| Installed on this computer | Built from `5cb18e5` with the repaired engine, at 23:20: the fixes for artifacts and Reels, and all safety fixes. It needs a full restart of Ichor. The crash fixes after it (`1f7a74a` to `68c9629`) are **not** installed yet |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
 **The two problems that started this**
@@ -178,6 +178,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **Three downloads that claim an impossible size end the browser.** In `file_answered` (`downloads.blood:188`) a size of 2^50 or more counts as unknown
 - [x] **A page can hold everything up with `print()`**, even from a tab behind. Ctrl+P also stops the rest of Ichor while its window is open
 - [x] Damaged times in `history.tsv` or `todo.json` end the browser. Limit them when reading: `core/history.blood:115`, `core/todo.blood:123`
+- [ ] Check that Ctrl+P still prints: page to a PDF file, with the words in it (`ic_print_page` in `frame.h`). If it doesn't, go back to `webkit_print_operation_run_dialog` there
 - [ ] Small: while the print window of a page's own print button is open, the rest of Ichor waits. Only WebKit knows which part of the page is meant, so its own window stays for these
 
 ## 2. What gets in the way every day (from the audit of 31 December)
@@ -281,7 +282,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:25 | this one | One click on a page asks for another app once, not hundreds of times. A page can't hold Ichor up with print(), and Ctrl+P no longer stops the rest. New test: `sturdy` |
+| 23:27 | this one | All seven crash fixes are on `main`: 55 of 55 click tests passed, `names` on its second try |
+| 23:25 | `68c9629` | One click on a page asks for another app once, not hundreds of times. A page can't hold Ichor up with print(), and Ctrl+P no longer stops the rest. New test: `sturdy` |
 | 23:25 | `dd93a6d` | The bars are back when a page that fills the screen is closed, closes itself, breaks down or goes behind another tab. New test: `whole` |
 | 23:25 | `1ed9f0c` | Files that claim an impossible size, and damaged times in the history or the to-do list, no longer end Ichor |
 | 23:25 | `1f7a74a` | **`5cb18e5` installed at 23:20.** Closing all tabs and putting a folder to sleep no longer end Ichor when link previews are open |
