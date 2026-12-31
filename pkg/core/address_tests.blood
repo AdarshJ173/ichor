@@ -27,6 +27,12 @@ test "a written scheme is kept" {
     assert opens("file:///etc/hosts") == "file:///etc/hosts"
 }
 
+test "flags has one internal address, never a setting encoded in a URL" {
+    for line in ["ichor://flags", "ICHOR://Flags/", "ichor:flags"] { assert opens(line) == FLAGS }
+    assert is_own(FLAGS) && core.session.restorable(FLAGS)
+    for line in ["ichor://flags/change", "ichor://flags?JavaScript=0", "ichor://flags.example"] { assert opens(line) == "nothing" }
+}
+
 test "words are a search" {
     assert opens("how to tie a tie") == "search:how to tie a tie"
     assert opens("weather") == "search:weather"

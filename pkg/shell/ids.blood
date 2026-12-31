@@ -371,3 +371,26 @@ pub const LOGIN_ROWS: u32 = LOGINS + 256
 pub const LOGIN_COPY: u32 = 0
 pub const LOGIN_FORGET: u32 = 1
 pub fn is_login(id: u32) -> bool { id >= LOGINS && id < 0x7500_0000 }
+
+/// The Flags page reuses a fixed number of rows, even with hundreds of features.
+pub const FLAGS: u32 = 0x7500_0000
+pub const FLAG_FIND: u32 = FLAGS + 1
+pub const FLAG_FILTER: u32 = FLAGS + 2
+pub const FLAG_COUNT: u32 = FLAGS + 3
+pub const FLAG_PREV: u32 = FLAGS + 4
+pub const FLAG_NEXT: u32 = FLAGS + 5
+pub const FLAG_RESET: u32 = FLAGS + 6
+pub const FLAG_CONFIRM: u32 = FLAGS + 7
+pub const FLAG_LIST: u32 = FLAGS + 8
+pub const FLAG_NONE: u32 = FLAGS + 9
+pub const FLAG_STATUS: u32 = FLAGS + 10
+pub const FLAG_VERSION: u32 = FLAGS + 11
+pub const FLAG_ROWS: u32 = FLAGS + 256
+pub const FLAG_BLOCK: u32 = 8
+pub const FLAG_TITLE: u32 = 1
+pub const FLAG_NOTE: u32 = 2
+pub const FLAG_META: u32 = 3
+pub const FLAG_CHOICE: u32 = 4
+pub const FLAG_LOCK: u32 = 5
+pub fn flag(row: u64) -> u32 { FLAG_ROWS + row.to_u32() * FLAG_BLOCK }
+pub fn is_flag(id: u32) -> bool { id >= FLAGS && id < 0x7600_0000 }

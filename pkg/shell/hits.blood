@@ -139,6 +139,7 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
         .Space => { if b.find_space(space) is .Some(i) { b.enter(i) } else { b.new_space(rest) } }
         .History => { b.open_past(); if !rest.is_empty() { gtkweb.Sys.text(shell.ids.PAST_FIND, rest); b.past_typing(rest) } }
         .Bookmarks => b.open_books(rest)
+        .Flags => b.open_flags(rest)
         .Downloads => gtkweb.Sys.unroll(shell.ids.FILES)
         .Settings => if key == .None { b.settings() } else { b.preference(key, value); gtkweb.Sys.toast(says) }
         .Split => {

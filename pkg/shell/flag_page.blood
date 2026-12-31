@@ -1,0 +1,125 @@
+/// A native page, not HTML. Labels are set as plain text, and only these fixed
+/// controls can ask for changes. Recycle the same widgets for every search.
+namespace shell.flag_page
+
+pub const PAGE: u64 = 24
+
+priv fn dropdown(id: u32, label: str, options: Vec<str>) -> str {
+    let items = ["<item>${shell.menus.escape(value)}</item>" for value in options]
+    """
+    <child>
+      <object class='GtkDropDown' id='n$id'>
+        <property name='valign'>center</property>
+        <property name='halign'>start</property>
+        <property name='model'><object class='GtkStringList'><items>${std.text.join(items, "")}</items></object></property>
+        <accessibility><property name='label'>$label</property></accessibility>
+      </object>
+    </child>
+    """
+}
+
+priv fn button(id: u32, label: str) -> str {
+    "<child><object class='GtkButton' id='n$id'><property name='label'>$label</property><property name='valign'>center</property><style><class name='set-act'/></style></object></child>"
+}
+
+priv fn row(n: u32) -> str {
+    """
+    <child>
+      <object class='GtkBox' id='n$n'>
+        <property name='spacing'>10</property>
+        <style><class name='option'/><class name='flag-row'/></style>
+        <child>
+          <object class='GtkBox'>
+            <property name='orientation'>vertical</property>
+            <property name='hexpand'>1</property>
+            <property name='valign'>center</property>
+            <child><object class='GtkLabel' id='n${n + shell.ids.FLAG_TITLE}'><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><style><class name='flag-name'/></style></object></child>
+            <child><object class='GtkLabel' id='n${n + shell.ids.FLAG_NOTE}'><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><style><class name='note'/></style></object></child>
+            <child><object class='GtkLabel' id='n${n + shell.ids.FLAG_META}'><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><property name='selectable'>1</property><property name='focusable'>0</property><style><class name='flag-meta'/></style></object></child>
+          </object>
+        </child>
+        ${dropdown(n + shell.ids.FLAG_CHOICE, "Flag value", ["Default", "Enabled", "Disabled"])}
+        <child><object class='GtkLabel' id='n${n + shell.ids.FLAG_LOCK}'><property name='halign'>start</property><property name='valign'>center</property><style><class name='key'/></style></object></child>
+      </object>
+    </child>
+    """
+}
+
+pub fn build() needs { gtkweb.Sys } {
+    let rows = [row(shell.ids.flag(i)) for i in 0..PAGE]
+    gtkweb.Sys.build("""
+    <interface>
+      <object class='AdwBreakpointBin' id='n${shell.ids.FLAGS}'>
+        <property name='width-request'>240</property><property name='height-request'>160</property>
+        <child><object class='AdwBreakpoint'><condition>max-width: 540px</condition></object></child>
+        <property name='child'>
+          <object class='AdwClamp'>
+            <property name='maximum-size'>860</property><property name='tightening-threshold'>860</property>
+            <style><class name='settings'/></style>
+            <child>
+              <object class='GtkBox'>
+                <property name='orientation'>vertical</property>
+                <style><class name='flag-page'/></style>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='spacing'>12</property><style><class name='past-head'/></style>
+                    <child><object class='GtkLabel'><property name='label'>Flags</property><style><class name='todo-title'/></style></object></child>
+                    <child><object class='GtkLabel' id='n${shell.ids.FLAG_VERSION}'><property name='xalign'>0</property><property name='hexpand'>1</property><property name='ellipsize'>end</property><style><class name='flag-info'/></style></object></child>
+                    ${button(shell.ids.FLAG_RESET, "Reset all…")}
+                  </object>
+                </child>
+                <child><object class='GtkLabel' id='n${shell.ids.FLAG_STATUS}'><property name='xalign'>0</property><property name='wrap'>1</property><style><class name='set-says'/></style></object></child>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='spacing'>10</property>
+                    <child>
+                      <object class='GtkBox'>
+                        <property name='hexpand'>1</property><property name='spacing'>8</property>
+                        <style><class name='todo-add'/><class name='flag-search'/></style>
+                        <child><object class='GtkImage'><property name='icon-name'>ic-search</property></object></child>
+                        <child><object class='GtkEntry' id='n${shell.ids.FLAG_FIND}'><property name='hexpand'>1</property><property name='width-chars'>1</property><property name='max-length'>160</property><property name='placeholder-text'>Search flags by name, ID or description</property></object></child>
+                      </object>
+                    </child>
+                    ${dropdown(shell.ids.FLAG_FILTER, "Filter flags", core.flags.categories())}
+                  </object>
+                </child>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='spacing'>6</property><style><class name='flag-nav'/><class name='past-head'/></style>
+                    <child><object class='GtkLabel' id='n${shell.ids.FLAG_COUNT}'><property name='hexpand'>1</property><property name='wrap'>1</property><property name='xalign'>0</property><style><class name='flag-info'/></style></object></child>
+                    ${button(shell.ids.FLAG_PREV, "Previous")}
+                    ${button(shell.ids.FLAG_NEXT, "Next")}
+                  </object>
+                </child>
+                <child><object class='GtkLabel' id='n${shell.ids.FLAG_NONE}'><property name='label'>No matching flags</property><style><class name='set-none'/></style></object></child>
+                <child>
+                  <object class='GtkScrolledWindow'>
+                    <property name='vexpand'>1</property><property name='hscrollbar-policy'>never</property>
+                    <child>
+                      <object class='GtkBox' id='n${shell.ids.FLAG_LIST}'>
+                        <property name='orientation'>vertical</property><property name='valign'>start</property>
+                        <style><class name='set-card'/></style>
+                        ${std.text.join(rows, "")}
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </interface>
+    """)
+    let versions = Vec.filled<u8>(200, 0)
+    let n = gtkweb.Sys.versions(mut versions)
+    gtkweb.Sys.text(shell.ids.FLAG_VERSION, std.text.from_utf8_lossy(versions.view_of()[0..n]))
+    gtkweb.Sys.add(shell.ids.PAGES, shell.ids.FLAGS)
+}
+
+pub fn squeeze(narrow: bool) needs { gtkweb.Sys } {
+    for i in 0..PAGE { gtkweb.Sys.set(shell.ids.flag(i), "orientation", if narrow { 1 } else { 0 }) }
+    gtkweb.Sys.visible(shell.ids.FLAG_VERSION, if narrow { 0 } else { 1 })
+    gtkweb.Sys.text(shell.ids.FLAG_PREV, if narrow { "‹" } else { "Previous" })
+    gtkweb.Sys.text(shell.ids.FLAG_NEXT, if narrow { "›" } else { "Next" })
+}

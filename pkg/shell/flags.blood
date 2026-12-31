@@ -6,6 +6,160 @@ priv const FLAG_FILE: u32 = 8
 pub struct Flags {
     pub saved: core.flags.Saved = core.flags.Saved {}
     pub bypass: bool = false
+    pub items: Vec<core.flags.Entry> = []
+    pub found: Vec<u64> = []
+    pub first: u64 = 0
+    pub filter: u32 = 0
+    pub words: str = ""
+}
+
+priv fn flag_catalog() -> Vec<core.flags.Entry> needs { gtkweb.Sys } {
+    let buf = Vec.filled<u8>(131072, 0)
+    let n = gtkweb.Sys.flag_catalog(mut buf)
+    if n > buf.len() && n <= 4194304 {
+        buf = Vec.filled<u8>(n, 0)
+        n = gtkweb.Sys.flag_catalog(mut buf)
+    }
+    if n > buf.len() { return [] }
+    core.flags.catalog(std.text.from_utf8_lossy(buf.view_of()[0..n]))
+}
+
+pub fn Browser.wake_flags(mut b: Browser) needs { gtkweb.Sys } {
+    if gtkweb.Sys.exists(shell.ids.FLAGS) != 0 { return }
+    b.flags.items = flag_catalog()
+    shell.flag_page.build()
+    b.flag_results()
+}
+
+pub fn Browser.open_flags(mut b: Browser, words: str) needs { gtkweb.Sys } {
+    b.open_own(core.address.FLAGS)
+    if gtkweb.Sys.exists(shell.ids.FLAGS) == 0 { return }
+    b.flags.filter = 0
+    gtkweb.Sys.pick(shell.ids.FLAG_FILTER, 0)
+    gtkweb.Sys.text(shell.ids.FLAG_FIND, words)
+    b.filter_flags(words)
+}
+
+pub fn Browser.filter_flags(mut b: Browser, words: str) needs { gtkweb.Sys } {
+    b.flags.words = words.clone()
+    b.flags.first = 0
+    b.flag_results()
+    b.claim_escape()
+    gtkweb.Sys.to_top(shell.ids.FLAG_LIST)
+}
+
+priv fn Browser.flag_results(mut b: Browser) needs { gtkweb.Sys } {
+    b.flags.found = core.flags.find(b.flags.items, b.flags.saved, b.flags.words, b.flags.filter)
+    if b.flags.first >= b.flags.found.len() { b.flags.first = 0 }
+    b.paint_flags()
+}
+
+priv fn state_word(on: bool) -> str { if on { "On" } else { "Off" } }
+
+priv fn Browser.paint_flags(b: Browser) needs { gtkweb.Sys } {
+    let size = b.flags.found.len()
+    let last = std.num.min(size, b.flags.first + shell.flag_page.PAGE)
+    let range = if size == 0 { "0 results" } else { "${b.flags.first + 1} to $last of $size" }
+    let changes = b.flags.saved.changes.len()
+    gtkweb.Sys.text(shell.ids.FLAG_COUNT, "$range   ·   $changes changed")
+    gtkweb.Sys.set(shell.ids.FLAG_RESET, "sensitive", if !b.private_window && changes > 0 { 1 } else { 0 })
+    gtkweb.Sys.set(shell.ids.FLAG_PREV, "sensitive", if b.flags.first > 0 { 1 } else { 0 })
+    gtkweb.Sys.set(shell.ids.FLAG_NEXT, "sensitive", if last < size { 1 } else { 0 })
+    gtkweb.Sys.visible(shell.ids.FLAG_NONE, if size == 0 { 1 } else { 0 })
+    gtkweb.Sys.visible(shell.ids.FLAG_LIST, if size == 0 { 0 } else { 1 })
+    let status = if b.private_window { "Read-only in private windows. Change flags in a normal window." }
+        else if b.flags.bypass { "Recovery mode: saved flags are ignored. Reset all or reopen normally." }
+        else { "Changes are saved immediately. Reload open pages to apply them. Experiments can break sites." }
+    gtkweb.Sys.text(shell.ids.FLAG_STATUS, status)
+    for i in 0..shell.flag_page.PAGE {
+        let n = shell.ids.flag(i)
+        let pos = b.flags.first + i
+        gtkweb.Sys.visible(n, if pos < last { 1 } else { 0 })
+        if pos >= last { continue }
+        let r = b.flags.items[b.flags.found[pos]]
+        let choice = b.flags.saved.choice(r.id)
+        let can = r.allowed && !b.private_window && !b.flags.bypass
+        let meta = "#${r.id}   ·   ${r.group}   ·   ${r.stage}   ·   Default: ${state_word(r.normal)}"
+        gtkweb.Sys.text(n + shell.ids.FLAG_TITLE, r.title)
+        gtkweb.Sys.text(n + shell.ids.FLAG_META, meta)
+        gtkweb.Sys.text(n + shell.ids.FLAG_NOTE, r.note)
+        gtkweb.Sys.visible(n + shell.ids.FLAG_NOTE, if r.note.is_empty() { 0 } else { 1 })
+        gtkweb.Sys.class(n, "changed", if choice != core.flags.DEFAULT { 1 } else { 0 })
+        gtkweb.Sys.visible(n + shell.ids.FLAG_CHOICE, if can { 1 } else { 0 })
+        gtkweb.Sys.visible(n + shell.ids.FLAG_LOCK, if can { 0 } else { 1 })
+        if can { gtkweb.Sys.pick(n + shell.ids.FLAG_CHOICE, choice) }
+        else { gtkweb.Sys.text(n + shell.ids.FLAG_LOCK, "${state_word(r.active)} · Read-only") }
+    }
+}
+
+pub fn Browser.flag_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
+    if id == shell.ids.FLAG_PREV && b.flags.first >= shell.flag_page.PAGE { b.flags.first -= shell.flag_page.PAGE }
+    else if id == shell.ids.FLAG_NEXT && b.flags.first + shell.flag_page.PAGE < b.flags.found.len() { b.flags.first += shell.flag_page.PAGE }
+    else if id == shell.ids.FLAG_RESET && !b.private_window {
+        gtkweb.Sys.confirm(shell.ids.FLAG_CONFIRM, "Reset all flags?", "Return every flag to its default. Your normal settings, history and tabs stay as they are.", "Reset all", 1)
+        return
+    }
+    else if id == shell.ids.FLAG_CONFIRM && !b.private_window { b.save_flags(core.flags.Saved {}); return }
+    else { return }
+    b.paint_flags()
+    gtkweb.Sys.to_top(shell.ids.FLAG_LIST)
+}
+
+pub fn Browser.pick_flag(mut b: Browser, id: u32, choice: u32) needs { gtkweb.Sys } {
+    if id == shell.ids.FLAG_FILTER && choice.to_u64() < core.flags.categories().len() {
+        b.flags.filter = choice
+        b.flags.first = 0
+        b.flag_results()
+        gtkweb.Sys.to_top(shell.ids.FLAG_LIST)
+        return
+    }
+    if b.private_window || b.flags.bypass || id < shell.ids.FLAG_ROWS || choice > core.flags.OFF { return }
+    let row = ((id - shell.ids.FLAG_ROWS) / shell.ids.FLAG_BLOCK).to_u64()
+    let pos = b.flags.first + row
+    if row >= shell.flag_page.PAGE || pos >= b.flags.found.len() { return }
+    let item = b.flags.items[b.flags.found[pos]]
+    if !item.allowed || choice == b.flags.saved.choice(item.id) { return }
+    let next = b.flags.saved.clone()
+    next.change(item.id, choice)
+    b.save_flags(next)
+}
+
+priv fn value_of(entry: core.flags.Entry, saved: core.flags.Saved) -> bool {
+    match saved.choice(entry.id) {
+        core.flags.ON => true
+        core.flags.OFF => false
+        _ => entry.normal
+    }
+}
+
+/// Apply only changed settings. A failed write or unsupported switch leaves both
+/// the live engine and the dropdowns as they were, even during a bulk reset.
+priv fn Browser.save_flags(mut b: Browser, next: core.flags.Saved) needs { gtkweb.Sys } {
+    if b.private_window { return }
+    let done: Vec<u64> = []
+    let ok = true
+    if !b.flags.bypass {
+        for i in 0..b.flags.items.len() {
+            let r = b.flags.items[i]
+            if !r.allowed || next.choice(r.id) == b.flags.saved.choice(r.id) { continue }
+            let on = value_of(r, next)
+            if r.active == on { continue }
+            if gtkweb.Sys.flag_set(r.id, if on { 1 } else { 0 }) == 0 { ok = false; break }
+            done.push(i)
+        }
+    }
+    if !ok || gtkweb.Sys.write_profile(FLAG_FILE, std.json.encode(next)) == 0 {
+        for i in done {
+            let r = b.flags.items[i]
+            let _back = gtkweb.Sys.flag_set(r.id, if r.active { 1 } else { 0 })
+        }
+        gtkweb.Sys.toast(if ok { "Couldn’t save flags. Check disk space and permissions." } else { "This engine did not accept the change." })
+        b.paint_flags()
+        return
+    }
+    for i in done { b.flags.items[i].active = value_of(b.flags.items[i], next) }
+    b.flags.saved = next.clone()
+    b.flag_results()
 }
 
 /// Called before any restored page can run a script. --no-flags leaves the file

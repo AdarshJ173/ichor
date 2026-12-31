@@ -153,8 +153,10 @@ pub fn Browser.ask_private(mut b: Browser) needs { gtkweb.Sys } {
 
 /// Escape is Ichor's only while something of Ichor's is up. Otherwise the page gets it.
 pub fn Browser.claim_escape(b: Browser) needs { gtkweb.Sys } {
-    let searching = !b.pane.words.trim().is_empty()
-    if searching { searching = if b.front() is .Some(i) { b.tabs[i].url == core.address.SETTINGS } else { false } }
+    let searching = if b.front() is .Some(i) {
+        (b.tabs[i].url == core.address.SETTINGS && !b.pane.words.trim().is_empty()) ||
+        (b.tabs[i].url == core.address.FLAGS && !b.flags.words.is_empty())
+    } else { false }
     let ours = b.field_open || b.ai_open || b.finding || b.want != 0 || b.login_tab != 0 || b.editing != 0 || b.peeking() || searching
     gtkweb.Sys.window_chord(shell.chrome.ESCAPE, 0, if ours { 1 } else { 0 })
 }
@@ -321,6 +323,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if ev.id == shell.ids.FIND_FIELD { b.find_typing(text) }
             else if shell.ids.is_book(ev.id) { b.book_typing(ev.id, text) }
             else if ev.id == shell.ids.PAST_FIND { b.past_typing(text) }
+            else if ev.id == shell.ids.FLAG_FIND { b.filter_flags(text) }
             else if ev.id == shell.ids.EDIT_NAME { b.edit_name(text) }
         }
         gtkweb.EV_AI => b.ai_heard(ev.id, ev.a, text)
@@ -342,8 +345,12 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if ev.id == shell.ids.FILES { b.show_files(ev.a != 0) }
             else if shell.ids.is_todo(ev.id) { b.todo_tick(ev.id, ev.a != 0) }
             else if shell.ids.is_setting(ev.id) { b.settings_toggle(ev.id, ev.a) }
+            else if ev.id == shell.ids.FLAGS { shell.flag_page.squeeze(ev.a != 0) }
         }
-        gtkweb.EV_PICK => { if shell.ids.is_setting(ev.id) && ev.a >= 0 { b.settings_pick(ev.id, ev.a.to_u64()) } }
+        gtkweb.EV_PICK => {
+            if shell.ids.is_setting(ev.id) && ev.a >= 0 { b.settings_pick(ev.id, ev.a.to_u64()) }
+            else if shell.ids.is_flag(ev.id) && ev.a >= 0 { b.pick_flag(ev.id, ev.a.to_u32()) }
+        }
         gtkweb.EV_BLUR => { if shell.ids.is_todo(ev.id) { b.todo_blur(ev.id, text) } }
         gtkweb.EV_DRAG => { if shell.ids.is_todo(ev.id) { b.todo_drag(ev.a != 0) } else { b.carry(ev.id, ev.a != 0) } }
         gtkweb.EV_DROP => { if shell.ids.is_todo(ev.id) { b.todo_drop(ev.id, ev.a.to_u32(), ev.b) } else { b.dropped = Dropped { on: ev.id, place: ev.b } } }
@@ -360,6 +367,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_ai(ev.id) { b.ai_click(ev.id) }
             else if shell.ids.is_find(ev.id) { b.find_click(ev.id) }
             else if shell.ids.is_book(ev.id) { b.book_click(ev.id) }
+            else if shell.ids.is_flag(ev.id) { b.flag_click(ev.id) }
             else if ev.id == shell.ids.PAST_OPEN { b.open_past() }
             else if shell.ids.is_past(ev.id) { b.past_click(ev.id) }
             else if shell.ids.is_folder(ev.id) { b.toggle_folder(shell.ids.folder_of(ev.id)) }

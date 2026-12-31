@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:46.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:50.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Owner's priority: ichor://flags**. Engine and search index ready. Next: draw the native controls and prove they change page behavior |
+| Being worked on | **ichor://flags** now works in the test build. Next: native Ichor switches for memory, navigation and downloads, then install the tested group |
 | Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
 | Base on GitHub | `ab820f6`: link hand-over. Each new code commit goes through the full gate before main |
 | Installed on this computer | Built from `de99ba7` with the repaired engine, at 23:29: the fixes for artifacts and Reels, all safety fixes and all seven crash fixes. It needs a full restart of Ichor |
@@ -163,7 +163,7 @@ One small tested commit per point.
 
 - [x] Profile choices in Blood, including explicit Off and reset to the current engine's default. New or sensitive switches default to read-only.
 - [x] List the real features from the installed WebKit and apply reviewed overrides. `--no-flags` on a fresh process ignores saved choices without overwriting them.
-- [ ] Native `ichor://flags` with search, defaults, changed-only view, reset and a real page test across restarts.
+- [x] Native `ichor://flags` and `/flags webgl`, search by name or ID, changed-only view, reset and a real page test across restarts. Private windows can look but cannot change anything.
 - [ ] Ichor's own performance and system integration switches. No machine-wide changes.
 
 ## 1. Safety
@@ -290,7 +290,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:46 | this one | Index each WebKit feature once by ID, title, description, group and maturity. Changed-only filter and exact ID priority tested in Blood (83 core tests green) |
+| 23:50 | this one | Native Flags page: 555 WebKit entries here, 223 editable, 24 reusable rows. New test `flags` uses the real controls to change a page, reload, restart, reset and open privately. 84 core tests and four targeted UI tests passed |
+| 23:46 | `197c6fd` | Index each WebKit feature once by ID, title, description, group and maturity. Changed-only filter and exact ID priority tested in Blood (83 core tests green) |
 | 23:45 | `3a6571e` | Apply flags before restoring a tab, expose a live engine catalog, recover with `--no-flags`. New `experiments` test proves real JavaScript, idle callback and CSS behavior, and damaged-file recovery |
 | 23:43 | `404d8a1` | Flags: 223 reviewed WebKit names, all 223 accepted both settings in an isolated setter/readback probe on 2.54.6. Not a page-behavior test. 82/82 core tests |
 | 23:33 | `ab820f6` | Links clicked in another program open in the Ichor that runs, and a second start no longer crashes. New: `pkg/gtkweb/shim/start.h`, test `second` |

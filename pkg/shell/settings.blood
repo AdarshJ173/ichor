@@ -200,7 +200,14 @@ pub fn Browser.settings_typing(mut b: Browser, id: u32, text: str) needs { gtkwe
 
 /// Escape empties the search. Says whether there was one.
 pub fn Browser.leave_search(mut b: Browser) -> bool needs { gtkweb.Sys } {
-    if b.field_open || b.pane.words.is_empty() { return false }
+    if b.field_open { return false }
+    let .Some(i) = b.front() else { return false }
+    if b.tabs[i].url == core.address.FLAGS && !b.flags.words.is_empty() {
+        gtkweb.Sys.text(shell.ids.FLAG_FIND, "")
+        b.filter_flags("")
+        return true
+    }
+    if b.tabs[i].url != core.address.SETTINGS || b.pane.words.is_empty() { return false }
     let at = b.pane.at
     b.settings_at(at)
     true
