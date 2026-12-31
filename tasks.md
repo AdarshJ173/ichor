@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Video feeds first.** Repeat playback, staggered delivery, 100 clips at normal limits, saved players, descriptor limits and partitions passed locally. Next: require the packaged checks on engine changes, then verify the installed copy |
+| Being worked on | **Video feeds first.** The packaged checks now run on engine changes. Next: complete the gate, install and check the desktop entry in isolation. Signed-in playback still needs owner verification |
 | Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
 | Base on GitHub | `1c19cfe`: play and pause repairs, flags, downloads and link hand-over. 86 logic and 58 UI tests passed without retries. Each new code group goes through the gate before main |
 | Installed on this computer | Built from `de99ba7`, at 23:29. Contains cookie isolation and the first video retention fix, not the new scroll work |
@@ -93,7 +93,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 | Some click tests | `JOBS=6 tools/test-ui.sh links split find` | 2 to 40 s each |
 | All click tests | `JOBS=7 tools/test-ui.sh` | about a minute |
 | One of them, with its output | `tools/headless.sh python3 tests/ui/links.py` | |
-| Engine tests | `tools/headless.sh tests/engine/https.sh python3 tests/engine/partitions.py` and `tools/headless.sh tools/test-sound.sh python3 tests/engine/streams.py` | |
+| Engine tests | `tools/test-engine.sh` after building the driver and matching libraries. Checks both processes actually loaded them | |
 | **Check a commit and move `main` to it** | `JOBS=7 tools/land.sh` | about 70 s |
 | Blocker, only after a change in `blocker/` | `tools/filters.sh` | |
 | Install for this user | `tools/install.sh --with-engine` | |
@@ -106,7 +106,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 2. Fix it, and write a click test that fails without the fix.
 3. Build, run that test and the ones near it.
 4. Update this file: tick the point, add a line to the [Log](#log), change "Right now".
-5. Commit in plain words that say what is better for the person, push the branch, then `tools/land.sh`. It checks exactly that commit in a copy of its own, so go on with the next point meanwhile.
+5. Commit in plain words that say what is better for the person, push the branch, then `tools/land.sh`. It checks exactly that commit in a copy of its own, so go on with the next point meanwhile. If the engine or its tests changed, it also runs the packaged checks. Set `CHECK_ENGINE=1` to request these for other changes too.
 6. After a finished group of points: `tools/install.sh --with-engine`, and say that Ichor has to be quit and opened again.
 
 ## Traps that already cost time
@@ -297,7 +297,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 00:25 | this one | The hidden compositor once exposed Wayland before its input service was ready. Wait for the private bus name too. Four startup checks plus playback and awake passed. On the packaged engine, a 100-clip run under normal limits had 1232 frames, no drops or waits, 11/15/16 ms first-frame median/p95/max and sampled peaks of 463 descriptors and 202 threads |
+| 00:25 | this one | Make packaged tests mandatory on engine changes. Check both mapped libraries in the browser and renderer. The same check rejected a system-engine build as intended. Also check that main actually contains the commit after a push |
+| 00:25 | `6cdd973` | The hidden compositor once exposed Wayland before its input service was ready. Wait for the private bus name too. Four startup checks plus playback and awake passed. On the packaged engine, a 100-clip run under normal limits had 1232 frames, no drops or waits, 11/15/16 ms first-frame median/p95/max and sampled peaks of 463 descriptors and 202 threads |
 | 00:23 | `61f8b4b` | Separate init and six media fragments for each track with 25 ms video and 60 ms audio response delays. 30/30 clips, 532 frames, no waits, drops or gaps above 45 ms. Sampled peak 464 descriptors and 199 threads. Preloaded, local test only |
 | 00:21 | `f6595fe` | Added video details to the shield. Verified real playback, a broken file removed by the page, ignoring a page-defined function and synthetic errors, and no stale data on another tab. Tested both system and packaged engines |
 | 00:18 | `1c19cfe` | Old installed libraries failed the wheel test. First scroll patch refused pause in the mixed feed. With only the play and pause repairs: 65/65 clips, 801 reported frames, no drops or waits, first-frame median/p95/max 11/16/18 ms, sampled peaks 463 descriptors, 203 threads and 392 MiB renderer RSS under a 1024 limit. Direct removal paused; fresh page, frame, background and reload still blocked. These are preloaded local clips, not a signed-in test |

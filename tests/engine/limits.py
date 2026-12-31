@@ -1,4 +1,6 @@
-"""Only the renderer may raise its descriptor allowance, within its inherited maximum."""
+"""Verify the packaged libraries and the renderer's descriptor allowance."""
+import os
+from pathlib import Path
 import resource
 import sys
 
@@ -24,6 +26,13 @@ if __name__ == "__main__":
                 b.loaded()
                 app = psutil.Process(b.process.pid)
                 renderer = next(p for p in app.children(recursive=True) if p.name() == "WebKitWebProcess")
+                if engine := os.environ.get("ICHOR_EXPECT_ENGINE"):
+                    # The launcher falls back to the system engine after a
+                    # system update. That must not count as testing a patch.
+                    for process in (app, renderer):
+                        mapped = {entry.path for entry in process.memory_maps()}
+                        for name in ("libwebkitgtk-6.0.so.4", "libjavascriptcoregtk-6.0.so.1"):
+                            assert str(Path(engine) / name) in mapped, (process.name(), name)
                 assert app.rlimit(resource.RLIMIT_NOFILE) == (soft, hard)
                 assert renderer.rlimit(resource.RLIMIT_NOFILE) == (min(max(4096, soft), hard), hard)
     print("Descriptor headroom verified in the renderer only")
