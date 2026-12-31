@@ -110,7 +110,8 @@ int64_t ic_blocked(uint32_t id) {
 }
 
 static char *top_host(WebKitWebView *web) {
-    const char *url = webkit_web_view_get_uri(web);
+    gboolean there;
+    const char *url = known(web, &there);
     if (!url || (!g_str_has_prefix(url, "https://") && !g_str_has_prefix(url, "http://"))) return NULL;
     g_autoptr(GUri) parsed = g_uri_parse(url, G_URI_FLAGS_ENCODED | G_URI_FLAGS_PARSE_RELAXED, NULL);
     return parsed ? g_strdup(g_uri_get_host(parsed)) : NULL;

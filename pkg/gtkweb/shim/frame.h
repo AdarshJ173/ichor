@@ -220,23 +220,27 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     WebKitWebView *v = VIEW(id);
     if (id) { g_clear_pointer(&whereabouts.name, g_free); g_clear_pointer(&whereabouts.icon, g_free); }
     const char *own = whereabouts.name;
-    const char *url = v ? webkit_web_view_get_uri(v) : NULL;
+    gboolean there = FALSE;
+    const char *url = v ? known(v, &there) : NULL;
     g_autoptr(GUri) uri = url ? g_uri_parse(url, G_URI_FLAGS_PARSE_RELAXED | G_URI_FLAGS_ENCODED, NULL) : NULL;
     const char *host = uri ? g_uri_get_host(uri) : NULL;
     gboolean secure = FALSE;
     GTlsCertificateFlags errors = 0;
     GTlsCertificate *cert = NULL;
-    if (v && uri && g_strcmp0(g_uri_get_scheme(uri), "https") == 0)
+    // The certificate is that of the page that is there, whatever the view is on its way to.
+    if (there && uri && g_strcmp0(g_uri_get_scheme(uri), "https") == 0)
         secure = webkit_web_view_get_tls_info(v, &cert, &errors) && cert && !errors;
     g_autofree char *origin = host && *host ? (g_uri_get_port(uri) < 0 ? g_strdup(host) :
-        g_strdup_printf("%s:%d", host, g_uri_get_port(uri))) : g_strdup(v ? "Local page" : own ? own : "Search or type an address");
+        g_strdup_printf("%s:%d", host, g_uri_get_port(uri))) : g_strdup(v ? url ? "Local page" : "New page" : own ? own : "Search or type an address");
     g_autofree char *caption = ephemeral ? g_strdup_printf("Private   ·   %s", origin) : g_strdup(origin);
     gtk_label_set_text(GTK_LABEL(UI("origin")), caption);
     // Until the page is really there its address is only a wish.
     if (v && !webkit_web_view_is_loading(v)) show_sign(origin, secure);
+    gboolean unsafe = v && there && !secure;
     gtk_widget_set_tooltip_text(UI("address"), v ? (secure ? "Secure connection  ·  Edit address  ·  Ctrl+L" :
+                                !there ? "On the way  ·  Edit address  ·  Ctrl+L" :
                                 "No verified HTTPS connection  ·  Edit address  ·  Ctrl+L") : "Search or enter an address");
-    set_icon(UI("connection"), own ? whereabouts.icon : !v ? "search" : secure ? "lock" : "triangle-exclamation-point");
+    set_icon(UI("connection"), own ? whereabouts.icon : !v ? "search" : secure ? "lock" : !there ? "globe" : "triangle-exclamation-point");
     gtk_widget_set_visible(UI("address"), v != NULL || own || all_in_side());
     gtk_widget_set_visible(UI("page_commands"), v != NULL);
     gtk_widget_set_visible(UI("progress"), v && loading);
@@ -246,8 +250,8 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(UI("progress")), webkit_web_view_get_estimated_load_progress(v));
     }
     ic_shield(id);
-    if (secure || !v) gtk_widget_remove_css_class(UI("address"), "caution");
-    else gtk_widget_add_css_class(UI("address"), "caution");
+    if (unsafe) gtk_widget_add_css_class(UI("address"), "caution");
+    else gtk_widget_remove_css_class(UI("address"), "caution");
     gtk_widget_set_sensitive(UI("back"), v && webkit_web_view_can_go_back(v));
     gtk_widget_set_sensitive(UI("forward"), v && webkit_web_view_can_go_forward(v));
     gtk_widget_set_sensitive(UI("reload"), v != NULL);

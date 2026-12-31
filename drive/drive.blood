@@ -3,7 +3,7 @@
 ///
 /// It connects to a Unix socket the test already listens on, then reads one command per line and answers each
 /// with one line of JSON: `state`, `shot PATH`, `eval JS`, `open URL`, `show N`,
-/// `where ID`, `later MINUTES`, `short PERCENT`, `limit MEGABYTES`, `turn "MOVES"`, `rehearse`, `asked`, `answer {"ticket":N,"json":"TEXT"}`, `quit`.
+/// `where ID`, `words ID`, `later MINUTES`, `short PERCENT`, `limit MEGABYTES`, `turn "MOVES"`, `rehearse`, `asked`, `answer {"ticket":N,"json":"TEXT"}`, `quit`.
 namespace drive
 
 priv const WIRE: u32 = 12
@@ -137,6 +137,11 @@ priv fn obey(mut b: shell.Browser, mut asked: Vec<Asked>, marks: Marks, line: st
         let at = Vec.filled<i32>(4, 0)
         let ok = gtkweb.Sys.spot(std.json.decode<u32>(line[6..]) ?? 0, mut at) != 0
         return .Some("{\"ok\":$ok,\"at\":[${at[0]},${at[1]},${at[2]},${at[3]}]}")
+    }
+    if line.starts_with("words ") {
+        let out = Vec.filled<u8>(8192, 0)
+        let long = gtkweb.Sys.words(std.json.decode<u32>(line[6..]) ?? 0, mut out)
+        return .Some("{\"ok\":true,\"words\":${std.json.encode(std.text.from_utf8_lossy(out.view_of()[0..long]))}}")
     }
     if line.starts_with("shot ") {
         let ok = gtkweb.Sys.window_snapshot(shell.ids.WINDOW, line[5..]) != 0

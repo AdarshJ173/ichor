@@ -297,6 +297,9 @@ pub extern service Sys {
     fn adopt(id: u32, token: u32) -> i32 = "ic_adopt"
     fn refuse(token: u32) = "ic_refuse"
     fn program(url: [u8], mut out: [u8]) -> u64 = "ic_program"
+    /// The address of the page a view really shows, which may not be the one it is on its way to.
+    fn here(id: u32, mut out: [u8]) -> u64 = "ic_here"
+    fn words(id: u32, mut out: [u8]) -> u64 = "ic_words"
     fn launch(url: [u8]) = "ic_launch"
     fn page_item(on: u32, number: u32, label: [u8]) = "ic_page_item"
     fn forget_jar(jar: u32) = "ic_forget_jar"

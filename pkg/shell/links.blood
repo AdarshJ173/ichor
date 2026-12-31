@@ -48,9 +48,12 @@ pub fn Browser.outside(mut b: Browser, at: u64, url: str) needs { gtkweb.Sys } {
     let scheme = url[0..url.find(":") ?? 0]
     if n == 0 { gtkweb.Sys.toast("Nothing on this computer opens “$scheme” links"); return }
     let name = std.text.from_utf8_lossy(bytes.view_of()[0..n])
-    let host = core.address.site_of(b.tabs[at].url)
+    // The page that asks is the one that is there, not the one the tab may be on its way to.
+    let place = Vec.filled<u8>(2048, 0)
+    let long = gtkweb.Sys.here(b.tabs[at].view(), mut place)
+    let host = core.address.site_of(std.text.from_utf8_lossy(place.view_of()[0..long]))
     b.outside = url.clone()
-    gtkweb.Sys.confirm(shell.ids.LAUNCH, "Open $name?", "${if host.is_empty() { "This page" } else { host }} wants to open a link in another app.\n\n${core.session.short(url, 160)}", "Open", 0)
+    gtkweb.Sys.confirm(shell.ids.LAUNCH, "Open $name?", "${if host.is_empty() { "This page" } else { host }} wants to open a link in another app.\n\n${core.session.short(url, 160)}", "Open", 2)
 }
 
 /// Something of Ichor's was chosen from the menu of a page.

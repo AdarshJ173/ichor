@@ -32,7 +32,7 @@ FOLDER_PART = {"head": 1, "face": 2, "rows": 5}
 FILE_PART = {"row": 0, "face": 1, "yes": 6, "again": 7, "show": 8, "no": 9}
 TASK_PART = {"row": 0, "tick": 1, "face": 3, "edit": 5, "more": 11, "gone": 12, "bell": 13}
 OPTION_PART = {"row": 0, "main": 1, "note": 3, "back": 4, "less": 5, "more": 6, "choice": 9}
-FRAME = {"settings_find": SETTINGS + 1, "settings_section": SETTINGS + 0x100, "side": 3, "back": 16, "forward": 17, "address": 19, "field": 8, "fold": 14, "unfold": 15, "reload": 18, "make": 38, "stars": 36, "edit_name": 41, "edit_apart": 42, "edit_tint": 48, "edit_icon": 64, "rename": 45,
+FRAME = {"window": 1, "settings_find": SETTINGS + 1, "settings_section": SETTINGS + 0x100, "side": 3, "back": 16, "forward": 17, "address": 19, "field": 8, "fold": 14, "unfold": 15, "reload": 18, "make": 38, "stars": 36, "edit_name": 41, "edit_apart": 42, "edit_tint": 48, "edit_icon": 64, "rename": 45,
          "time_picker": 240, "want": 221, "want_yes": 225, "want_no": 226, "want_later": 227, "rights_reset": 230, "right": 232, "login": 0x74000010, "key_copy": 0x74000100, "key_forget": 0x74000101, "shield": 231, "reader": 248, "peek_out": 250, "peek_shut": 251, "peek_keep": 252, "peek_side": 253,
          "files": 200, "files_list": 201, "files_folder": 205, "files_clear": 206, "menu": 212, "hit": 0x40000008,
          "todo_add": TODO + 1, "todo_bell": TODO + 21, "todo_switch": TODO + 8, "todo_clear": TODO + 16, "place": TODO + 0x40, "place_plus": TODO + 0x70}
@@ -206,6 +206,10 @@ class Ichor:
                 return now
             time.sleep(.02)
         raise AssertionError(f"can't see {thing} {part or ''}")
+
+    def words(self, thing="window"):
+        """What a person can read on a part of the window, its tooltip last."""
+        return self.ask(f"words {FRAME[thing]}")["words"]
 
     def option(self, key, part="main", choice=0):
         """The middle of an option on the settings page, or of one of its parts."""

@@ -97,6 +97,8 @@ def run(b, url, log, searches):
     assert not mail.exists() and len(b.state["tabs"]) == 1
     seat.click(X, Y + 150)
     time.sleep(.5)
+    # Enter alone means no.
+    seat.press("tab")
     seat.press("enter")
     end = time.monotonic() + 5
     while not mail.exists() and time.monotonic() < end:

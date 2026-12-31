@@ -137,6 +137,7 @@ static void put(uint32_t id, gpointer object) {
 #define DATA(id) GUINT_TO_POINTER(id)
 #define DUP(p, n) g_strndup((const char *)(p), (n))
 
+#include "known.h"
 #include "filters.h"
 #include "card.h"
 
@@ -533,6 +534,10 @@ static void login_moved_on(WebKitWebView *v, uint32_t id);
 #include "awake.h"
 
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
+    // Another load took the place of the one the person asked for, or that one is over. The end of the load before it is
+    // told as well, and then the view is on its way already.
+    const char *asked = g_object_get_data(G_OBJECT(v), "ic-asked");
+    if (asked && (e == WEBKIT_LOAD_COMMITTED || (e != WEBKIT_LOAD_REDIRECTED && g_strcmp0(asked, webkit_web_view_get_uri(v))))) asked_for(v, NULL);
     if (e == WEBKIT_LOAD_COMMITTED) {
         if (g_object_get_data(G_OBJECT(v), "ic-trouble") != DATA(2)) g_object_set_data(G_OBJECT(v), "ic-retry", NULL);
         g_object_set_data(G_OBJECT(v), "ic-acted", NULL);
@@ -542,6 +547,7 @@ static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
         arrive_with(v);
         watching(v, FALSE);
     }
+    tell_address(v, ID(id), FALSE);
     push(EV_LOAD, ID(id), (int64_t)e, g_get_monotonic_time(), webkit_web_view_get_uri(v));
 }
 
@@ -570,6 +576,7 @@ static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent e, const char *uri, 
     if (no_https(v, uri, err)) {
         g_autofree char *plain = g_strconcat("http", uri + strlen("https"), NULL);
         g_object_set_data(G_OBJECT(v), "ic-guess", NULL);
+        asked_for(v, plain);
         webkit_web_view_load_uri(v, plain);
         return TRUE;
     }
@@ -583,8 +590,11 @@ static void on_title(WebKitWebView *v, GParamSpec *p, gpointer id) {
 
 static void on_uri(WebKitWebView *v, GParamSpec *p, gpointer id) {
     (void)p;
-    guard(v, webkit_web_view_get_uri(v));
-    push(EV_URI, ID(id), webkit_web_view_is_loading(v) || g_object_get_data(G_OBJECT(v), "ic-trouble"), 0, webkit_web_view_get_uri(v));
+    const char *uri = webkit_web_view_get_uri(v), *asked = g_object_get_data(G_OBJECT(v), "ic-asked");
+    guard(v, uri);
+    // What the person asked for never set out.
+    if (asked && g_strcmp0(uri, asked) && !webkit_web_view_is_loading(v)) asked_for(v, NULL);
+    tell_address(v, ID(id), !webkit_web_view_is_loading(v) && !g_object_get_data(G_OBJECT(v), "ic-trouble"));
 }
 
 static void on_progress(WebKitWebView *v, GParamSpec *p, gpointer id) {
@@ -674,6 +684,7 @@ void ic_view(uint32_t id, int32_t jar, uint32_t like, uint32_t sibling, const ui
 int32_t ic_adopt(uint32_t id, uint32_t token) {
     GtkWidget *v = waiting ? g_hash_table_lookup(waiting, DATA(token)) : NULL;
     if (!v) return 0;
+    g_object_set_data(G_OBJECT(v), "ic-opened", v);
     wire_view(id, v);
     ic_refuse(token);
     return 1;
@@ -692,7 +703,10 @@ void ic_view_load(uint32_t id, const uint8_t *url, size_t n) {
     guard(v, s);
     g_object_set_data(G_OBJECT(v), "ic-guess", NULL);
     g_object_set_data(G_OBJECT(v), "ic-login", NULL);
+    asked_for(v, s);
     webkit_web_view_load_uri(v, s);
+    // The way WebKit spells it, to know that load again.
+    if (webkit_web_view_get_uri(v)) asked_for(v, webkit_web_view_get_uri(v));
 }
 
 // The person typed a name without a scheme, so https was only our guess.
@@ -813,6 +827,23 @@ int32_t ic_where(uint32_t id, int32_t *out, size_t n) {
     out[2] = (int32_t)r.size.width;
     out[3] = (int32_t)r.size.height;
     return 1;
+}
+
+static void read_out(GtkWidget *w, GString *all) {
+    if (GTK_IS_LABEL(w) && gtk_widget_get_mapped(w)) g_string_append_printf(all, "%s%s", all->len ? "\n" : "", gtk_label_get_text(GTK_LABEL(w)));
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) read_out(c, all);
+}
+
+// What a person can read on a widget, its tooltip last. An open question comes with the window. For tests.
+uint64_t ic_words(uint32_t id, uint8_t *out, size_t cap) {
+    GtkWidget *w = WIDGET(id);
+    g_autoptr(GString) all = g_string_new(NULL);
+    if (w) read_out(w, all);
+    const char *tip = w ? gtk_widget_get_tooltip_text(w) : NULL;
+    if (tip) g_string_append_printf(all, "\n%s", tip);
+    size_t len = MIN(all->len, cap);
+    if (len) memcpy(out, all->str, len);
+    return len;
 }
 
 // Open menus are surfaces of their own, above the window. Draws them where they are on screen.
