@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:12.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:14.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,11 +11,11 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | Nothing is half done: everything written so far is committed, pushed and merged. **Next: links clicked in another program**, the first open point under [To do, 2](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december) |
+| Being worked on | Nothing is half done: everything written so far is committed, pushed and merged. **Next: the crashes**, [To do, 1b](#1b-crashes-first-from-the-audit-of-31-december) |
 | Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1`. Same content as `main` |
 | `main` on GitHub | The newest line of the [Log](#log) with a commit number, plus this file |
 | Installed on this computer | Built from `e31f529`, with the repaired engine. The two safety fixes after it, `3b90dca` and `4a02d0d`, are **not** in it yet: run `tools/install.sh --with-engine` after building `build/ichor` |
-| Audits | Security (all five findings fixed) and everyday use (list below) are finished. **Crashes and speed had not reported by 23:12.** Run those two again if nothing about them is in this file |
+| Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
 **The two problems that started this**
 
@@ -167,6 +167,22 @@ In this order. One small tested commit per point.
 - [x] a page can't fake the numbers the AI clicks on
 - [x] passwords and card numbers stay private when a page shows them in plain letters
 
+## 1b. Crashes, first (from the audit of 31 December)
+
+Each of these was seen happening in the test build. None is fixed yet.
+
+- [ ] **Closing a video that fills the screen leaves Ichor without its bars, for good.** Also when that page closes itself or crashes
+  - How: `cinema` in `bars.h` stays TRUE. Remember which view fills the screen in `on_cinema`, and call `on_cinema(v, NULL)` for it in `ic_view_end` (`rest.h`) and `on_crashed` (`trouble.h`), and when another tab comes to the front
+- [ ] **Ctrl+Shift+K ends the whole browser when link previews are open.** Sometimes it closes the wrong tab instead
+  - How: Clear in `tabs.blood`, around line 376, removes by position while `b.remove` also takes the preview away. Collect keys and look each one up with `b.index_of`, like `close_all` does
+- [ ] **"Put to sleep" on a folder ends the whole browser** when a pin in it has a preview. Same cause and same cure, `folders.blood:167`
+- [ ] **One click on a page can stack hundreds of "Open app?" questions**
+  - How: one question at a time in `Browser.outside` (`links.blood`), like `asking_again` in `links.h`. Today they also share one address, so yes may open another one than shown
+- [ ] **Three downloads that claim an impossible size end the browser.** In `file_answered` (`downloads.blood:188`) a size of 2^50 or more counts as unknown
+- [ ] **A page can hold everything up with `print()`**, even from a tab behind. Ctrl+P also stops the rest of Ichor while its window is open
+  - How: answer the view's `print` signal, refuse it when the tab isn't seen or asks again without a click, and replace `run_dialog` in `frame.h` with the version that doesn't wait
+- [ ] Damaged times in `history.tsv` or `todo.json` end the browser. Limit them when reading: `core/history.blood:115`, `core/todo.blood:123`
+
 ## 2. What gets in the way every day (from the audit of 31 December)
 
 - [ ] **Links clicked in another program are lost while Ichor is open.** The second start ends with "profile in use", and often crashes. The first one should get the address, open it and come to the front
@@ -199,6 +215,7 @@ In this order. One small tested commit per point.
 - [ ] Spell checking. Also needs `hunspell` and a dictionary on the computer
 - [ ] "Open in another browser", for protected video and passkeys, which WebKitGTK doesn't have
 - [ ] Ads come back on very long pages: `cosmetic.js` stops for good after 2,048 class names or 30,000 elements
+  - How: send only the names that are new since the last time, collect the rules that come back, and make 2,048 a limit for one round and not for the page's life. No `observer.disconnect()`. Test: 800 comments with an ad below them
 
 ## 3. Features still missing
 
@@ -223,6 +240,9 @@ In this order. One small tested commit per point.
 - [ ] **Start:** 219 ms against Chrome's 202 to 205 ms
 - [ ] **New comparison** with Chrome, Brave and Zen, because a lot came after the last one
 - [ ] Rearranged engine: 5.4 % faster in one run (27.55 → 29.04) for 29 MB more memory. Not used, needs more runs. Tools are in `build/engine`, which is not in git
+- [ ] **A tab that sleeps or is closed keeps its memory for five more minutes.** Six tabs with 150 MB each: 1,224 MB before, still 1,150 MB after 275 s, 225 MB after 306 s
+  - How: WebKit parks the process. When a tab goes to sleep, call `webkit_web_view_terminate_web_process` after `ic_view_keep`, but only when no other view has the same `ic-engine` number. Tried from outside: 1,325 → 1,134 MB in 1.5 s. Waking takes about 60 ms longer
+- [ ] Every small mouse move over a long page keeps the window drawing for about 4 s, because the scrollbar fades slower than meant. One more edit in `engine/prepare.py`: take `+ overflowScrollbarsAnimationHideDelay` out of the end time in `hideOverlayScrollbars()`. Not built or tested yet
 
 ## 5. AI, small leftovers
 
@@ -264,6 +284,7 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
+| 23:14 | this one | The audits of crashes and speed are done. Their findings are in the list, with how to fix each |
 | 23:11 | `4a02d0d` | The AI asks before it opens a file, and before words it read on one site go to another, in a field or an address. Pages can't fake its button numbers. Passwords and cards stay private when a page shows them in plain letters. New test: `lure` |
 | 23:09 | `f24395f` | This file is in the repository now, with everything another AI needs to start. `tools/land.sh` checks a commit and moves `main` |
 | 23:02 | `3b90dca` | The bar, the lock and "open in another app" name only the page that is there |
