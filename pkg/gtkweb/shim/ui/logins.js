@@ -17,6 +17,7 @@
     const words = list => list.filter(el => (el.type === 'password' || revealed.has(el)) && (seen(el) || typed.has(el)));
     // An eye button turns a password field into a plain one.
     const revealed = new WeakSet();
+    globalThis.ichorRevealed = el => revealed.has(el);
 
     function nameFor(list, word) {
         const before = list.slice(0, word ? list.indexOf(word) : undefined).filter(el => TEXT.test(el.type) && !revealed.has(el));

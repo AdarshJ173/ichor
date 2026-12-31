@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:08.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:11.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,9 +11,9 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | The AI must not be talked into things by a hostile page: files, carried-over words, forged button numbers, passwords shown in plain letters |
+| Being worked on | Links clicked in another program should open in the Ichor that is running |
 | Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1` |
-| `main` on GitHub | `3b90dca`: 52 of 52 click tests and 78 of 78 logic tests passed (one click test needed a second try) |
+| `main` on GitHub | `f24395f`: 52 of 52 click tests and 78 of 78 logic tests passed |
 | Installed on this computer | Built from `e31f529`, with the repaired engine. The address bar fix `3b90dca` is **not** in it yet |
 | Running beside it | Two audits, crashes and speed. Security and everyday use are finished, their findings are in the list below |
 
@@ -162,9 +162,9 @@ In this order. One small tested commit per point.
 
 - [x] The bar names only the page that is there. A page could show another site's name and lock while it was still the old page (`3b90dca`)
 - [x] Enter alone never opens another program (`3b90dca`)
-- [ ] **In work:** the AI asks before it opens a file, and before words it read on one site go to another
-- [ ] **In work:** a page can't fake the numbers the AI clicks on
-- [ ] **In work:** passwords and card numbers stay private when a page shows them in plain letters
+- [x] the AI asks before it opens a file, and before words it read on one site go to another
+- [x] a page can't fake the numbers the AI clicks on
+- [x] passwords and card numbers stay private when a page shows them in plain letters
 
 ## 2. What gets in the way every day (from the audit of 31 December)
 
@@ -250,7 +250,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:12 | this one | This file is in the repository now, with everything another AI needs to start. `tools/land.sh` checks a commit and moves `main` |
+| 23:11 | this one | The AI asks before it opens a file, and before words it read on one site go to another, in a field or an address. Pages can't fake its button numbers. Passwords and cards stay private when a page shows them in plain letters. New test: `lure` |
+| 23:12 | `f24395f` | This file is in the repository now, with everything another AI needs to start. `tools/land.sh` checks a commit and moves `main` |
 | 23:02 | `3b90dca` | The bar, the lock and "open in another app" name only the page that is there |
 | 22:52 | `e31f529` | A sent form never goes out twice by accident. **Installed at 22:53, with the repaired engine** |
 | 22:49 | `6dc0c48` | The screen stays on while somebody watches a video |

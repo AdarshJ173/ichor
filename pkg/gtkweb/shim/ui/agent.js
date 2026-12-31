@@ -10,15 +10,29 @@ globalThis.ichor ??= (() => {
         searchbox: 'field', slider: 'slider', spinbutton: 'field', treeitem: 'item'
     };
     const PLAIN = new Set(['button', 'submit', 'reset', 'image']);
-    // Text of the page never looks like one of our numbers.
-    const safe = s => s.replace(/\[(\d+)\]/g, '($1)');
+    // Text of the page never looks like one of our numbers, not even when it comes in pieces. Ours are written with
+    // letters no page gets through, and turn into numbers once a line is whole.
+    const safe = s => s.replace(/[\uE000\uE001]/g, '').replace(/\[(\d+)\]/g, '($1)');
+    const whole = s => s.replace(/\[(\d+)\]/g, '($1)').replace(/\uE000(\d+)\uE001/g, '[$1]');
     const flat = (s, n = 200) => {
         s = safe(s || '').replace(/\s+/g, ' ').replace(/"/g, '”').trim();
         return s.length > n ? s.slice(0, n - 1) + '…' : s;
     };
     const editable = el => el.isContentEditable && !el.parentElement?.isContentEditable;
-    // Passwords and cards are the person's to type. They are never read either.
-    const secret = el => el.type === 'password' || /^(cc-|one-time-code|(new|current)-password)/.test(el.autocomplete || '');
+    // Passwords and cards are the person's to type. They are never read either, not even once a page shows them in
+    // plain letters. Many pages don't say what a field is for, but its name does. A PIN code can be a postal one.
+    const were = new WeakSet();
+    const MARKED = /(^|\s)(cc-|one-time-code|(new|current)-password)/i;
+    const NAMED = /pass ?(word|code|phrase)|(^|[^a-z])(passwd|pwd|cvv2?|cvc2?|csc|otp|2fa|pin(?!.?code))(?![a-z])|(card|cc) ?(number|num|no)(?![a-z])|security code|verification code|one time (code|password)/i;
+    const plain = s => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_.:\s]+/g, ' ');
+    function secret(el) {
+        if (were.has(el)) return true;
+        if (el.type !== 'password' && !globalThis.ichorRevealed?.(el) && !MARKED.test(el.getAttribute?.('autocomplete') || '') &&
+            !('value' in el && /^(input|textarea)$/.test(el.localName) && !/^(checkbox|radio|submit|button|reset|image|file|range|color)$/.test(el.type) &&
+              NAMED.test(plain([el.name, el.id, el.placeholder, el.getAttribute('aria-label'), ...[...el.labels || []].map(l => l.textContent.slice(0, 80))].join(' | '))))) return false;
+        were.add(el);
+        return true;
+    }
 
     function kind(el) {
         switch (el.localName) {
@@ -90,7 +104,7 @@ globalThis.ichor ??= (() => {
             const line = text.replace(/\s+/g, ' ').trim();
             // A bullet or a number waits for what it belongs to.
             if (/^(#|-|\d+\.)$/.test(line)) { text = line + ' '; return; }
-            if (/[^|\s]/.test(line)) lines.push({ line: line.replace(/( \|)+$/, ''), el: from });
+            if (/[^|\s]/.test(line)) lines.push({ line: whole(line).replace(/( \|)+$/, ''), el: from });
             text = '';
             from = null;
         };
@@ -119,7 +133,7 @@ globalThis.ichor ??= (() => {
                 const field = what === 'field' || what === 'list' || what === 'slider' || what === 'file';
                 const inner = !field && !!el.querySelector('a[href],button,input,select,textarea,[role=button],[role=link],[contenteditable]');
                 const name = inner ? flat(el.getAttribute('aria-label') || el.querySelector('h1,h2,h3,h4,h5,h6')?.textContent || el.innerText, 40) : label(el, !field);
-                put(` [${number(el)}] ${what}${name ? ` "${name}"` : ''}${state(el, what)} `, el);
+                put(` \uE000${number(el)}\uE001 ${what}${name ? ` "${name}"` : ''}${state(el, what)} `, el);
                 if (!inner) return;
             }
             if (el.localName === 'label' && el.control?.checkVisibility()) mute = true;
@@ -142,7 +156,7 @@ globalThis.ichor ??= (() => {
         };
         if (document.body) walk(document.body);
         flush();
-        const head = `PAGE ${flat(document.title)}\nADDRESS ${location.href.slice(0, 300)}\n`;
+        const head = `PAGE ${flat(document.title)}\nADDRESS ${safe(location.href.slice(0, 300))}\n`;
         if (lines.reduce((n, l) => n + l.line.length + 1, 0) <= limit) return head + lines.map(l => l.line).join('\n');
         // Too long: what is on the screen first, then what follows it, then what came before.
         const on = lines.map(({ el }) => {

@@ -43,13 +43,16 @@ pub struct Agent {
     pub order: str = ""
     pub mood: Mood = .Over
     pub task: str = ""
-    /// What else the person said yes to.
+    /// What else the person said yes to, and the last question they said it to.
     pub agreed: str = ""
+    pub sure: str = ""
     pub earlier: Vec<str> = []
     pub done: Vec<str> = []
     pub plan: Vec<core.agent.Step> = []
     pub next: u64 = 0
     pub page: str = ""
+    /// The last pages of other sites that it read.
+    pub seen: Vec<str> = []
     /// The number of the question or the look it waits for. What comes back for an older one is ignored.
     pub ticket: u32 = 0
     pub reply: str = ""
@@ -121,7 +124,9 @@ pub fn Browser.ai_begin(mut b: Browser, words: str) needs { gtkweb.Sys } {
         b.agents[i].earlier.push("you: ${core.session.short(b.agents[i].said, 600)}")
     }
     let earlier = newest(b.agents[i].earlier, 6)
-    b.agents[i] = Agent { tab: b.shown, task, earlier, since: now, ticket: b.agents[i].ticket, doing: "Reading the page" }
+    b.ai_leaves(i, "")
+    let seen = [p.clone() for p in b.agents[i].seen]
+    b.agents[i] = Agent { tab: b.shown, task, earlier, seen, since: now, ticket: b.agents[i].ticket, doing: "Reading the page" }
     let coming = if b.index_of(b.shown) is .Some(at) { b.tabs[at].loading && !b.tabs[at].arrived } else { false }
     if coming { b.ai_wait(i, true) } else { b.ai_look(i, "") }
 }
@@ -132,10 +137,18 @@ priv fn newest(lines: Vec<str>, n: u64) -> Vec<str> {
     [lines[k].clone() for k in from..lines.len()]
 }
 
+/// Another page takes the place of the one it read.
+priv fn Browser.ai_leaves(mut b: Browser, i: u64, next: str) {
+    let seen = [p.clone() for p in b.agents[i].seen]
+    core.agent.keep(mut seen, b.agents[i].page, next)
+    b.agents[i].seen = seen
+}
+
 /// Does moves on the page, if there are any, and gets its text.
 priv fn Browser.ai_look(mut b: Browser, i: u64, moves: str) needs { gtkweb.Sys } {
     let at = b.index_of(b.agents[i].tab) ?? b.tabs.len()
     if at == b.tabs.len() || b.tabs[at].own() || !b.tabs[at].live || b.tabs[at].crashed {
+        b.ai_leaves(i, "")
         b.agents[i].page = if at < b.tabs.len() && b.tabs[at].own() { "PAGE ${own_page(b.tabs[at].url).title}, a page of the browser itself, not readable. Use go or open for another." } else { "" }
         b.agents[i].plan = []
         b.ai_think(i)
@@ -192,6 +205,7 @@ pub fn Browser.ai_saw(mut b: Browser, ticket: u32, fine: bool, json: str) needs 
     let mark = text.find("\n---\n") ?? 0
     let page = if mark + 5 < text.len() { text[mark + 5..].clone() } else { "" }
     let (was, now) = (core.agent.place(b.agents[i].page), core.agent.place(page))
+    b.ai_leaves(i, page)
     b.agents[i].page = page
     if !was.is_empty() && was != now { b.agents[i].done.push("  this led to ${core.session.short(now, 120)}") }
     let wrong: Vec<str> = []
@@ -291,8 +305,8 @@ priv fn Browser.ai_go_on(mut b: Browser, which: u64) needs { gtkweb.Sys } {
         // Whatever comes after the helpers has to know what they say.
         let early = match step { .Help(_links, _place, _task) => false, .Say(_text) => false, _ => b.ai_helpers(b.agents[i].tab) > 0 }
         if early { b.agents[i].plan = []; break }
-        let doubt = core.agent.doubt(step, b.agents[i].page, "${b.agents[i].task} ${b.agents[i].agreed}")
-        if !doubt.is_empty() {
+        let doubt = core.agent.doubt(step, b.agents[i].page, "${b.agents[i].task} ${b.agents[i].agreed}", b.agents[i].seen)
+        if !doubt.is_empty() && doubt != b.agents[i].sure {
             if b.agents[i].boss.is_some() { b.ai_rest(i, "This needs the person: $doubt"); return }
             let _none = b.ai_ticket(i)
             b.agents[i].mood = .Doubting
@@ -361,6 +375,7 @@ priv fn Browser.ai_go_on(mut b: Browser, which: u64) needs { gtkweb.Sys } {
                     let .Some(now) = b.ai_by(ticket) else { return }
                     i = now
                     b.agents[i].tab = b.shown
+                    b.ai_leaves(i, "")
                     b.agents[i].page = ""
                 }
             }
@@ -527,6 +542,12 @@ priv fn Browser.ai_rest(mut b: Browser, which: u64, said: str) needs { gtkweb.Sy
     if b.agents[i].boss is .Some(boss) {
         let cost = b.agents[i].cost
         let from = if b.index_of(key) is .Some(at) { "${core.session.short(b.tabs[at].label(), 80)} (${b.tabs[at].url})" } else { "" }
+        // Its words come from that page, and the one it answers may be on another.
+        if b.ai_of(boss) is .Some(k) {
+            let seen = [p.clone() for p in b.agents[k].seen]
+            core.agent.keep(mut seen, b.agents[i].page, "")
+            b.agents[k].seen = seen
+        }
         let _gone = b.agents.remove(i) catch { NotFound { .. } => { return } }
         b.ai_leave(key)
         b.ai_report(boss, "  helper on $from: ${core.session.short(said, 1500)}", cost)
@@ -538,6 +559,7 @@ priv fn Browser.ai_rest(mut b: Browser, which: u64, said: str) needs { gtkweb.Sy
     b.agents[i].said = said.clone()
     b.agents[i].doing = ""
     b.agents[i].plan = []
+    b.ai_leaves(i, "")
     b.agents[i].page = ""
     b.agents[i].last_page = ""
     b.ai_draw(key)
@@ -558,6 +580,7 @@ pub fn Browser.ai_agree(mut b: Browser, yes: bool) needs { gtkweb.Sys } {
     if b.agents[i].mood != .Doubting { return }
     if !yes { b.ai_rest(i, "Stopped. Nothing was pressed."); return }
     b.agents[i].agreed = "${b.agents[i].agreed} ${b.agents[i].doing}"
+    b.agents[i].sure = b.agents[i].doing.clone()
     b.agents[i].since = gtkweb.Sys.ticks()
     let _mark = b.ai_mark(i)
     b.ai_go_on(i)

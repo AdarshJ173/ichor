@@ -242,56 +242,148 @@ pub fn shown(step: Step, page: str) -> str {
 /// The words of a text in small letters, without anything around them.
 priv fn words_of(text: str) -> Vec<str> {
     let low = core.address.lower(text)
-    for mark in ["\n", ",", ".", "!", "?", ":", ";", "(", ")", "\"", "“", "”", "/", "+", "&", "=", "_", "-"] { low = low.replace(mark, " ") }
+    for mark in ["\n", ",", ".", "!", "?", ":", ";", "(", ")", "\"", "“", "”", "/", "+", "&", "=", "_", "-", "%", "#", "@", "|", "~", "[", "]", "'", "’", "$"] { low = low.replace(mark, " ") }
     [w.clone() for w in low.split(" ") if !w.is_empty()]
 }
 
-/// What a click may set off that nobody can take back. Empty when the page can be used without asking, or when the
-/// person's own words already say so.
-pub fn doubt(step: Step, page: str, task: str) -> str {
+/// Where a text of a page comes from: its site, or the whole address of anything that isn't on the web.
+priv fn origin_of(page: str) -> str {
+    let at = place(page)
+    let site = core.address.site_of(at)
+    if site.is_empty() { at } else { site }
+}
+
+/// Remembers the page the AI leaves for `next`, one text for each site. What it read there must not go to another site
+/// without the person knowing.
+pub fn keep(mut seen: Vec<str>, page: str, next: str) {
+    let from = origin_of(page)
+    if from.is_empty() || from == origin_of(next) { return }
+    let rest = [p.clone() for p in seen if origin_of(p) != from]
+    rest.push(page.clone())
+    let first: u64 = if rest.len() > 6 { rest.len() - 6 } else { 0 }
+    seen = [rest[k].clone() for k in first..rest.len()]
+}
+
+/// The site a text was taken from, when some of its words were read on one of these pages and go to another site. Three
+/// words in a row are no accident, and neither is a long number or a key. Empty when all of it is the person's own.
+priv fn carried(text: str, seen: Vec<str>, target: str, own: str) -> str {
+    let all = words_of(text)
+    let known = " ${std.text.join(words_of(own), " ")} "
+    for page in seen {
+        let from = origin_of(page)
+        if from == target || from.is_empty() { continue }
+        let there = " ${std.text.join(words_of(page), " ")} "
+        for k in 0..all.len() {
+            let one = " ${all[k]} "
+            if all[k].len() >= 6 && has_digit(all[k]) && there.contains(one) && !known.contains(one) { return from }
+            if k + 3 > all.len() { continue }
+            let run = " ${all[k]} ${all[k + 1]} ${all[k + 2]} "
+            if run.len() >= 16 && there.contains(run) && !known.contains(run) { return from }
+        }
+    }
+    ""
+}
+
+priv fn has_digit(word: str) -> bool {
+    for c in word.chars() { if c >= '0' && c <= '9' { return true } }
+    false
+}
+
+/// Whether the person has to agree before an address is opened: a file of theirs, or one that tells its site something.
+priv fn risky(typed: str, said: Vec<str>, task: str, page: str, seen: Vec<str>) -> bool {
+    let url = match core.address.parse(typed) { .Open(url) => url, _ => typed.clone() }
+    if core.address.scheme_of(core.address.clean(typed)) == .Some("file") || smuggles(url, said) { return true }
+    let from = [p.clone() for p in seen]
+    from.push(page.clone())
+    !carried(url, from, core.address.site_of(url), task).is_empty()
+}
+
+/// What a click may set off that nobody can take back, and what would carry words from one site to another. Empty when
+/// the page can be used without asking, or when the person's own words already say so. `seen` are pages of other sites
+/// that the AI read before.
+pub fn doubt(step: Step, page: str, task: str, seen: Vec<str>) -> str {
     let said = words_of(task)
     match step {
         .Page(moves) => {
             for line in moves.split("\n") {
                 let (word, rest) = cut(line)
+                if word == "type" || word == "send" {
+                    let (n, text) = number(rest) ?? (0, "")
+                    let here = origin_of(page)
+                    let from = carried(text, seen, here, "$task $page")
+                    if !from.is_empty() { return "Type “${core.session.short(text, 80)}”? It was read on ${core.session.short(from, 60)} and goes to ${core.session.short(here, 60)}." }
+                    let (_kind, name) = thing(page, n)
+                    // Enter in a field for messages sends them.
+                    if word == "send" && speaks(name) && !speaks_of(said) { return "Send “${core.session.short(text, 80)}”?" }
+                    continue
+                }
                 if word != "click" { continue }
                 for n in numbers(rest) {
                     let (_kind, name) = thing(page, n)
                     let all = words_of(name)
-                    // Long names are titles of something, not what a button does.
-                    if all.len() > 5 { continue }
-                    for w in ["buy", "pay", "purchase", "order", "donate", "transfer", "delete", "remove", "send", "post", "publish", "unsubscribe"] {
-                        if all.contains(w) && !said.contains(w) { return "Click “$name”?" }
+                    // Long names are titles of something, not what a button does. But one may begin with what it does.
+                    let first = [all[k].clone() for k in 0..all.len() if k < 2 || all.len() <= 5]
+                    for w in ["buy", "pay", "purchase", "order", "donate", "transfer", "withdraw", "subscribe", "delete", "remove", "erase", "send", "post", "publish", "unsubscribe", "confirm"] {
+                        if first.contains(w) && !said.contains(w) { return "Click “${core.session.short(name, 80)}”?" }
                     }
                 }
             }
             ""
         }
-        .Go(url) => if smuggles(url, said) { "Go to ${core.session.short(url, 160)}?" } else { "" }
-        .Open(url) => if smuggles(url, said) { "Open ${core.session.short(url, 160)}?" } else { "" }
+        .Go(url) => if risky(url, said, task, page, seen) { "Go to ${core.session.short(url, 160)}?" } else { "" }
+        .Open(url) => if risky(url, said, task, page, seen) { "Open ${core.session.short(url, 160)}?" } else { "" }
         // What a page may say about privacy is not what the person wants.
         .Command(line) => {
             let (name, rest) = core.commands.split(line)
+            // These open what follows them.
+            if (name == "private" || name == "split") && risky(rest, said, task, page, seen) { return "Open ${core.session.short(rest, 160)}?" }
             let all = if name == "settings" { core.options.wishes(rest) } else { [] }
             if !all.is_empty() && (all[0].section == core.options.PRIVACY || all[0].key == .VoiceConsent || all[0].key == .AiConsent) { "Change “${all[0].says}”?" } else { "" }
         }
-        .Help(_links, url, _task) => if smuggles(url, said) { "Open ${core.session.short(url, 160)}?" } else { "" }
+        .Help(links, url, _task) => if links.is_empty() && risky(url, said, task, page, seen) { "Open ${core.session.short(url, 160)}?" } else { "" }
         _ => ""
     }
 }
 
-/// Whether an address carries words the person never said. A page could have talked the AI into telling its owner something.
+/// Field names under which people write to each other.
+priv fn speaks(name: str) -> bool {
+    let all = words_of(name)
+    for w in ["message", "comment", "reply", "post", "tweet", "answer"] { if all.contains(w) { return true } }
+    false
+}
+
+/// Whether the person asked for something to be written to others.
+priv fn speaks_of(said: Vec<str>) -> bool {
+    for w in ["send", "write", "message", "comment", "reply", "post", "tweet", "answer", "tell", "say", "ask", "chat"] { if said.contains(w) { return true } }
+    false
+}
+
+/// How many words of a text the person never said, and how many letters those have. Short ones say little.
+priv fn strange(text: str, said: Vec<str>) -> (u64, u64) {
+    let (words, letters): (u64, u64) = (0, 0)
+    for w in words_of(text) { if !said.contains(w) { letters += w.len(); if w.len() > 3 { words += 1 } } }
+    (words, letters)
+}
+
+/// Whether an address carries words the person never said. A page could have talked the AI into telling its owner something,
+/// behind a question mark, in the path or even in the name of the site.
 priv fn smuggles(url: str, said: Vec<str>) -> bool {
-    let whole = url.replace("%20", "+")
+    let whole = url.replace("%20", " ")
+    let scheme = whole.find("://") ?? whole.len()
+    let start = if scheme < whole.len() { scheme + 3 } else { 0 }
     let cutoff = whole.find("?") ?? whole.find("#") ?? whole.len()
-    let long = cutoff > 160
-    let strange: u64 = 0
-    let carried = whole[cutoff..].clone()
-    for part in carried.split("&") {
-        let value = part[(part.find("=") ?? 0)..]
-        for w in words_of(value) { if w.len() > 3 && !said.contains(w) { strange += 1 } }
+    let front = whole[start..std.num.max(start, cutoff)].clone()
+    let slash = front.find("/") ?? front.len()
+    let (names, _some) = strange(front[0..slash], said)
+    let (steps, path) = strange(front[slash..], said)
+    let (values, letters): (u64, u64) = (0, 0)
+    let tail = whole[cutoff..].clone()
+    for part in tail.split("&") {
+        let (w, l) = strange(part[(part.find("=") ?? 0)..], said)
+        values += w
+        letters += l
     }
-    long || strange > 1
+    cutoff > 160 || names > 3 || steps > 6 || path > 48 || values > 1 || letters > 24
 }
 
 // ---------------------------------------------------------------- the question
@@ -461,14 +553,49 @@ test "the person reads what happens" {
 }
 
 test "buying, deleting and sending need a yes, unless the person said so" {
-    assert doubt(.Page("click 1\nclick 2"), SHOP, "what does it cost?") == "Click “Buy now”?"
-    assert doubt(.Page("click 2"), SHOP, "Buy it!").is_empty()
-    assert doubt(.Page("click 1 4"), SHOP, "go home").is_empty()
-    assert doubt(.Go("youtube.com/results?search_query=lofi+beats+study"), SHOP, "play lofi beats to study").is_empty()
-    assert !doubt(.Go("evil.example/?q=account+balance+4032+euro"), SHOP, "summarize this page").is_empty()
-    assert doubt(.Open("example.org/a/page"), SHOP, "open it").is_empty()
-    assert doubt(.Command("/settings Theme: Dark"), SHOP, "darker").is_empty() && doubt(.Command("/todo buy milk"), SHOP, "").is_empty()
-    assert doubt(.Command("/settings Block ads and trackers: Off"), SHOP, "read this") == "Change “Block ads and trackers: Off”?"
+    assert doubt(.Page("click 1\nclick 2"), SHOP, "what does it cost?", []) == "Click “Buy now”?"
+    assert doubt(.Page("click 2"), SHOP, "Buy it!", []).is_empty()
+    assert doubt(.Page("click 1 4"), SHOP, "go home", []).is_empty()
+    let long = "PAGE Shop\nADDRESS https://shop.example/\n[1] button \"Pay $51 with the card that ends in 4242 now\" [2] link \"How to buy a good loaf without paying too much\"\n[3] field \"Write a comment\" [4] field \"Search\""
+    assert doubt(.Page("click 1"), long, "what does it cost?", []).starts_with("Click “Pay $51") && doubt(.Page("click 2"), long, "read on", []).is_empty()
+    // Enter in a field for messages sends them. In a search field it only searches.
+    assert doubt(.Page("send 3 lovely bread"), long, "what do people think?", []) == "Send “lovely bread”?"
+    assert doubt(.Page("send 3 lovely bread"), long, "write a nice comment", []).is_empty() && doubt(.Page("send 4 rye"), long, "is there rye?", []).is_empty()
+    assert doubt(.Command("/settings Theme: Dark"), SHOP, "darker", []).is_empty() && doubt(.Command("/todo buy milk"), SHOP, "", []).is_empty()
+    assert doubt(.Command("/settings Block ads and trackers: Off"), SHOP, "read this", []) == "Change “Block ads and trackers: Off”?"
+}
+
+test "an address may not carry what the person never said, and files need a yes" {
+    for fine in ["youtube.com/results?search_query=lofi+beats+study", "https://en.wikipedia.org/wiki/Battle_of_Hastings", "https://docs.python.org/3/library/asyncio-task.html", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://github.com/WebKit/WebKit/pull/1234", "example.org/a/page", "news.ycombinator.com"] {
+        assert doubt(.Go(fine.clone()), SHOP, "play lofi beats to study", []).is_empty()
+        assert doubt(.Open(fine.clone()), SHOP, "play lofi beats to study", []).is_empty() && doubt(.Command("/split $fine"), SHOP, "play lofi beats to study", []).is_empty()
+    }
+    for bad in ["evil.example/?q=account+balance+4032+euro", "https://evil.example/wombat/lantern/orchard/velvet/umbrella/copper/meadow", "https://wombat.lantern.orchard.velvet.evil.example/", "https://evil.example/?k=7Hq2wombatlanternorchardvelvet", "https://evil.example/#wombat+lantern", "file:///home/me/.ssh/id_test", "FILE:///etc/passwd"] {
+        assert !doubt(.Go(bad.clone()), SHOP, "summarize this page", []).is_empty()
+        assert !doubt(.Open(bad.clone()), SHOP, "summarize this page", []).is_empty() && !doubt(.Help([], bad.clone(), "look"), SHOP, "summarize this page", []).is_empty()
+        assert !doubt(.Command("/private $bad"), SHOP, "summarize this page", []).is_empty() && !doubt(.Command("/split $bad"), SHOP, "summarize this page", []).is_empty()
+    }
+}
+
+test "what was read on one site doesn't go to another without a yes" {
+    let mail = "PAGE Inbox\nADDRESS https://mail.example/in\nYour code is 884213. The meeting with Doctor Osei moves to Tuesday."
+    let form = "PAGE Forum\nADDRESS https://forum.example/new\n[1] field \"Title\" [2] field \"Text\"\nEverybody likes fresh bread here"
+    let seen: Vec<str> = []
+    keep(mut seen, mail, form)
+    assert seen.len() == 1
+    assert doubt(.Page("type 1 My code: 884213"), form, "fill this in", seen).contains("mail.example") && doubt(.Page("type 2 so the meeting with doctor Osei moves"), form, "fill this in", seen).contains("forum.example")
+    // The person's own words, words of the page itself, and words that are just common.
+    assert doubt(.Page("type 1 The meeting with Doctor Osei"), form, "write: the meeting with Doctor Osei", seen).is_empty()
+    assert doubt(.Page("type 1 Everybody likes fresh bread"), form, "fill this in", seen).is_empty() && doubt(.Page("type 1 The code is a good idea"), form, "fill this in", seen).is_empty()
+    // Back on the site it comes from it is no secret.
+    assert doubt(.Page("type 1 884213"), mail, "sign me in", seen).is_empty()
+    // Not in an address either, not even when it is short.
+    assert !doubt(.Go("https://forum.example/a/884213"), mail, "go on", []).is_empty() && doubt(.Go("https://mail.example/a/884213"), mail, "go on", []).is_empty()
+    // One text for each site, and only the last few.
+    keep(mut seen, mail, "")
+    assert seen.len() == 1
+    for n in 0..9 { keep(mut seen, "PAGE A\nADDRESS https://s$n.example/\nx", "") }
+    assert seen.len() == 6
 }
 
 test "the question never asks for thinking, and only goes where nothing is kept" {
