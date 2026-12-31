@@ -31,11 +31,14 @@ if __name__ == "__main__":
     (path / "preferences.json").write_text(json.dumps({"theme": 2}))
     with Ichor("ichor:todo") as b:
         b.until("tasks", lambda s: s["tabs"] and s["tabs"][s["active"]]["url"] == "ichor:todo")
-        time.sleep(.35)
-        for words in ("Prepare the demo tomorrow !", "Send the agenda today !!", "Water the plants"):
+        # Initial layout can finish before the compositor assigns keyboard focus.
+        # Focus the visible entry and wait for each submission to reach the list.
+        seat.click(*b.where("todo_add"))
+        lines = ("Prepare the demo tomorrow !", "Send the agenda today !!", "Water the plants")
+        for count, words in enumerate(lines, 1):
             seat.type(words)
             seat.press("enter")
-        b.until("tasks written", lambda s: len(s["tasks"]) == 3)
+            b.until("task written", lambda s: len(s["tasks"]) == count)
         shot(b, "voice-add")
         mic(b, seat, "todo_add")
         time.sleep(.45)
