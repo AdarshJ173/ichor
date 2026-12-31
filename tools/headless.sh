@@ -48,9 +48,12 @@ env -u LD_LIBRARY_PATH -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS
   compositor=$!
   # Usually there within 0.2 s. A graphics card that has to wake up first can take several seconds.
   for _ in $(seq 2000); do [[ -S "$XDG_RUNTIME_DIR/wayland-0" ]] && break; sleep 0.01; done
-  [[ -S "$XDG_RUNTIME_DIR/wayland-0" ]] || {
+  # Mutter can open the socket before it owns the private input service.
+  # Wait for both instead of racing the first Seat.createSession call.
+  if [[ ! -S "$XDG_RUNTIME_DIR/wayland-0" ]] || ! gdbus wait --session --timeout=10 org.gnome.Mutter.RemoteDesktop; then
     kill -9 "$compositor" 2>/dev/null || true
-    echo "the hidden display did not start:" >&2; cat "$ICHOR_ROOT/mutter.log" >&2; exit 70; }
+    echo "the hidden display or its input service did not start:" >&2; cat "$ICHOR_ROOT/mutter.log" >&2; exit 70
+  fi
   status=0
   WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland GDK_DEBUG=no-portals "$@" || status=$?
   kill "$compositor" 2>/dev/null || true
