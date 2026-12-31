@@ -298,6 +298,7 @@ pub extern service Sys {
     fn renderer(id: u32) -> u32 = "ic_renderer"
     fn page_limit(megabytes: u32) = "ic_page_limit"
     fn watch_memory() = "ic_watch_memory"
+    fn early_sleep(on: i32) = "ic_early_sleep"
     fn memory_left() -> i32 = "ic_memory_left"
     fn memory_pretend(left: i32) = "ic_memory_pretend"
     fn view(id: u32, jar: i32, like: u32, sibling: u32, url: [u8]) = "ic_view"

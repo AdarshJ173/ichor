@@ -86,7 +86,20 @@ pub fn catalog(lines: str) -> Vec<Entry> {
 }
 
 pub fn categories() -> Vec<str> {
-    ["All flags", "Changed", "Editable", "Read-only", "Experiments", "CSS", "Media", "JavaScript", "DOM", "Network", "HTML", "Animation", "Privacy", "Security", "Other"]
+    ["All flags", "Changed", "Editable", "Read-only", "Experiments", "Ichor", "CSS", "Media", "JavaScript", "DOM", "Network", "HTML", "Animation", "Privacy", "Security", "Other"]
+}
+
+pub fn native_rows(saved: Saved) -> Vec<Entry> {
+    let rows: Vec<Entry> = []
+    for (id, title, note) in [
+        (EARLY, "Early memory saver", "When Linux reports memory pressure, sleep idle tabs below 20% available RAM instead of 12%. Keeps the tab safety checks in Settings."),
+        (PARALLEL, "Parallel downloads", "Use several connections for slow, large files when a server accepts ranges. Applies to new downloads."),
+    ] {
+        let e = Entry { id: id.clone(), title: title.clone(), note: note.clone(), group: "Ichor", stage: "Browser", normal: local_default(id) ?? false, active: saved.enabled(id) }
+        e.index()
+        rows.push(move e)
+    }
+    rows
 }
 
 /// Single passes over the index. Prefer an exact identifier even when a longer
@@ -129,4 +142,19 @@ test "feature search, safe unknown entries and a separate changed view" {
     assert find(rows, s, "", 3) == [2]
     assert find(rows, s, "webgl", 4) == [0]
     assert find(rows, s, "missing", 0).is_empty()
+}
+
+test "Ichor switches have defaults independent of the installed engine" {
+    let s = Saved {}
+    assert s.enabled(PARALLEL) && !s.enabled(EARLY)
+    s.change(PARALLEL, OFF)
+    s.change(EARLY, ON)
+    let rows = native_rows(decode(std.json.encode(s)))
+    for e in rows {
+        assert e.allowed && local_default(e.id).is_some()
+        assert e.normal == (local_default(e.id) ?? false)
+        assert e.active == s.enabled(e.id)
+    }
+    assert find(rows, s, "", 1).len() == 2
+    assert !editable("IchorUnknown")
 }

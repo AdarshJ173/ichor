@@ -6,6 +6,14 @@ pub const DEFAULT: u32 = 0
 pub const ON: u32 = 1
 pub const OFF: u32 = 2
 
+pub const PARALLEL: str = "IchorParallelDownloads"
+pub const EARLY: str = "IchorEarlyMemorySaver"
+
+/// Native defaults are independent of WebKit's feature namespace.
+pub fn local_default(id: str) -> Option<bool> {
+    if id == PARALLEL { .Some(true) } else if id == EARLY { .Some(false) } else { .None }
+}
+
 @derive(std.Json)
 pub struct Change { pub id: str, pub enabled: bool }
 
@@ -15,6 +23,14 @@ pub struct Saved { pub changes: Vec<Change> = [] }
 pub fn Saved.choice(s: Saved, id: str) -> u32 {
     for c in s.changes { if c.id == id { return if c.enabled { ON } else { OFF } } }
     DEFAULT
+}
+
+pub fn Saved.enabled(s: Saved, id: str) -> bool {
+    match s.choice(id) {
+        ON => true
+        OFF => false
+        _ => local_default(id) ?? false
+    }
 }
 
 pub fn Saved.change(mut s: Saved, id: str, choice: u32) {
@@ -38,6 +54,7 @@ pub fn decode(json: str) -> Saved {
 /// are visible but read-only until reviewed. Never pass arbitrary property names,
 /// environment variables or WebKit's security and testing switches through.
 pub fn editable(id: str) -> bool {
+    if local_default(id).is_some() { return true }
     match id {
         // Page loading, compositing, scheduling, scrolling and caching.
         "AcceleratedCompositingForFixedPosition" | "AggressiveTileRetention" | "AnimatedImageAsyncDecoding" |

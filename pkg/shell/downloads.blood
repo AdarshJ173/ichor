@@ -170,7 +170,7 @@ priv fn Browser.expect(mut b: Browser, job: u32, url: str, site: str, hidden: bo
         name: core.downloads.safe_name("", url, ""), url: if core.session.restorable(url) { url.clone() } else { "" },
         site: site.clone(), state: core.downloads.WAITING, at: gtkweb.Sys.now(),
     }
-    b.files.push(Download { number, job, file, ephemeral: hidden, tab, jar, plan: core.parallel.plan(0, 0, 0, 0) })
+    b.files.push(Download { number, job, file, ephemeral: hidden, tab, jar, tried: !b.flags.enabled(core.flags.PARALLEL), plan: core.parallel.plan(0, 0, 0, 0) })
     shell.shelf.add(b.files[b.files.len() - 1])
     shell.shelf.draw(b.files[b.files.len() - 1])
     b.count_files()

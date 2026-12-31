@@ -64,7 +64,7 @@ class Server(BaseHTTPRequestHandler):
             return
         # This file is another one from the second request on.
         body, tag = (NEW, '"new"') if name == "changed.bin" and not first else (OLD, '"old"')
-        if name == "medium.bin":
+        if name in ("medium.bin", "single.bin"):
             body = MEDIUM
         if self.headers.get("If-Range", tag) != tag or name == "whole.bin":
             span = None
@@ -85,7 +85,7 @@ class Server(BaseHTTPRequestHandler):
             piece = body[at:min(at + 50_000, end + 1)]
             self.wfile.write(piece)
             at += len(piece)
-            rate = 800_000 if name == "medium.bin" else 2 * MB
+            rate = 800_000 if body is MEDIUM else 2 * MB
             time.sleep(max(0, began + (at - start) / rate - time.monotonic()))
 
 
@@ -173,4 +173,14 @@ with serving() as url, Ichor(url + "/") as b:
     seat.click(*b.where(b.state["files"][-1], "again"))
     b.until("here after all", lambda s: s["files"][-1]["state"] == DONE)
     assert digest((FOLDER / "halt.bin").read_bytes()) == digest(OLD)
-print(f"14 MB in {fast:.1f} s over {Server.peak['big.bin']} connections instead of 7 s; no parts, two only, changed, broken, signed in and stopped passed")
+
+# Same file and bandwidth, but Ichor's parallel loader is switched off at startup.
+profile = Path(os.environ["XDG_DATA_HOME"]) / "ichor" / "flags.json"
+profile.write_text('{"changes":[{"id":"IchorParallelDownloads","enabled":false}]}')
+with serving() as url, Ichor(url + "/") as b:
+    b.loaded()
+    ask("single.bin")
+    b.until("single request", lambda s: any(f["name"] == "single.bin" and f["state"] == DONE for f in s["files"]))
+    assert Server.asked["single.bin"] == 1
+    assert digest((FOLDER / "single.bin").read_bytes()) == digest(MEDIUM)
+print(f"14 MB in {fast:.1f} s over {Server.peak['big.bin']} connections; small ranges, retries, refusal, cookies, cancel and single-connection flag passed")

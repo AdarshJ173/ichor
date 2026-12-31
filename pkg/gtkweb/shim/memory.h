@@ -1,7 +1,9 @@
 // The kernel says when programs have to wait for memory. That alone can be the fault of one program with a limit of its own,
 // so it only counts while there is really little left on this computer.
 
-enum { MEMORY_LOW = 12 };  // percent; the system starts ending programs at 10
+// This affects Ichor's response to Linux pressure events, never global VM settings.
+static int memory_low = 12;
+void ic_early_sleep(int32_t on) { memory_low = on ? 20 : 12; }
 
 static int pretended = -1;  // for tests
 
@@ -21,7 +23,7 @@ int32_t ic_memory_left(void) {
 
 static gboolean look_at_memory(gpointer unused) {
     (void)unused;
-    if (ic_memory_left() < MEMORY_LOW) push(EV_SHORT, 0, 0, 0, NULL);
+    if (ic_memory_left() < memory_low) push(EV_SHORT, 0, 0, 0, NULL);
     return G_SOURCE_CONTINUE;
 }
 

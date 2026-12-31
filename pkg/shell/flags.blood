@@ -13,6 +13,15 @@ pub struct Flags {
     pub words: str = ""
 }
 
+pub fn Flags.enabled(f: Flags, id: str) -> bool {
+    if f.bypass { return core.flags.local_default(id) ?? false }
+    f.saved.enabled(id)
+}
+
+priv fn Flags.apply_system(f: Flags) needs { gtkweb.Sys } {
+    gtkweb.Sys.early_sleep(if f.enabled(core.flags.EARLY) { 1 } else { 0 })
+}
+
 priv fn flag_catalog() -> Vec<core.flags.Entry> needs { gtkweb.Sys } {
     let buf = Vec.filled<u8>(131072, 0)
     let n = gtkweb.Sys.flag_catalog(mut buf)
@@ -27,6 +36,8 @@ priv fn flag_catalog() -> Vec<core.flags.Entry> needs { gtkweb.Sys } {
 pub fn Browser.wake_flags(mut b: Browser) needs { gtkweb.Sys } {
     if gtkweb.Sys.exists(shell.ids.FLAGS) != 0 { return }
     b.flags.items = flag_catalog()
+    let local = core.flags.native_rows(if b.flags.bypass { core.flags.Saved {} } else { b.flags.saved.clone() })
+    for i in 0..local.len() { b.flags.items.insert(i, local[i].clone()) catch { NotFound { .. } => { break } } }
     shell.flag_page.build()
     b.flag_results()
 }
@@ -144,13 +155,14 @@ priv fn Browser.save_flags(mut b: Browser, next: core.flags.Saved) needs { gtkwe
             if !r.allowed || next.choice(r.id) == b.flags.saved.choice(r.id) { continue }
             let on = value_of(r, next)
             if r.active == on { continue }
-            if gtkweb.Sys.flag_set(r.id, if on { 1 } else { 0 }) == 0 { ok = false; break }
+            if core.flags.local_default(r.id).is_none() && gtkweb.Sys.flag_set(r.id, if on { 1 } else { 0 }) == 0 { ok = false; break }
             done.push(i)
         }
     }
     if !ok || gtkweb.Sys.write_profile(FLAG_FILE, std.json.encode(next)) == 0 {
         for i in done {
             let r = b.flags.items[i]
+            if core.flags.local_default(r.id).is_some() { continue }
             let _back = gtkweb.Sys.flag_set(r.id, if r.active { 1 } else { 0 })
         }
         gtkweb.Sys.toast(if ok { "Couldn’t save flags. Check disk space and permissions." } else { "This engine did not accept the change." })
@@ -159,6 +171,7 @@ priv fn Browser.save_flags(mut b: Browser, next: core.flags.Saved) needs { gtkwe
     }
     for i in done { b.flags.items[i].active = value_of(b.flags.items[i], next) }
     b.flags.saved = next.clone()
+    b.flags.apply_system()
     b.flag_results()
 }
 
@@ -169,7 +182,9 @@ pub fn Browser.read_flags(mut b: Browser, args: Vec<str>) needs { gtkweb.Sys } {
     if gtkweb.Sys.profile_exists(FLAG_FILE) == 0 { return }
     b.flags.saved = core.flags.decode(read_profile(FLAG_FILE))
     if b.flags.bypass { return }
+    b.flags.apply_system()
     for change in b.flags.saved.changes {
+        if core.flags.local_default(change.id).is_some() { continue }
         let _applied = gtkweb.Sys.flag_set(change.id, if change.enabled { 1 } else { 0 })
     }
 }

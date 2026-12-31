@@ -62,7 +62,7 @@ pub fn Browser.short_of_memory(mut b: Browser) needs { gtkweb.Sys } {
 /// fresher a tab may be: a program that needs a lot for a minute shouldn't cost every tab.
 pub fn Browser.more_room(mut b: Browser) needs { gtkweb.Sys } {
     let left = gtkweb.Sys.memory_left()
-    if left < ENOUGH {
+    if left < (if b.flags.enabled(core.flags.EARLY) { 24 } else { ENOUGH }) {
         let now = gtkweb.Sys.ticks().to_i64()
         let rest: i64 = if left < 5 { 10_000 } else if left < 8 { 60_000 } else { 600_000 }
         let best: Option<u64> = .None

@@ -99,6 +99,20 @@ if __name__ == "__main__":
             seat.press("tab")
             seat.press("enter")
             b.until("reset all", lambda _: saved() == {})
+            # The same pressure notification should only sleep an idle page if the
+            # early threshold is enabled. Never pressure the real machine.
+            b.ask("later 20")
+            b.ask("short 18")
+            time.sleep(.25)
+            assert not any(t["rested"] for t in b.state["tabs"])
+            find(b, "early memory", "#IchorEarlyMemorySaver ")
+            choose(b, CHOICE, 1)
+            b.until("memory saver on", lambda _: saved() == {"IchorEarlyMemorySaver": True})
+            b.ask("short 18")
+            b.until("sleep at 18 percent", lambda s: any(t["rested"] for t in s["tabs"]))
+            b.ask("short 50")
+            choose(b, CHOICE, 0)
+            b.until("memory saver reset", lambda _: saved() == {})
             log = Path(b.log.name).read_text()
             assert "CRITICAL" not in log and "Gtk-WARNING" not in log and "bad interface" not in log, log
         with Ichor("--private", url) as b:
