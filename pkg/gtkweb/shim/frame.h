@@ -331,11 +331,41 @@ void ic_fullscreen(void) {
     else gtk_window_fullscreen(window);
 }
 
+static gboolean choosing_printer;
+
+static void on_print_failed(WebKitPrintOperation *job, GError *why, gpointer data) {
+    (void)job; (void)data;
+    g_autofree char *text = g_strdup_printf("Couldn’t print: %s", why->message);
+    toast(text);
+}
+
+static void on_printer(GObject *dialog, GAsyncResult *r, gpointer view) {
+    g_autoptr(WebKitWebView) web = view;
+    g_autoptr(GtkPrintSetup) how = gtk_print_dialog_setup_finish(GTK_PRINT_DIALOG(dialog), r, NULL);
+    choosing_printer = FALSE;
+    if (!how) return;
+    WebKitPrintOperation *job = webkit_print_operation_new(web);
+    webkit_print_operation_set_print_settings(job, gtk_print_setup_get_print_settings(how));
+    webkit_print_operation_set_page_setup(job, gtk_print_setup_get_page_setup(how));
+    g_signal_connect(job, "failed", G_CALLBACK(on_print_failed), NULL);
+    g_signal_connect(job, "finished", G_CALLBACK(g_object_unref), NULL);
+    webkit_print_operation_print(job);
+}
+
+// WebKit's own window for this would hold up everything else until it is closed.
 void ic_print_page(uint32_t id) {
     WebKitWebView *web = VIEW(id);
-    if (!web) return;
-    g_autoptr(WebKitPrintOperation) job = webkit_print_operation_new(web);
-    webkit_print_operation_run_dialog(job, GTK_WINDOW(UI("window")));
+    if (!web || choosing_printer) return;
+    choosing_printer = TRUE;
+    g_autoptr(GtkPrintDialog) dialog = gtk_print_dialog_new();
+    gtk_print_dialog_setup(dialog, GTK_WINDOW(UI("window")), NULL, on_printer, g_object_ref(web));
+}
+
+// A page asks to be printed. Only one that is in front may, and only once for each click or key. WebKit's own window stays
+// for these, as only WebKit knows which part of the page is meant.
+static gboolean on_print(WebKitWebView *v, WebKitPrintOperation *job, gpointer data) {
+    (void)job; (void)data;
+    return !gtk_widget_get_mapped(GTK_WIDGET(v)) || choosing_printer || pages_printed++;
 }
 
 // A bar of its own, for something in a list. Less than 0 means nobody knows how far it is.

@@ -645,6 +645,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_signal_connect(v, "notify::microphone-capture-state", G_CALLBACK(on_capture), DATA(id));
     g_signal_connect(v, "notify::display-capture-state", G_CALLBACK(on_capture), DATA(id));
     g_signal_connect(v, "web-process-terminated", G_CALLBACK(on_crashed), DATA(id));
+    g_signal_connect(v, "print", G_CALLBACK(on_print), NULL);
     g_signal_connect(v, "enter-fullscreen", G_CALLBACK(on_cinema), GINT_TO_POINTER(1));
     g_signal_connect(v, "leave-fullscreen", G_CALLBACK(on_cinema), NULL);
     put(id, v);
@@ -775,7 +776,7 @@ void ic_view_turn(uint32_t id, const uint8_t *moves, size_t n, int64_t token) {
     if (!v) { push(EV_RESULT, id, token, 0, "no such view"); return; }
     if (n) {
         // The person asked for this, so it may open a window or save a file like their own click.
-        windows_opened = files_started = 0;
+        windows_opened = files_started = apps_asked = pages_printed = 0;
         g_object_set_data(G_OBJECT(v), "ic-acted", v);
     }
     // WebKit forgets a world, and with it the numbers of things, when nothing holds on to it. A handler does.

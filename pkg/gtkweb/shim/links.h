@@ -97,8 +97,8 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolic
         return TRUE;
     }
     if (!ours(uri)) {
-        // Only something a person did may lead out of the browser.
-        if (webkit_navigation_action_is_user_gesture(a)) push(EV_OUTSIDE, ID(id), 0, 0, uri);
+        // Only something a person did may lead out of the browser, and only once.
+        if (webkit_navigation_action_is_user_gesture(a) && !apps_asked++) push(EV_OUTSIDE, ID(id), 0, 0, uri);
         webkit_policy_decision_ignore(d);
         return TRUE;
     }
