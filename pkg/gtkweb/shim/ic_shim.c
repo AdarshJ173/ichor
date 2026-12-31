@@ -530,6 +530,7 @@ static void login_moved_on(WebKitWebView *v, uint32_t id);
 
 #include "held.h"
 #include "memory.h"
+#include "awake.h"
 
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
     if (e == WEBKIT_LOAD_COMMITTED) {
@@ -539,6 +540,7 @@ static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
         g_object_set_data(G_OBJECT(v), "ic-trouble", DATA(g_object_get_data(G_OBJECT(v), "ic-trouble") == DATA(2)));
         login_moved_on(v, ID(id));
         arrive_with(v);
+        watching(v, FALSE);
     }
     push(EV_LOAD, ID(id), (int64_t)e, g_get_monotonic_time(), webkit_web_view_get_uri(v));
 }
@@ -592,7 +594,9 @@ static void on_progress(WebKitWebView *v, GParamSpec *p, gpointer id) {
 
 static void on_sound(WebKitWebView *v, GParamSpec *p, gpointer id) {
     (void)p;
-    push(EV_SOUND, ID(id), webkit_web_view_is_playing_audio(v), 0, NULL);
+    gboolean plays = webkit_web_view_is_playing_audio(v);
+    webkit_web_view_evaluate_javascript(v, plays ? "globalThis.ichorSound?.(true)" : "globalThis.ichorSound?.(false)", -1, PAGE_WORLD, NULL, NULL, NULL, NULL);
+    push(EV_SOUND, ID(id), plays, 0, NULL);
 }
 
 void ic_mute(uint32_t id, int32_t on) {
@@ -611,6 +615,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_object_set_data(G_OBJECT(v), "ic-id", DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::logins", G_CALLBACK(on_login_said), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::held", G_CALLBACK(on_held), DATA(id));
+    g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::watching", G_CALLBACK(on_watching), DATA(id));
     g_signal_connect(v, "create", G_CALLBACK(on_create), DATA(id));
     g_signal_connect(v, "close", G_CALLBACK(on_page_done), DATA(id));
     g_signal_connect(v, "decide-policy", G_CALLBACK(on_policy), DATA(id));

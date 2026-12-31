@@ -74,6 +74,7 @@ static gboolean own_up(gpointer v) {
 // Its process ended. The view can only be used again after this signal.
 static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, gpointer id) {
     push(EV_CRASHED, ID(id), (int64_t)why, 0, NULL);
+    watching(v, FALSE);
     if (why == WEBKIT_WEB_PROCESS_TERMINATED_BY_API) return;
     // A terminated process may reset its view to about:blank before the next idle.
     const char *here = g_object_get_data(G_OBJECT(v), "ic-here");

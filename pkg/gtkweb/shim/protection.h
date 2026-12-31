@@ -240,6 +240,7 @@ static WebKitUserContentManager *protected_content(void) {
     webkit_user_content_manager_add_filter(content, base_filter);
     webkit_user_content_manager_register_script_message_handler(content, "logins", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "held", PAGE_WORLD);
+    webkit_user_content_manager_register_script_message_handler(content, "watching", PAGE_WORLD);
     static const char cosmetic[] = {
 #embed "ui/cosmetic.js" suffix(,)
         0
@@ -252,7 +253,11 @@ static WebKitUserContentManager *protected_content(void) {
 #embed "ui/held.js" suffix(,)
         0
     };
-    const char *const all[] = { cosmetic, logins, held };
+    static const char watching[] = {
+#embed "ui/watching.js" suffix(,)
+        0
+    };
+    const char *const all[] = { cosmetic, logins, held, watching };
     for (guint i = 0; i < G_N_ELEMENTS(all); i++) {
         WebKitUserScript *script = webkit_user_script_new_for_world(all[i], WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
             WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, PAGE_WORLD, NULL, NULL);
