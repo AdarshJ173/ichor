@@ -52,7 +52,7 @@ pub fn decode(text: str) -> Past {
         if parts.len() != 5 || !worth(parts[3]) { continue }
         p.lines += 1
         let title = core.session.caption(parts[4])
-        let v = Visit { url: parts[3].clone(), words: words_of(parts[3], title), title, last: std.num.parse_i64(parts[0]) ?? 0, times: std.num.parse_u32(parts[1]) ?? 1, typed: std.num.parse_u32(parts[2]) ?? 0 }
+        let v = Visit { url: parts[3].clone(), words: words_of(parts[3], title), title, last: std.num.clamp(std.num.parse_i64(parts[0]) ?? 0, 0, core.session.LAST), times: std.num.parse_u32(parts[1]) ?? 1, typed: std.num.parse_u32(parts[2]) ?? 0 }
         if there.lookup_str(parts[3]) is .Some(i) { p.all[i] = v } else {
             there.insert(parts[3].clone(), p.all.len())
             p.all.push(v)
@@ -233,4 +233,7 @@ test "the file survives damage, and newer lines win" {
     assert again.all.len() == 1
     again.forget_since(0)
     assert again.all.is_empty()
+    // A time no clock ever shows must not end Ichor while somebody types.
+    let odd = decode("-9223372036854775808\t3\t1\thttps://example.org/odd\tOdd\n9223372036854775807\t3\t1\thttps://example.org/late\tLate\n")
+    assert odd.all.len() == 2 && odd.all[0].weight(1_800_000_000) > 0 && odd.all[1].weight(1_800_000_000) > 0
 }

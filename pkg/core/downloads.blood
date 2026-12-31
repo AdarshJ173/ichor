@@ -183,6 +183,9 @@ pub fn left_text(seconds: u64) -> str {
     else { "more than a day left" }
 }
 
+/// What a server says about the size of a file. No file has a petabyte, and sums of such numbers would not fit anywhere.
+pub fn believable(size: i64) -> u64 { if size > 0 && size < 1_000_000_000_000_000 { size.to_u64() } else { 0 } }
+
 /// How far a running one is. `speed` is in bytes per second, 0 when there is no telling yet.
 pub fn progress_text(got: u64, size: u64, speed: u64) -> str {
     if size == 0 || got > size { return if got == 0 { "Starting…" } else { "${size_text(got)} so far" } }

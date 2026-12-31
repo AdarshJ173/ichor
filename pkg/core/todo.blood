@@ -55,8 +55,8 @@ pub fn decode(text: str) -> Option<Shape> {
         let words = core.session.short(t.text, TEXT)
         if words.is_empty() || out.tasks.len() >= LIMIT { continue }
         let stage = if t.stage <= DONE { t.stage } else { OPEN }
-        let timed = t.ticket > 0 && t.alarm > 0 && t.alarm < 253_402_300_800 && stage != DONE
-        out.tasks.push(Task { alarm: if timed { t.alarm } else { 0 }, ticket: if timed { t.ticket } else { 0 }, id: out.next, text: words, stage, important: t.important, urgent: t.urgent, due: if t.due > 0 && t.due < 2_900_000 { t.due } else { 0 }, made: t.made, done: if stage == DONE { t.done } else { 0 } })
+        let timed = t.ticket > 0 && t.alarm > 0 && t.alarm < core.session.LAST && stage != DONE
+        out.tasks.push(Task { alarm: if timed { t.alarm } else { 0 }, ticket: if timed { t.ticket } else { 0 }, id: out.next, text: words, stage, important: t.important, urgent: t.urgent, due: if t.due > 0 && t.due < 2_900_000 { t.due } else { 0 }, made: std.num.clamp(t.made, 0, core.session.LAST), done: if stage == DONE { std.num.clamp(t.done, 0, core.session.LAST) } else { 0 } })
         out.next += 1
     }
     .Some(out)

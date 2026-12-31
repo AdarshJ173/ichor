@@ -56,6 +56,7 @@ test "sizes and times read the way people say them" {
     assert progress_text(2_400_000, 10_000_000, 1_520_000) == "2.4 MB of 10 MB  ·  5 s left"
     assert progress_text(12, 10, 1) == "12 B so far"
     assert smooth(0, 100) == 100 && smooth(100, 200) == 125
+    assert believable(5) == 5 && believable(-1) == 0 && believable(i64.MAX) == 0
 }
 
 test "the saved list is checked like anything else from disk" {

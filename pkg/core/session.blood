@@ -3,6 +3,8 @@
 namespace core.session
 
 pub const LIMIT: u64 = 512
+/// The end of the year 9999, in seconds since 1970. A later time in a file is damage, and sums with it could end Ichor.
+pub const LAST: i64 = 253_402_300_800
 pub const SPACES: u64 = 24
 /// Favorites in one grid. More than this stops being a shortcut.
 pub const STARS: u64 = 16

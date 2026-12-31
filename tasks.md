@@ -177,10 +177,10 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **"Put to sleep" on a folder ends the whole browser** when a pin in it has a preview. Same cause and same cure, `folders.blood:167`
 - [ ] **One click on a page can stack hundreds of "Open app?" questions**
   - How: one question at a time in `Browser.outside` (`links.blood`), like `asking_again` in `links.h`. Today they also share one address, so yes may open another one than shown
-- [ ] **Three downloads that claim an impossible size end the browser.** In `file_answered` (`downloads.blood:188`) a size of 2^50 or more counts as unknown
+- [x] **Three downloads that claim an impossible size end the browser.** In `file_answered` (`downloads.blood:188`) a size of 2^50 or more counts as unknown
 - [ ] **A page can hold everything up with `print()`**, even from a tab behind. Ctrl+P also stops the rest of Ichor while its window is open
   - How: answer the view's `print` signal, refuse it when the tab isn't seen or asks again without a click, and replace `run_dialog` in `frame.h` with the version that doesn't wait
-- [ ] Damaged times in `history.tsv` or `todo.json` end the browser. Limit them when reading: `core/history.blood:115`, `core/todo.blood:123`
+- [x] Damaged times in `history.tsv` or `todo.json` end the browser. Limit them when reading: `core/history.blood:115`, `core/todo.blood:123`
 
 ## 2. What gets in the way every day (from the audit of 31 December)
 
@@ -283,7 +283,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:25 | this one | **`5cb18e5` installed at 23:20.** Closing all tabs and putting a folder to sleep no longer end Ichor when link previews are open |
+| 23:25 | this one | Files that claim an impossible size, and damaged times in the history or the to-do list, no longer end Ichor |
+| 23:25 | `1f7a74a` | **`5cb18e5` installed at 23:20.** Closing all tabs and putting a folder to sleep no longer end Ichor when link previews are open |
 | 23:14 | `5cb18e5` | The audits of crashes and speed are done. Their findings are in the list, with how to fix each |
 | 23:11 | `4a02d0d` | The AI asks before it opens a file, and before words it read on one site go to another, in a field or an address. Pages can't fake its button numbers. Passwords and cards stay private when a page shows them in plain letters. New test: `lure` |
 | 23:09 | `f24395f` | This file is in the repository now, with everything another AI needs to start. `tools/land.sh` checks a commit and moves `main` |

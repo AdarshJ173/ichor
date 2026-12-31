@@ -16,8 +16,8 @@ pub fn Browser.receipts(mut b: Browser) needs { gtkweb.Sys } {
         if t.stage == core.todo.DONE || t.ticket == 0 { continue }
         let .Some(at) = items.lookup(t.ticket) else { continue }
         let r = list[at]
-        if r.done > 0 && r.done < 253_402_300_800 { t.advance(core.todo.DONE, r.done); changed = true }
-        else if r.until > t.alarm && r.until < 253_402_300_800 {
+        if r.done > 0 && r.done < core.session.LAST { t.advance(core.todo.DONE, r.done); changed = true }
+        else if r.until > t.alarm && r.until < core.session.LAST {
             let same_day = t.due == gtkweb.Sys.local_minutes(t.alarm) / 1440
             t.alarm = r.until
             if same_day { t.due = gtkweb.Sys.local_minutes(t.alarm) / 1440 }

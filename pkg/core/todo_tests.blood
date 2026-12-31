@@ -133,6 +133,8 @@ test "a saved list comes back, and a damaged one is no empty one" {
     assert odd.tasks.len() == 2 && odd.tasks[1].text == "y"
     assert odd.tasks[0].id != odd.tasks[1].id
     assert odd.tasks[0].stage == core.todo.OPEN && odd.tasks[0].due == 0
+    let never = core.todo.decode("{\"tasks\": [{\"id\": 1, \"text\": \"x\", \"stage\": 2, \"done\": 9223372036854775807, \"made\": -9223372036854775807}]}") ?? core.todo.Shape {}
+    assert never.members(core.todo.LIST, never.tasks[0].group(core.todo.LIST, TODAY) ?? 0, TODAY).len() == 1
 }
 
 test "speaking or typing a task can give it a time and a date in either order" {

@@ -185,7 +185,7 @@ priv fn Browser.file_answered(mut b: Browser, at: u64, size: i64, text: str) nee
     if parts.len() < 3 { return }
     let url = parts[0].clone()
     b.files[at].file.name = core.downloads.safe_name(parts[2], url, parts[1])
-    b.files[at].file.size = if size > 0 { size.to_u64() } else { 0 }
+    b.files[at].file.size = core.downloads.believable(size)
     b.files[at].kind = parts[1].clone()
     let page = if b.index_of(b.files[at].tab) is .Some(i) { b.tabs[i].url.clone() } else { "" }
     if b.files[at].doubt.is_empty() && core.downloads.open_to_changes(url) && (page.starts_with("https://") || core.downloads.runs(b.files[at].file.name)) {
