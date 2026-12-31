@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:18.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:21.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,9 +11,9 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Video feeds first.** Both the scroll denial and the subsequent pause refusal reproduced locally and repaired. Next: on-demand playback details, longer segmented playback and an installed check |
+| Being worked on | **Video feeds first.** Both the scroll denial and the subsequent pause refusal reproduced locally and repaired. Playback details are under the shield. Next: staggered segments, repeat the engine tests and check the installed copy |
 | Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
-| Base on GitHub | `96ff489`: scroll fix, flags, downloads and link hand-over. 86 logic and 58 UI tests passed without retries. Each new code group goes through the gate before main |
+| Base on GitHub | `1c19cfe`: play and pause repairs, flags, downloads and link hand-over. 86 logic and 58 UI tests passed without retries. Each new code group goes through the gate before main |
 | Installed on this computer | Built from `de99ba7`, at 23:29. Contains cookie isolation and the first video retention fix, not the new scroll work |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
@@ -164,7 +164,7 @@ One small tested commit per point.
 - [x] Test unmuted playback after scrolling beyond the temporary activation time. Do not use a script evaluation to start the video in this test: WebKit gives that a gesture. Run `tests/engine/playlist.py` with the packaged driver under `tools/headless.sh tools/test-sound.sh`.
 - [x] Check both direct and split-track playback, including video time and presented frames, not just advertised support. Run `tests/engine/formats.py` with the packaged driver and test sound.
 - [x] Bound resource peaks under mixed-codec scrolling. In the first scroll patch, WebKit could refuse to **pause** an audible player once activation expired. This kept removed players alive. In a 1024-descriptor test the next decode failed at clip 24. With normal headroom a 65-clip run peaked at 1767 descriptors and 507 threads. The new pause check keeps play restrictions intact and lets the normal collector release unreachable players. No forced collections or new limits. Run `tests/engine/feed.py` the same way as playlist; `CLIPS=65` for the longer test and `FEED_NOFILE=0` for normal limits.
-- [ ] Make a playback failure diagnosable on a signed-in page without exporting URLs, page contents, credentials or account data.
+- [x] Click the shield by the address during a problem. It shows a snapshot of the largest video in view, seconds buffered ahead, waits after startup and frame counters when available. The last player error on the page can belong to a preload. No polling, URLs, raw error strings or account data. A site message alone or a rejected play promise need not generate a media error.
 
 ## Flags
 
@@ -296,7 +296,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 00:18 | this one | Old installed libraries failed the wheel test. First scroll patch refused pause in the mixed feed. With only the play and pause repairs: 65/65 clips, 801 reported frames, no drops or waits, first-frame median/p95/max 11/16/18 ms, sampled peaks 463 descriptors, 203 threads and 392 MiB renderer RSS under a 1024 limit. Direct removal paused; fresh page, frame, background and reload still blocked. These are preloaded local clips, not a signed-in test |
+| 00:21 | this one | Added video details to the shield. Verified real playback, a broken file removed by the page, ignoring a page-defined function and synthetic errors, and no stale data on another tab. Tested both system and packaged engines |
+| 00:18 | `1c19cfe` | Old installed libraries failed the wheel test. First scroll patch refused pause in the mixed feed. With only the play and pause repairs: 65/65 clips, 801 reported frames, no drops or waits, first-frame median/p95/max 11/16/18 ms, sampled peaks 463 descriptors, 203 threads and 392 MiB renderer RSS under a 1024 limit. Direct removal paused; fresh page, frame, background and reload still blocked. These are preloaded local clips, not a signed-in test |
 | 00:07 | `96ff489` | Generated five offline MP4 variants (AVC, AV1 8/10-bit, VP9, HEVC), played each directly and as fragmented video alongside separate AAC. Ten first frames in 48 to 124 ms on the second run. No reported drops. The short test is not a scrolling stress test. Friday click test passed |
 | 00:05 | `080959b` | The gate stopped twice at midnight on Friday. The to-do click test incorrectly rejected a task due exactly seven days away. Check the exact next Friday, matching the tested rule in core.todo. No date behavior changed |
 | 00:03 | `c0d6745` | Rebuilt WebKit. Wheel after a play click: NotAllowedError before, frames presented after. A fresh page, iframe, background tab and reload still cannot start sound. Rejected the broader inherited-gesture switch because it failed that first check |

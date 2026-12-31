@@ -6,6 +6,7 @@ static void on_click(GtkButton *b, gpointer id);
 static void on_text(GtkEditable *e, gpointer id);
 static void on_enter(GtkEntry *e, gpointer id);
 static void sync_shade(void);
+static void read_playback(GtkWidget *, gpointer);
 void ic_css(const uint8_t *s, size_t n);
 
 #include "icons.h"
@@ -98,6 +99,7 @@ static GtkWidget *build_frame(void) {
     setup_bars();
     setup_split();
     g_signal_connect(UI("submit"), "clicked", G_CALLBACK(activate_field), NULL);
+    g_signal_connect(UI("protection"), "map", G_CALLBACK(read_playback), NULL);
     return UI("window");
 }
 
@@ -213,7 +215,34 @@ void ic_shield(uint32_t id) {
 
 static struct { uint32_t id; int32_t loading, ephemeral; char *name, *icon; } whereabouts;
 
+// Only the current opening of this popover can receive the snapshot.
+static guint playback_serial;
+static void clear_playback(void) {
+    ++playback_serial;
+    gtk_widget_set_visible(UI("playback_note"), FALSE);
+    gtk_label_set_text(GTK_LABEL(UI("playback_note")), "");
+}
+
+static void on_playback_read(GObject *o, GAsyncResult *r, gpointer serial) {
+    g_autoptr(JSCValue) result = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(o), r, NULL);
+    if (ID(serial) != playback_serial || !g_objects || VIEW(whereabouts.id) != WEBKIT_WEB_VIEW(o) ||
+        !gtk_widget_get_mapped(UI("protection")) || !result || !jsc_value_is_string(result)) return;
+    g_autofree char *note = jsc_value_to_string(result);
+    if (!note || !*note || strlen(note) > 256) return;
+    gtk_label_set_text(GTK_LABEL(UI("playback_note")), note);
+    gtk_widget_set_visible(UI("playback_note"), TRUE);
+}
+
+static void read_playback(GtkWidget *popover, gpointer data) {
+    (void)popover; (void)data;
+    clear_playback();
+    WebKitWebView *v = VIEW(whereabouts.id);
+    if (v) webkit_web_view_evaluate_javascript(v, "globalThis.ichorPlayback?.()", -1, PAGE_WORLD, NULL, NULL,
+        on_playback_read, DATA(playback_serial));
+}
+
 void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
+    if (id != whereabouts.id) clear_playback();
     whereabouts.id = id;
     whereabouts.loading = loading;
     whereabouts.ephemeral = ephemeral;

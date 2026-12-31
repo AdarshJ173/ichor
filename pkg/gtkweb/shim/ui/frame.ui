@@ -80,6 +80,7 @@
                                         <child><object class="GtkLabel" id="shield_note"><property name="xalign">0</property><property name="max-width-chars">34</property><property name="wrap">true</property><style><class name="dim-label"/></style></object></child>
                                         <child><object class="GtkButton" id="pause"><property name="tooltip-text">This tab only, until you leave the site</property></object></child>
                                         <child><object class="GtkBox" id="rights"><property name="visible">false</property></object></child>
+                                        <child><object class="GtkLabel" id="playback_note"><property name="visible">false</property><property name="xalign">0</property><property name="max-width-chars">34</property><property name="wrap">true</property><property name="selectable">true</property><style><class name="dim-label"/></style></object></child>
                                       </object>
                                     </property>
                                   </object>

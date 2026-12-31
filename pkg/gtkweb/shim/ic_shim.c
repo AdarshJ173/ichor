@@ -541,6 +541,7 @@ static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
     const char *asked = g_object_get_data(G_OBJECT(v), "ic-asked");
     if (asked && (e == WEBKIT_LOAD_COMMITTED || (e != WEBKIT_LOAD_REDIRECTED && g_strcmp0(asked, webkit_web_view_get_uri(v))))) asked_for(v, NULL);
     if (e == WEBKIT_LOAD_COMMITTED) {
+        if (whereabouts.id == ID(id)) clear_playback();
         if (g_object_get_data(G_OBJECT(v), "ic-trouble") != DATA(2)) g_object_set_data(G_OBJECT(v), "ic-retry", NULL);
         g_object_set_data(G_OBJECT(v), "ic-acted", NULL);
         g_object_set_data_full(G_OBJECT(v), "ic-here", g_strdup(webkit_web_view_get_uri(v)), g_free);

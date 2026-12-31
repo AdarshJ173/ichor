@@ -26,4 +26,50 @@
     addEventListener('visibilitychange', look);
     addEventListener('pageshow', e => { if (e.persisted) { said = false; look(); } });
     globalThis.ichorSound = on => { sound = on; look(); };
+
+    // No polling, addresses or player messages. Feeds often remove a failed
+    // element before the shield opens, so keep its error code, not the node.
+    const why = ['', 'aborted', 'network error', 'decode error', 'unsupported source'];
+    let failure = 0;
+    const waits = new WeakMap();
+    addEventListener('error', e => {
+        if (e.isTrusted && e.target instanceof HTMLVideoElement && e.target.error)
+            failure = e.target.error.code;
+    }, {capture:true, passive:true});
+    addEventListener('waiting', e => {
+        const v = e.target;
+        if (e.isTrusted && v instanceof HTMLVideoElement && !v.paused && !v.seeking && v.played.length)
+            waits.set(v, (waits.get(v) || 0) + 1);
+    }, {capture:true, passive:true});
+    addEventListener('emptied', e => { if (e.isTrusted) waits.delete(e.target); }, {capture:true, passive:true});
+
+    // Only inspect layout and counters when asked. A preloaded player
+    // below the viewport shouldn't take the place of the one in view.
+    globalThis.ichorPlayback = () => {
+        let best = 0, v;
+        const videos = document.getElementsByTagName('video');
+        for (let i = 0; i < 64 && i < videos.length; i++) {
+            const el = videos[i], r = el.getBoundingClientRect();
+            const area = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) *
+                         Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+            if (area > best) { best = area; v = el; }
+        }
+        const lines = [];
+        if (v instanceof HTMLVideoElement) {
+            const state = v.error ? why[v.error.code] || 'error' : v.ended ? 'ended' : v.paused ? 'paused' :
+                v.seeking ? 'seeking' : v.readyState < 3 ? 'buffering' : 'playing';
+            lines.push('Video: ' + state + (v.videoWidth ? '  ·  ' + v.videoWidth + ' × ' + v.videoHeight : ''));
+            if (!v.error && v.readyState) {
+                const q = v.getVideoPlaybackQuality?.(), at = v.currentTime, ranges = v.buffered;
+                let ahead = 0;
+                for (let i = 0; i < ranges.length; i++) {
+                    if (ranges.start(i) <= at && at <= ranges.end(i)) { ahead = ranges.end(i) - at; break; }
+                }
+                lines.push(ahead.toFixed(1) + ' s buffered  ·  ' + (waits.get(v) || 0) + ' waits');
+                if (q?.totalVideoFrames) lines.push(q.droppedVideoFrames + ' of ' + q.totalVideoFrames + ' frames dropped');
+            }
+        }
+        if (why[failure] && !v?.error) lines.push('Last video error on page: ' + why[failure]);
+        return lines.join('\n');
+    };
 })();
