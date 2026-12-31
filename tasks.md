@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:53.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:58.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -256,10 +256,10 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 
 ## 4. Speed: the goals not reached yet
 
-- [ ] **Heavy web apps:** 27 against Chrome's 41 in Speedometer. The biggest gap, and it sits in the engine
-- [ ] **Memory with 12 different sites:** 743 MB against Chrome's 539 MB
-- [ ] **Start:** 219 ms against Chrome's 202 to 205 ms
-- [ ] **New comparison** with Chrome, Brave and Zen, because a lot came after the last one
+- [ ] **Heavy web apps:** 27.74 against Chrome's 41.41 in Speedometer 3.1. Investigate editing and complex DOM work first
+- [ ] **Memory with 12 different sites:** 769 MiB against Chrome's 537 MiB
+- [ ] **Start:** distinguish an awake GPU from an idle one. Looking for a display clock wakes the unused GPU and adds about 800 ms before the first request
+- [x] **New comparison** with Chrome, Brave and Zen. First request and two visible frames for the same tab now measured separately
 - [ ] Rearranged engine: 5.4 % faster in one run (27.55 → 29.04) for 29 MB more memory. Not used, needs more runs. Tools are in `build/engine`, which is not in git
 - [ ] **A tab that sleeps or is closed keeps its memory for five more minutes.** Six tabs with 150 MB each: 1,224 MB before, still 1,150 MB after 275 s, 225 MB after 306 s
   - How: WebKit parks the process. When a tab goes to sleep, call `webkit_web_view_terminate_web_process` after `ic_view_keep`, but only when no other view has the same `ic-engine` number. Tried from outside: 1,325 → 1,134 MB in 1.5 s. Waking takes about 60 ms longer
@@ -305,7 +305,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 00:53 | this one | Offline host replay twice against the installed browser: 88/131 in both. All targets reached the local proxy with the shield off; all six controls passed each way. No live tracker requests |
+| 00:58 | this one | Two independent 24-row sweeps, no unreadable processes. Second sweep: paired request/frame times sum to the original measure within 0.1 ms on all rows. Ichor first request 1026 ms, then 36 ms to visible frames. Found a sleeping GPU waking during display clock discovery |
+| 00:53 | `6bb54ed` | Offline host replay twice against the installed browser: 88/131 in both. All targets reached the local proxy with the shield off; all six controls passed each way. No live tracker requests |
 | 00:40 | `88fc3c7` | WebKit skips the new-window signal on named reuse. Require a fresh action in the foreground opener, a matching WebKit gesture and a top-level navigation to bring its popup back. Normal and private identity flows passed on system and packaged WebKit, including the idle-redirect counterexample |
 | 00:34 | `a308dd4` | Missing picker and cookie choices reproduced in a local fixture. Seven checks passed after the filter change, including old cache, live updates, ads and tracking. On the real signed-out site with blocking on: both sign-in frames visible, normal Continue button opened a visible Google form. No LinkedIn-specific exception |
 | 00:29 | `a0ff1a3` | Gate passed in 199 s. Installed launcher with both bundled libraries verified in UI and renderer. On the same local feed, previous installation refused the first scroll; this one played two handoffs, paused on removal and still refused a frame |
@@ -404,13 +405,17 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 ## Last measured numbers
 
-Hidden screen, same page, middle value of several runs, version `c96932c`. **Older than everything in the log above.**
+**Installed `88fc3c7`, 1 January 2027.** Three-run medians, AMD Ryzen AI 9 365, Radeon 880M and RTX 4050, CachyOS. Identical local reading pages on hidden Wayland (1280×900), warmed isolated profiles, shuffled browser order. First page = elapsed until the page reports two visible animation frames, not first window or all tabs loaded. Memory = process tree PSS after visiting every tab. No unreadable processes. Numbers are not cold boot or public-site timings.
 
-| | First page visible | Memory, 1 tab | Memory, 12 sites | Speedometer 3.1 |
-|---|---|---|---|---|
-| **Ichor** | 219 ms | **202 MB** | 743 MB | 27.2 to 27.6 |
-| Chrome | **202 to 205 ms** | 395 to 397 MB | **539 MB** | **41.0 to 41.7** |
-| Brave | 236 ms | 404 MB | 550 MB | 39.7 |
-| Zen | 1147 ms | 642 MB | 1028 MB | not measured |
+| Browser | One page | First of 12 | One tab (MiB) | 12 sites (MiB) | [Speedometer 3.1](https://www.browserbench.org/Speedometer3.1/about.html), higher is better |
+|---|---:|---:|---:|---:|---:|
+| Ichor, packaged WebKitGTK 2.54.6 | 1032 ms | 232 ms | 228 | 769 | 27.74 |
+| Chrome 159.0.8154.112 | 201 ms | 268 ms | 391 | 537 | 41.41 |
+| Brave 1.101.68 | 256 ms | 299 ms | 405 | 547 | 39.70 |
+| Zen 1.28b | 1172 ms | 2750 ms | 571 | 995 | 34.10 |
+
+Reproduce with `tools/headless.sh 1280x900 python3 tools/compare.py --rounds 3 --tabs 12 --origins 12 --binary ~/.local/bin/ichor --out build/compare.json`. One page always ran before 12, so **power state is a confounder**, not evidence that adding tabs speeds up startup. Back-to-back Ichor launches alone: 216 ms. With the second GPU asleep, a trace showed the UI waiting in ACPI while the card resumed. Forcing a timer instead of probing vertical blank for diagnosis reduced 1043 ms to 229 ms. Do not ship that override.
+
+Separate local Speedometer run: release/3.1 `1386415`, 1360×900, 10 iterations per round, three fresh profiles per browser, alternate forward/reverse order. Rounds: Ichor 27.74 / 27.22 / 27.84, Chrome 40.82 / 41.43 / 41.41, Brave 39.65 / 40.01 / 39.70, Zen 34.10 / 33.85 / 34.76. TipTap mean time 88.1 ms versus Chrome 41.9 ms. Not a measure of video playback.
 
 **Shield, installed `88fc3c7`.** Two local replays of the 131 hosts from the [D3ward test script](https://d3ward.com/js/adblock.js), 1 January 2027. Each uses isolated profiles, an HTTP HEAD to a fixed path and a local proxy in a network namespace with loopback only. All 131 arrived with the shield off, and all 6 neutral controls arrived in both modes. **88/131 (67.2%)** did not arrive with the shield on: ads 18/20, analytics 29/30, error trackers 6/6, social trackers 13/20, mixed 5/20, device vendors 17/35. This is not the [live test](https://d3ward.com/adblock), not a share of ads blocked in normal use, and not a broad site-breakage test.

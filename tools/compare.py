@@ -101,11 +101,14 @@ def terminate(proc):
 
 
 def run_one(browser, seat, count, binary, home, warmup=False, origins=1):
-    seen = {}
+    requests, seen = {}, {}
+    def reading(req):
+        requests.setdefault(req.path, time.perf_counter())
+        return HTML
     def painted(req):
-        seen.setdefault(req.path, time.perf_counter())
+        seen.setdefault(req.path.removeprefix("/paint"), time.perf_counter())
         return 204, {}, ""
-    items = {f"/{i}": HTML for i in range(count)}
+    items = {f"/{i}": reading for i in range(count)}
     items.update({f"/paint/{i}": painted for i in range(count)})
     env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home/".config"),
                XDG_DATA_HOME=str(home/".local/share"), XDG_CACHE_HOME=str(home/".cache"),
@@ -123,7 +126,10 @@ def run_one(browser, seat, count, binary, home, warmup=False, origins=1):
             if not seen:
                 raise RuntimeError(f"No visible frame. Exit {proc.poll()}, requests {[log[:10] for _, log in sites]}. " +
                                    (home / "run.log").read_text(errors="replace")[-650:])
-            first = min(seen.values()) - start
+            # Attribute both portions to the same tab, even when a browser
+            # fetches the background tabs before it displays the selected one.
+            path, frame = min(seen.copy().items(), key=lambda item: item[1])
+            request = requests[path]
             time.sleep(.6)
             flips = 0
             while len(seen) < count and flips < count + 3:
@@ -136,7 +142,8 @@ def run_one(browser, seat, count, binary, home, warmup=False, origins=1):
             if len(seen) < count:
                 raise RuntimeError(f"Only {len(seen)} out of {count} tabs acknowledged visible frames")
             time.sleep(1 if warmup else 2)
-            return dict(browser=browser, tabs=count, origins=origins, first_page_ms=round(first * 1000, 1),
+            return dict(browser=browser, tabs=count, origins=origins, first_page_ms=round((frame - start) * 1000, 1),
+                        request_ms=round((request - start) * 1000, 1), request_to_frame_ms=round((frame - request) * 1000, 1),
                         visible=len(seen), **total_memory(proc))
         finally:
             terminate(proc)
@@ -184,7 +191,7 @@ def main():
         for tabs in sorted({1, args.tabs}):
             data = [r for r in result if r["browser"] == name and r["tabs"] == tabs]
             print(name, tabs, {k: statistics.median(r[k] for r in data) if all(r[k] is not None for r in data)
-                               else None for k in ("first_page_ms", "pss_mib")})
+                               else None for k in ("first_page_ms", "request_ms", "request_to_frame_ms", "pss_mib")})
 
 
 if __name__ == "__main__":
