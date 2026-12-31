@@ -1,6 +1,7 @@
 // An ordinary WebKitGTK web process extension, inside WebKit's sandbox.
 // No connections, filesystem access, or calls into the UI on the request path.
 #include <webkit/webkit-web-process-extension.h>
+#include <sys/resource.h>
 #include "engine.h"
 #include "../pkg/gtkweb/shim/lists.h"
 
@@ -238,6 +239,14 @@ static void created(WebKitWebProcessExtension *ext, WebKitWebPage *page, gpointe
 }
 
 G_MODULE_EXPORT void webkit_web_process_extension_initialize_with_user_data(WebKitWebProcessExtension *extension, GVariant *lists) {
+    // A handful of preloaded videos can need hundreds of DMA buffers,
+    // pipes and sockets per page. Give this renderer headroom during a
+    // handoff. Never change the system limit or the limits of other apps.
+    struct rlimit files;
+    if (!getrlimit(RLIMIT_NOFILE, &files) && files.rlim_cur < 4096 && files.rlim_cur < files.rlim_max) {
+        files.rlim_cur = MIN((rlim_t)4096, files.rlim_max);
+        setrlimit(RLIMIT_NOFILE, &files);
+    }
     if (lists && g_variant_is_of_type(lists, G_VARIANT_TYPE("(sss)"))) {
         const char *open, *calls;
         g_variant_get(lists, "(&s&ss)", &open, &calls, &published);
