@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:05.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:07.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -14,7 +14,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | Being worked on | **Video feeds first.** Reproduced an audible playback denial after a real click, fixed in the bundled engine. Next: measure stalls under mixed-codec churn, check other causes of missing video, then install |
 | Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
 | Base on GitHub | `9ccb292`: flags, downloads, link hand-over. 86 logic and 58 UI tests passed without retries. Each new code group goes through the gate before main |
-| Installed on this computer | Built from `de99ba7` with the repaired engine, at 23:29: the fixes for artifacts and Reels, all safety fixes and all seven crash fixes. It needs a full restart of Ichor |
+| Installed on this computer | Built from `de99ba7`, at 23:29. Contains cookie isolation and the first video retention fix, not the new scroll work |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
 **The two problems that started this**
@@ -24,7 +24,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | Claude artifacts don't show on the Claude website | The artifact's frame never got its sign-in cookie, because the engine blocks all cookies of embedded sites | Fixed in our repaired engine: embedded sites get their own cookies, separate for each site they are embedded in. Works on test pages. **Not yet tried with a real sign-in** |
 | Instagram Reels lag and some show a player error | Earlier memory retention was fixed. The owner still saw playback errors on that engine. In a local feed the browser denied playback of a new unmuted video after a scroll even with data loaded | The new engine carries a media interaction to the next video in the same foreground document. This fixes the local repro, **not yet verified as the cause of those specific Reels** |
 
-To get them: quit Ichor completely, open it again.
+After an install: quit Ichor completely, open it again.
 
 ---
 
@@ -162,7 +162,8 @@ One small tested commit per point.
 ## Video feeds (latest owner priority)
 
 - [x] Test unmuted playback after scrolling beyond the temporary activation time. Do not use a script evaluation to start the video in this test: WebKit gives that a gesture. Run `tests/engine/playlist.py` with the packaged driver under `tools/headless.sh tools/test-sound.sh`.
-- [ ] Measure mixed-codec feeds and split audio/video, including first-frame latency, stalls and drops.
+- [x] Check both direct and split-track playback, including video time and presented frames, not just advertised support. Run `tests/engine/formats.py` with the packaged driver and test sound.
+- [ ] Bound resource peaks under mixed-codec scrolling. A test limited to 1024 open descriptors failed to decode on clip 24. With a higher limit the same feed periodically released groups of players, but reached 1767 descriptors and 507 threads in 65 clips.
 - [ ] Make a playback failure diagnosable on a signed-in page without exporting URLs, page contents, credentials or account data.
 
 ## Flags
@@ -295,7 +296,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 00:05 | this one | The gate stopped twice at midnight on Friday. The to-do click test incorrectly rejected a task due exactly seven days away. Check the exact next Friday, matching the tested rule in core.todo. No date behavior changed |
+| 00:07 | this one | Generated five offline MP4 variants (AVC, AV1 8/10-bit, VP9, HEVC), played each directly and as fragmented video alongside separate AAC. Ten first frames in 48 to 124 ms on the second run. No reported drops. The short test is not a scrolling stress test. Friday click test passed |
+| 00:05 | `080959b` | The gate stopped twice at midnight on Friday. The to-do click test incorrectly rejected a task due exactly seven days away. Check the exact next Friday, matching the tested rule in core.todo. No date behavior changed |
 | 00:03 | `c0d6745` | Rebuilt WebKit. Wheel after a play click: NotAllowedError before, frames presented after. A fresh page, iframe, background tab and reload still cannot start sound. Rejected the broader inherited-gesture switch because it failed that first check |
 | 23:55 | `9ccb292` | 557 entries here. Verified an idle tab sleeps at a controlled 18% only with early memory saver, and a 3 MB file uses one successful request with parallel loading off. `a6e8f10` reached main after 58 UI tests (names and parallel repeated) |
 | 23:52 | `a6e8f10` | In a local 3 MB transfer, 21 requests (smallest 2 bytes) became 5 (smallest 319,064 bytes); 2.50 s to 1.85 s in one run. Actual contents verified. Added a range-size regression and a Blood test. |
