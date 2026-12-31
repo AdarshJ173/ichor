@@ -19,6 +19,9 @@ pub struct Browser {
     pub batch: u64 = 0
     /// Somebody looks every minute which tabs could sleep.
     pub napping: bool = false
+    /// The computer is short of memory: tabs are going to sleep one by one, so many so far.
+    pub making_room: bool = false
+    pub roomed: u64 = 0
     /// The tabs Ctrl+Tab goes through while Ctrl is held, where it is, and when that one was used before.
     pub walk: Vec<u32> = []
     pub walk_at: u64 = 0
@@ -329,6 +332,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_TURNED => b.turn(ev.a != 0)
         gtkweb.EV_WANT => b.wanted(ev, text)
         gtkweb.EV_LOGIN => b.login_heard(ev, text)
+        gtkweb.EV_SHORT => b.short_of_memory()
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
         gtkweb.EV_CLOSED => { b.closed_window(ev.id) }
         gtkweb.EV_TOGGLE => {
@@ -372,6 +376,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
         TODO_SETTLE => b.todo_settle()
         TODO_DAY => b.todo_next_day()
         NAPS => b.take_naps()
+        ROOM => b.more_room()
         LATE => b.ai_late()
         VISITS => b.save_visits()
         _ => ()
@@ -519,7 +524,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         gtkweb.EV_OPEN => { if ev.b == gtkweb.PEEK { b.peek(at, text) } else { b.follow(at, ev.a.to_u32(), ev.b & gtkweb.BEHIND != 0, text) } }
         gtkweb.EV_SHUT => { b.done(at) }
         gtkweb.EV_OUTSIDE => { b.outside(at, text) }
-        gtkweb.EV_RESULT => { if ev.a == ARTICLE || ev.a == READING { b.read_heard(at, ev.a, text) } else if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a == HOLDS && ev.b != 0 { b.nap(at, text) } else if ev.a < SEEN { b.ai_saw((SEEN - ev.a).to_u32(), ev.b != 0, text) } }
+        gtkweb.EV_RESULT => { if ev.a == ARTICLE || ev.a == READING { b.read_heard(at, ev.a, text) } else if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a < SEEN { b.ai_saw((SEEN - ev.a).to_u32(), ev.b != 0, text) } }
         gtkweb.EV_CRASHED => {
             b.tabs[at].crashed = true
             b.tabs[at].loading = false

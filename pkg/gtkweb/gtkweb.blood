@@ -75,6 +75,8 @@ pub const EV_CALLED: u32 = 45
 pub const EV_REFRESHED: u32 = 46
 /// Names and passwords, never the passwords themselves: `a` is one of the `LOGIN_` words.
 pub const EV_LOGIN: u32 = 47
+/// The computer runs out of memory.
+pub const EV_SHORT: u32 = 48
 /// The person left the field.
 pub const LOGIN_AWAY: i64 = 0
 /// They are in a field Ichor knows something for: on the first line where it is over the page and how big that is, then
@@ -288,6 +290,9 @@ pub extern service Sys {
     fn blocked(id: u32) -> i64 = "ic_blocked"
     fn renderer(id: u32) -> u32 = "ic_renderer"
     fn page_limit(megabytes: u32) = "ic_page_limit"
+    fn watch_memory() = "ic_watch_memory"
+    fn memory_left() -> i32 = "ic_memory_left"
+    fn memory_pretend(left: i32) = "ic_memory_pretend"
     fn view(id: u32, jar: i32, like: u32, sibling: u32, url: [u8]) = "ic_view"
     fn adopt(id: u32, token: u32) -> i32 = "ic_adopt"
     fn refuse(token: u32) = "ic_refuse"

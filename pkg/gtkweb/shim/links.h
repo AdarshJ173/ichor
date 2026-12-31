@@ -66,6 +66,7 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolic
         webkit_policy_decision_ignore(d);
         return TRUE;
     }
+    if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) note_form(v, a);
     if (webkit_navigation_action_get_navigation_type(a) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED) return FALSE;
     guint button = webkit_navigation_action_get_mouse_button(a), mods = webkit_navigation_action_get_modifiers(a);
     if (button == GDK_BUTTON_PRIMARY && (mods & (GDK_ALT_MASK | GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == GDK_ALT_MASK) {

@@ -3,11 +3,12 @@ namespace shell
 
 pub const NAPS: u32 = 18
 priv const LOOK_MS: u32 = 60_000
-/// Marks the answer to whether a page has something to lose.
-pub const HOLDS: i64 = -2
 
-/// A page with typed words that were never sent stays awake. So does one whose frame was used last: its words can't be seen from here.
-priv const ASK: str = "!!document.querySelector('iframe, frame, [contenteditable]:not([contenteditable=false])') || [...document.querySelectorAll('input,textarea')].some(e => e.type != 'hidden' && (e.type == 'checkbox' || e.type == 'radio' ? e.checked != e.defaultChecked : e.value != e.defaultValue)) || [...document.querySelectorAll('option')].some(e => e.selected != e.defaultSelected && e.closest('select')?.selectedIndex > 0)"
+/// While the computer is short of memory: the time a tab's process gets to give its memory back before the next one goes,
+/// and the percentage that is enough.
+pub const ROOM: u32 = 21
+priv const ROOM_MS: u32 = 700
+priv const ENOUGH: i32 = 16
 
 /// The tab in front goes to the back.
 pub fn Browser.step_back(mut b: Browser) needs { gtkweb.Sys } {
@@ -29,30 +30,56 @@ pub fn Browser.watch_naps(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.take_naps(mut b: Browser) needs { gtkweb.Sys } {
     b.napping = false
     if b.prefs.nap == 0 { return }
-    let now = gtkweb.Sys.ticks()
+    let now = gtkweb.Sys.ticks().to_i64()
     let awake = false
     for i in 0..b.tabs.len() {
         let t = b.tabs[i]
         if !t.live || t.ephemeral || t.own() || b.in_sight(t.key) || t.kind != core.session.TAB { continue }
-        awake = true
-        if !b.can_nap(i, now) { continue }
-        gtkweb.Sys.view_eval(t.view(), "io.ichor.shell", ASK, HOLDS)
+        if now >= t.left + b.prefs.nap.to_i64() * 60_000 && b.can_rest(i) { b.sleep(i) } else { awake = true }
     }
     if awake { b.watch_naps() }
 }
 
-priv fn Browser.can_nap(b: Browser, at: u64, now: u64) -> bool needs { gtkweb.Sys } {
+/// Nobody sees it, and nothing in it would be lost: no words somebody typed, no sound, call, download or AI at work.
+priv fn Browser.can_rest(b: Browser, at: u64) -> bool needs { gtkweb.Sys } {
     let t = b.tabs[at]
-    if b.prefs.nap == 0 || t.kind != core.session.TAB || t.ephemeral || !t.live || t.own() || b.in_sight(t.key) || b.ai_works(t.key) { return false }
-    if t.scripted || t.loading || t.crashed || !t.arrived || now.to_i64() < t.left + b.prefs.nap.to_i64() * 60_000 { return false }
+    if !t.live || t.own() || t.ephemeral || t.kind == core.session.PEEK || b.in_sight(t.key) || b.ai_works(t.key) { return false }
+    if t.scripted || t.loading || t.crashed || !t.arrived { return false }
     for child in b.tabs { if child.from == t.key && child.scripted && child.live { return false } }
     for file in b.files { if file.tab == t.key && file.busy() { return false } }
     gtkweb.Sys.busy(t.view()) == 0
 }
 
-/// The page has answered. In the meantime somebody may have looked at it.
-pub fn Browser.nap(mut b: Browser, at: u64, holds: str) needs { gtkweb.Sys } {
-    if holds == "false" && b.can_nap(at, gtkweb.Sys.ticks()) { b.sleep(at) }
+/// The computer runs out of memory, so tabs behind the one in front go to sleep until there is enough again.
+pub fn Browser.short_of_memory(mut b: Browser) needs { gtkweb.Sys } {
+    if b.making_room || !b.prefs.room { return }
+    b.making_room = true
+    b.roomed = 0
+    b.more_room()
+}
+
+/// The one nobody looked at for longest goes first, and open tabs before pins and favorites. The less there is left, the
+/// fresher a tab may be: a program that needs a lot for a minute shouldn't cost every tab.
+pub fn Browser.more_room(mut b: Browser) needs { gtkweb.Sys } {
+    let left = gtkweb.Sys.memory_left()
+    if left < ENOUGH {
+        let now = gtkweb.Sys.ticks().to_i64()
+        let rest: i64 = if left < 5 { 10_000 } else if left < 8 { 60_000 } else { 600_000 }
+        let best: Option<u64> = .None
+        for i in 0..b.tabs.len() {
+            if now < b.tabs[i].left + rest || !b.can_rest(i) { continue }
+            if best is .Some(j) { if (b.tabs[i].kind != core.session.TAB, b.tabs[i].seen) >= (b.tabs[j].kind != core.session.TAB, b.tabs[j].seen) { continue } }
+            best = .Some(i)
+        }
+        if best is .Some(i) {
+            b.sleep(i)
+            b.roomed += 1
+            gtkweb.Sys.timer(ROOM, ROOM_MS)
+            return
+        }
+    }
+    b.making_room = false
+    if b.roomed != 0 { gtkweb.Sys.toast("Memory was running out. ${if b.roomed == 1 { "1 tab sleeps" } else { "${b.roomed} tabs sleep" }} until you open ${if b.roomed == 1 { "it" } else { "them" }}.") }
 }
 
 /// Ctrl+Tab through the tabs in the order they were used, for as long as Ctrl is held.

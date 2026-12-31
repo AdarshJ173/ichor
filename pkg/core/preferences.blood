@@ -39,6 +39,8 @@ pub struct Settings {
     pub jump: bool = false
     /// Minutes until a tab nobody looks at goes to sleep, or 0.
     pub nap: u32 = 0
+    /// They also do when this computer runs out of memory.
+    pub room: bool = true
     pub share_renderer: bool = true
     /// Ctrl+Tab goes by last use.
     pub recent: bool = false
@@ -91,6 +93,7 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Bottom => bit(s.bottom)
         .Jump => bit(s.jump)
         .Nap => s.nap
+        .Room => bit(s.room)
         .ShareRenderer => bit(s.share_renderer)
         .Recent => bit(s.recent)
         .Notices => s.notices
@@ -126,6 +129,7 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Bottom => { s.bottom = on }
         .Jump => { s.jump = on }
         .Nap => { s.nap = value }
+        .Room => { s.room = on }
         .ShareRenderer => { s.share_renderer = on }
         .Recent => { s.recent = on }
         .Notices => { s.notices = value }

@@ -3,7 +3,7 @@
 ///
 /// It connects to a Unix socket the test already listens on, then reads one command per line and answers each
 /// with one line of JSON: `state`, `shot PATH`, `eval JS`, `open URL`, `show N`,
-/// `where ID`, `later MINUTES`, `turn "MOVES"`, `rehearse`, `asked`, `answer {"ticket":N,"json":"TEXT"}`, `quit`.
+/// `where ID`, `later MINUTES`, `short PERCENT`, `limit MEGABYTES`, `turn "MOVES"`, `rehearse`, `asked`, `answer {"ticket":N,"json":"TEXT"}`, `quit`.
 namespace drive
 
 priv const WIRE: u32 = 12
@@ -123,6 +123,8 @@ priv fn obey(mut b: shell.Browser, mut asked: Vec<Asked>, marks: Marks, line: st
     // Pages may take only so many megabytes. Has to come before the first one.
     if line.starts_with("limit ") { gtkweb.Sys.page_limit(std.json.decode<u32>(line[6..]) ?? 0); return .Some("{\"ok\":true}") }
     if line == "pretend" { gtkweb.Sys.pretend(); return .Some("{\"ok\":true}") }
+    // As if this computer had only so many percent of its memory left.
+    if line.starts_with("short ") { gtkweb.Sys.memory_pretend(std.json.decode<i32>(line[6..]) ?? 100); return .Some("{\"ok\":true}") }
     // Lets time pass for the tabs behind, in minutes.
     if line.starts_with("later ") {
         // A three-hour test should work even one minute after boot.

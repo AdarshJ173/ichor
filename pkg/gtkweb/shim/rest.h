@@ -28,10 +28,12 @@ int32_t ic_view_resume(uint32_t id) {
     return here != NULL;
 }
 
-// Whether something goes on in a page that must not just end: sound, or a camera, microphone or screen it uses.
+// Whether something goes on in a page that must not just end: typed words, an answer to a form, sound, or a camera, microphone
+// or screen it uses.
 int32_t ic_busy(uint32_t id) {
     WebKitWebView *v = VIEW(id);
-    return v && (webkit_web_view_is_playing_audio(v) ||
+    return v && (g_object_get_data(G_OBJECT(v), "ic-held") || g_object_get_data(G_OBJECT(v), "ic-sent") ||
+                 webkit_web_view_is_playing_audio(v) ||
                  webkit_web_view_get_camera_capture_state(v) != WEBKIT_MEDIA_CAPTURE_STATE_NONE ||
                  webkit_web_view_get_microphone_capture_state(v) != WEBKIT_MEDIA_CAPTURE_STATE_NONE ||
                  webkit_web_view_get_display_capture_state(v) != WEBKIT_MEDIA_CAPTURE_STATE_NONE);
