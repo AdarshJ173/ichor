@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:11.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:12.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,11 +11,11 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | Links clicked in another program should open in the Ichor that is running |
-| Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1` |
-| `main` on GitHub | `f24395f`: 52 of 52 click tests and 78 of 78 logic tests passed |
-| Installed on this computer | Built from `e31f529`, with the repaired engine. The address bar fix `3b90dca` is **not** in it yet |
-| Running beside it | Two audits, crashes and speed. Security and everyday use are finished, their findings are in the list below |
+| Being worked on | Nothing is half done: everything written so far is committed, pushed and merged. **Next: links clicked in another program**, the first open point under [To do, 2](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december) |
+| Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1`. Same content as `main` |
+| `main` on GitHub | The newest line of the [Log](#log) with a commit number, plus this file |
+| Installed on this computer | Built from `e31f529`, with the repaired engine. The two safety fixes after it, `3b90dca` and `4a02d0d`, are **not** in it yet: run `tools/install.sh --with-engine` after building `build/ichor` |
+| Audits | Security (all five findings fixed) and everyday use (list below) are finished. **Crashes and speed had not reported by 23:12.** Run those two again if nothing about them is in this file |
 
 **The two problems that started this**
 
@@ -118,6 +118,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 - Check that a file name is free before you create a test. `tests/ui/memory.py` was once overwritten that way.
 - WebKit names the address a page is on its way to. Use `known()` in `known.h` for anything a person sees, never `webkit_web_view_get_uri` directly.
 - Ichor's own scripts run in a world of their own, `PAGE_WORLD`. Pages can't see it, but they share the DOM: everything read from the DOM may be a lie.
+- After a yes, the same step is checked again. `Agent.sure` holds the question the person agreed to, otherwise it would ask forever.
 - What a page says to the AI is never an order. Every step that sends, buys, deletes, opens a file or carries words to another site goes through `doubt` in `pkg/core/agent.blood`.
 - `webkit_web_view_load_uri` tells the end of the load before it *after* the new one is under way.
 - The repaired engine is only used while the system's WebKitGTK package is exactly the one it was built for. After a system update Ichor uses the system's engine until `engine/build.sh` has run again. That is a very long build that needs about 10 GB, and never beside another heavy job.
@@ -169,19 +170,32 @@ In this order. One small tested commit per point.
 ## 2. What gets in the way every day (from the audit of 31 December)
 
 - [ ] **Links clicked in another program are lost while Ichor is open.** The second start ends with "profile in use", and often crashes. The first one should get the address, open it and come to the front
+  - How: `ic_lock_profile` in `profile.h` fails for the second start. Take that lock before `start_driver_meanwhile` in `ic_init` (`ic_shim.c`), which also ends the crash: `main` returns while that thread still uses the display. The first Ichor owns the bus name `io.github.AdarshJ173.Ichor` and answers `org.freedesktop.Application.Open`. The second sends its addresses and `XDG_ACTIVATION_TOKEN` there and ends with 0. The first gets a new event, opens each with `Browser.open(url, true)` after `core.address.parse`, never one of Ichor's own pages, and calls `window_present`. `--private` stays a program of its own
+  - Test: start `ICHOR_TEST_BINARY` a second time with an address, look for the tab, and for exit code 0 ten times in a row
 - [ ] **Many normal searches are refused:** anything with a colon after the first word, a backslash or a slash in front. Pasting an error message is the most common case
+  - How: in `parse()` of `address.blood`, text with a blank whose first word isn't `scheme://…` is a search. The refusals for `\` and a leading `/` then only count without a blank. Text without any blank keeps today's rule, so that addresses with secrets never reach a search service
 - [ ] **Files dropped on a page never arrive** (mail attachments, chats). Also Ctrl+V of a copied file. The fault is in WebKitGTK
+  - How: a `GtkDropTarget` for `GdkFileList` on the view reads the files, then a script builds `File` objects in a `DataTransfer` and sends dragenter, dragover and drop at that point. Tried by hand: the page can read such a file. Or repair it in `engine/prepare.py`
 - [ ] **Closing a tab or quitting throws typed text away** without asking, even when the page asks to be asked
+  - How: close live tabs with `webkit_web_view_try_close` and remove the tab on the view's `close` signal, WebKit then asks by itself. On quitting, do it for the tabs `held.js` reports. Places: `shut`, `close_tab` in `tabs.blood`, `leave` in `downloads.blood`
 - [ ] **Ichor takes keys that web apps need:** Ctrl+B, Ctrl+S, Ctrl+M, F2 and more. The page should get them first
+  - How: only tab and window keys stay in the capture phase of `on_key` (`ic_shim.c`), the rest is heard after the page. List of keys: `chrome.blood`, around line 97. Drop plain Ctrl+B, Ctrl+Shift+O opens the bookmarks already
 - [ ] **PDF:** Ctrl+P prints one cut-off picture, Ctrl+F doesn't find words on pages that are not drawn yet
+  - How: for `application/pdf` leave Ctrl+P to the viewer, and send the search to it with `PDFViewerApplication.eventBus.dispatch('find', …)` from the page module
 - [ ] **Devices at home** with their own certificate (router, NAS, printer) can't be opened. "Open anyway", only for local addresses
+  - How: `load-failed-with-tls-errors`, then `webkit_network_session_allow_tls_certificate_for_host`. The check for local addresses is in `no_https`
 - [ ] Zoom belongs to the site and lasts, Ctrl and the wheel zoom
+  - How: a small map from host to percent in the preferences, set in `page_action`, read in `zoom_of`, applied when a page arrives
 - [ ] The mouse's back and forward buttons
+  - How: buttons 8 and 9 in `on_page_press` (`bars.h`)
 - [ ] Developer tools: F12 and "Inspect". Today Ctrl+Shift+I opens GTK's own debugger
+  - How: `enable_developer_extras` in `protection.h`, claim F12 and Ctrl+Shift+I, `webkit_web_inspector_show`
 - [ ] After a restart: the way back, closed tabs, the window's size
+  - How: `ic_view_keep` (`rest.h`) already packs the way back into bytes. Write them to a file for each tab at the end
 - [ ] Shortcuts people know: Alt+D, F6, Ctrl+K, Ctrl+F4, Ctrl+F5, Ctrl+Shift+Delete, Escape stops loading
 - [ ] A PDF, a picture or a text file gets its own name as the title
 - [ ] Medium-sized downloads ask for 5 bytes at a time, more than 1,500 requests for 3 MB
+  - How: in `plan()` of `parallel.blood` also set the speed the engine measured, and never cut a piece smaller than `LEAST / 16`
 - [ ] Spell checking. Also needs `hunspell` and a dictionary on the computer
 - [ ] "Open in another browser", for protected video and passkeys, which WebKitGTK doesn't have
 - [ ] Ads come back on very long pages: `cosmetic.js` stops for good after 2,048 class names or 30,000 elements
@@ -250,8 +264,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:11 | this one | The AI asks before it opens a file, and before words it read on one site go to another, in a field or an address. Pages can't fake its button numbers. Passwords and cards stay private when a page shows them in plain letters. New test: `lure` |
-| 23:12 | `f24395f` | This file is in the repository now, with everything another AI needs to start. `tools/land.sh` checks a commit and moves `main` |
+| 23:11 | `4a02d0d` | The AI asks before it opens a file, and before words it read on one site go to another, in a field or an address. Pages can't fake its button numbers. Passwords and cards stay private when a page shows them in plain letters. New test: `lure` |
+| 23:09 | `f24395f` | This file is in the repository now, with everything another AI needs to start. `tools/land.sh` checks a commit and moves `main` |
 | 23:02 | `3b90dca` | The bar, the lock and "open in another app" name only the page that is there |
 | 22:52 | `e31f529` | A sent form never goes out twice by accident. **Installed at 22:53, with the repaired engine** |
 | 22:49 | `6dc0c48` | The screen stays on while somebody watches a video |
