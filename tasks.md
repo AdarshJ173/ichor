@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:40.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:53.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,10 +11,10 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Sign-in and consent.** Repaired hidden identity and cookie controls. A second click can now bring an existing provider window back. Check that a blank window can recover without replaying a form |
+| Being worked on | **Performance and protection.** Measure startup by stage, memory per site, web apps and shield coverage. Make changes against a control, without relaxing the sandbox, site separation, ad blocking or login checks |
 | Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
-| Base on GitHub | `a308dd4`: 86 logic tests, 1727 cookie checks and 60 UI tests passed. Packaged engine suite green on `a0ff1a3`. Each new code group goes through the gate before main |
-| Installed on this computer | Built from `a308dd4` at 00:36. Includes the consent and picker repairs, video, shield details and flags. Desktop entry verified under a separate home |
+| Base on GitHub | `88fc3c7`: 86 logic tests, 1727 cookie checks and 61 UI tests passed with no retries. Packaged engine suite green on `a0ff1a3`. Functional checks, not an independent security rating |
+| Installed on this computer | Built from `88fc3c7` at 00:43. Includes consent, sign-in window reuse, video, shield details and flags. Quit completely and reopen to use the new build |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
 **The two problems that started this**
@@ -99,6 +99,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 | Install for this user | `tools/install.sh --with-engine` | |
 | Test the installed copy | `tools/headless.sh python3 tests/ui/installed.py ~/.local/share/applications/io.github.AdarshJ173.Ichor.desktop` | |
 | Compare with other browsers | `tools/headless.sh 1280x900 python3 tools/compare.py --rounds 3 --tabs 12 --origins 12` | |
+| Replay host rules offline | Pipe a JSON object of group names to hostname arrays into `tools/headless.sh bwrap --dev-bind / / --unshare-net -- python3 tools/block-score.py ~/.local/bin/ichor` | |
 
 ## How to work
 
@@ -244,7 +245,8 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [ ] **Passwords, part 2:** suggest strong passwords, import from a CSV file
 - [ ] **To-do:** Delete key on a task, Ctrl+Z to undo
 - [ ] **Downloads:** drag a finished file out of the list
-- [ ] **Ad blocker score** on public test pages. Also "turn off your ad blocker" walls, and harmless stand-ins for blocked scripts (`$redirect` rules)
+- [x] **Offline host coverage** with the shield on and off and independent neutral controls. See [numbers](#last-measured-numbers).
+- [ ] Full ad-block tests including paths, scripts, cosmetics and breakage on real sites. Also "turn off your ad blocker" walls and harmless stand-ins for blocked scripts (`$redirect` rules)
 - [ ] **YouTube:** the video sometimes starts 4 to 9 seconds late because the server holds it back. Shorten it, or say so in the player
 
 **Something new, one of these**
@@ -303,7 +305,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 00:40 | this one | WebKit skips the new-window signal on named reuse. Require a fresh action in the foreground opener, a matching WebKit gesture and a top-level navigation to bring its popup back. Normal and private identity flows passed on system and packaged WebKit, including the idle-redirect counterexample |
+| 00:53 | this one | Offline host replay twice against the installed browser: 88/131 in both. All targets reached the local proxy with the shield off; all six controls passed each way. No live tracker requests |
+| 00:40 | `88fc3c7` | WebKit skips the new-window signal on named reuse. Require a fresh action in the foreground opener, a matching WebKit gesture and a top-level navigation to bring its popup back. Normal and private identity flows passed on system and packaged WebKit, including the idle-redirect counterexample |
 | 00:34 | `a308dd4` | Missing picker and cookie choices reproduced in a local fixture. Seven checks passed after the filter change, including old cache, live updates, ads and tracking. On the real signed-out site with blocking on: both sign-in frames visible, normal Continue button opened a visible Google form. No LinkedIn-specific exception |
 | 00:29 | `a0ff1a3` | Gate passed in 199 s. Installed launcher with both bundled libraries verified in UI and renderer. On the same local feed, previous installation refused the first scroll; this one played two handoffs, paused on removal and still refused a frame |
 | 00:25 | `a0ff1a3` | Make packaged tests mandatory on engine changes. Check both mapped libraries in the browser and renderer. The same check rejected a system-engine build as intended. Also check that main actually contains the commit after a push |
@@ -386,7 +389,7 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 - [x] DeepSeek flash through OpenRouter, without reasoning. $0.00003 to $0.00076 per task. Nothing is sent when it is not in use
 
 **Ads and safety**
-- [x] Brave's ad blocking engine with eight lists that update themselves
+- [x] Brave's ad blocking engine with seven maintained subscriptions plus Ichor's own rules
 - [x] Ad filtering on YouTube (tested signed out). Consent and sign-in choices are left visible, not accepted on the user's behalf.
 - [x] Reported phishing sites blocked, HTTPS first, cookies from other sites kept apart for each site (repaired engine) or blocked (system's engine)
 - [x] Pause for one site or for all, "do not sell my data" signal, sandbox always on
@@ -409,3 +412,5 @@ Hidden screen, same page, middle value of several runs, version `c96932c`. **Old
 | Chrome | **202 to 205 ms** | 395 to 397 MB | **539 MB** | **41.0 to 41.7** |
 | Brave | 236 ms | 404 MB | 550 MB | 39.7 |
 | Zen | 1147 ms | 642 MB | 1028 MB | not measured |
+
+**Shield, installed `88fc3c7`.** Two local replays of the 131 hosts from the [D3ward test script](https://d3ward.com/js/adblock.js), 1 January 2027. Each uses isolated profiles, an HTTP HEAD to a fixed path and a local proxy in a network namespace with loopback only. All 131 arrived with the shield off, and all 6 neutral controls arrived in both modes. **88/131 (67.2%)** did not arrive with the shield on: ads 18/20, analytics 29/30, error trackers 6/6, social trackers 13/20, mixed 5/20, device vendors 17/35. This is not the [live test](https://d3ward.com/adblock), not a share of ads blocked in normal use, and not a broad site-breakage test.
