@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:33.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:43.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,9 +11,9 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | Nothing half done in the code. **Next:** the window should come to the front after a link from another program (last point of [To do, 2](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december)), then the refused searches there. The hand-over of links is **not installed** yet |
-| Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1`. Same content as `main` |
-| `main` on GitHub | `68c9629`: 55 of 55 click tests and 80 of 80 logic tests passed (`names` needed a second try). Later commits that touch only this file are not tested again |
+| Being worked on | **Owner's priority: ichor://flags**. Storage rules are ready. Next: connect WebKit and the native page. The link hand-over is not installed yet |
+| Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
+| Base on GitHub | `ab820f6`: link hand-over. Each new code commit goes through the full gate before main |
 | Installed on this computer | Built from `de99ba7` with the repaired engine, at 23:29: the fixes for artifacts and Reels, all safety fixes and all seven crash fixes. It needs a full restart of Ichor |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
@@ -128,7 +128,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 ## Who else is here
 
 - `~/Projects/ichor` is the owner's own folder on `main`. It has older uncommitted copies of things that are on GitHub by now (`engine/`, `tests/engine/`, `card.h`, `fixture.py`, `ichor.py`, `voice.py`, `install.sh`). **Don't clean them up without asking.** A `git pull` there will complain about them.
-- `.claude/worktrees/nifty-jepsen-47d2e1` is where the work happens now. `.claude/worktrees/hungry-nobel-4f3859` is an older one of another AI. Its commit `3f3d941` is on `main` already.
+- `.claude/worktrees/nifty-jepsen-47d2e1` holds the WebKit build. Its commit `ab820f6` and the older `hungry-nobel-4f3859` are on `main` already. Use a fresh worktree, not either of those.
 - `~/.local/share/ichor` is the owner's real profile and `~/.local/opt/ichor` the installed versions. Tests never use them.
 
 ---
@@ -157,7 +157,14 @@ From the owner:
 
 # To do
 
-In this order. One small tested commit per point.
+One small tested commit per point.
+
+## Flags first (owner request)
+
+- [x] Profile choices in Blood, including explicit Off and reset to the current engine's default. New or sensitive switches default to read-only.
+- [ ] List the real features from the installed WebKit and apply reviewed overrides.
+- [ ] Native `ichor://flags` with search, defaults, changed-only view, reset and a real page test across restarts.
+- [ ] Ichor's own performance and system integration switches. No machine-wide changes.
 
 ## 1. Safety
 
@@ -214,7 +221,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [ ] Ads come back on very long pages: `cosmetic.js` stops for good after 2,048 class names or 30,000 elements
   - How: send only the names that are new since the last time, collect the rules that come back, and make 2,048 a limit for one round and not for the page's life. No `observer.disconnect()`. Test: 800 comments with an ad below them
 - [ ] **After such a link the window doesn't come to the front in the hidden test desktop.** Not tried on a real desktop
-  - How: `ic_window_call` in `start.h` gets the desktop's token and calls `gtk_window_set_startup_id` and `gtk_window_present`. The token arrived, but ended in `_TIME0` when the question was answered by keyboard. With a mouse click it still didn't work, and the token of that run was not looked at. Put `s["awake"]` back into `second.py` once it works
+  - With a real mouse click the hidden compositor issued an activation token, but the first line at the receiving socket was empty. Check the launch environment before GTK starts. Restore the `s["awake"]` assertion in `second.py` when fixed.
 
 ## 3. Features still missing
 
@@ -283,7 +290,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:33 | this one | Links clicked in another program open in the Ichor that runs, and a second start no longer crashes. New: `pkg/gtkweb/shim/start.h`, test `second` |
+| 23:43 | this one | Flags: 223 reviewed WebKit names, all 223 accepted both settings in an isolated setter/readback probe on 2.54.6. Not a page-behavior test. 82/82 core tests |
+| 23:33 | `ab820f6` | Links clicked in another program open in the Ichor that runs, and a second start no longer crashes. New: `pkg/gtkweb/shim/start.h`, test `second` |
 | 23:29 | `9b709e2` | **`de99ba7` installed.** The installed copy, sign-ins of embedded sites, 48 videos in a row, `whole` and `sturdy` all passed with the repaired engine |
 | 23:29 | `de99ba7` | Ctrl+P and a page's own print button both write a PDF with the page's words in it. That is part of the test `sturdy` now. The driver's `shot` also shows a window that lies over Ichor |
 | 23:27 | `ff92285` | All seven crash fixes are on `main`: 55 of 55 click tests passed, `names` on its second try |

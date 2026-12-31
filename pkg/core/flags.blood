@@ -1,0 +1,135 @@
+/// Per-profile experiments. Only explicit choices live on disk; defaults belong to
+/// the version of WebKit we are running, not the version that wrote the file.
+namespace core.flags
+
+pub const DEFAULT: u32 = 0
+pub const ON: u32 = 1
+pub const OFF: u32 = 2
+
+@derive(std.Json)
+pub struct Change { pub id: str, pub enabled: bool }
+
+@derive(std.Json)
+pub struct Saved { pub changes: Vec<Change> = [] }
+
+pub fn Saved.choice(s: Saved, id: str) -> u32 {
+    for c in s.changes { if c.id == id { return if c.enabled { ON } else { OFF } } }
+    DEFAULT
+}
+
+pub fn Saved.change(mut s: Saved, id: str, choice: u32) {
+    if choice > OFF || !editable(id) { return }
+    s.changes = [c.clone() for c in s.changes if c.id != id]
+    if choice != DEFAULT { s.changes.push(Change { id: id.clone(), enabled: choice == ON }) }
+}
+
+pub fn decode(json: str) -> Saved {
+    if json.is_empty() || json.len() > 131072 { return Saved {} }
+    let s = std.json.decode<Saved>(json) ?? Saved {}
+    if s.changes.len() > 1024 { return Saved {} }
+    let out = Saved {}
+    for c in s.changes {
+        if c.id.len() <= 128 && editable(c.id) && out.choice(c.id) == DEFAULT { out.changes.push(c.clone()) }
+    }
+    out
+}
+
+/// Positive list, also applied to hand-edited profiles. Newly added engine options
+/// are visible but read-only until reviewed. Never pass arbitrary property names,
+/// environment variables or WebKit's security and testing switches through.
+pub fn editable(id: str) -> bool {
+    match id {
+        // Page loading, compositing, scheduling, scrolling and caching.
+        "AcceleratedCompositingForFixedPosition" | "AggressiveTileRetention" | "AnimatedImageAsyncDecoding" |
+        "CanvasUsesAcceleratedDrawing" | "DOMTimersThrottling" | "ForceWebGLUsesLowPower" |
+        "HiddenPageCSSAnimationSuspension" | "HiddenPageDOMTimerThrottlingAutoIncreases" |
+        "LargeImageAsyncDecoding" | "LazyImageLoading" | "LazyIframeLoading" | "LinkPreconnect" |
+        "LinkPreconnectEarlyHints" | "LinkPrefetch" | "LinkPreload" | "LoadsImagesAutomatically" |
+        "PreferPageRenderingUpdatesNear60FPS" | "RequestIdleCallback" | "ScrollAnimator" |
+        "ServiceWorkerNavigationPreload" | "SpeculationRulesPrefetch" | "TemporaryTileCohortRetention" |
+        "ThreadedScrolling" | "UsesBackForwardCache" | "UseGiantTiles" => true
+        // Navigation, text, forms and accessibility.
+        "AsynchronousSpellChecking" | "BackspaceKeyNavigation" | "CaretBrowsing" | "ColorFilter" |
+        "DataListElement" | "DetailsAutoExpand" | "FullScreen" | "HeadingOffset" | "HiddenUntilFound" |
+        "InputTypeColor" | "InputTypeColorEnhancements" | "InputTypeDate" | "InputTypeDateTimeLocal" |
+        "InputTypeMonth" | "InputTypeTime" | "InputTypeWeek" | "InteractiveFormValidation" |
+        "PassiveTouchListenersAsDefaultOnDocument" | "PassiveWheelListenersAsDefaultOnDocument" |
+        "ScrollToTextFragment" | "ScrollToTextFragmentGeneration" | "ScrollToTextFragmentIndicator" |
+        "ScrollToTextFragmentMarking" | "SelectShowPicker" | "SelectTrailingWhitespace" |
+        "ShouldPrintBackgrounds" | "ShouldRespectImageOrientation" | "ShowsToolTipOverTruncatedText" |
+        "ShowsURLsInToolTips" | "ShrinksStandaloneImagesToFit" | "SmartInsertDelete" |
+        "SpatialNavigation" | "SwitchControl" | "TabsToLinks" | "TextAreasAreResizable" |
+        "TextShapingAcrossInlineBoxes" | "UsesEncodingDetector" | "VerticalFormControls" => true
+        // Video, graphics and sound. Keep capture, playback permissions and device discovery out.
+        "AllowsInlineMediaPlayback" | "AllowsPictureInPictureMediaPlayback" | "AudioControlsScaleWithPageZoom" |
+        "AudioDescriptions" | "ExtendedAudioDescriptions" | "FindInVideo" | "InterruptAudioOnPageVisibilityChange" |
+        "InterruptVideoOnPageVisibilityChange" | "LowPowerVideoAudioBufferSize" | "ManagedMediaSource" |
+        "Media" | "MediaCapabilities" | "MediaCapabilitiesExtensions" | "MediaControlsContextMenus" |
+        "MediaControlsScaleWithPageZoom" | "MediaDataLoadsAutomatically" | "MediaPreloading" | "MediaSession" |
+        "MediaSessionExtendedActions" | "MediaSource" | "RequestVideoFrameCallback" | "RequiresPageVisibilityToPlayAudio" |
+        "RequiresUserGestureToLoadVideo" | "ShouldDisplayCaptions" | "ShouldDisplaySubtitles" |
+        "ShouldDisplayTextDescriptions" | "ShowMediaStatsContextMenuItem" | "SourceBufferChangeType" |
+        "SupportHDRCompositorTonemapping" | "SupportHDRDisplay" | "TextTracksInMSE" | "TrackConfiguration" |
+        "VideoPresentationModeAPI" | "WebAudio" | "WebCodecsAV1" | "WebCodecsAudio" | "WebCodecsHEVC" |
+        "WebCodecsVideo" | "WebGL" | "WebGLDraftExtensions" | "WebGPU" | "WebGPUHDR" => true
+        // JavaScript and web APIs.
+        "AllowWebGLInWorkers" | "AnimationTriggers" | "AsyncStackTrace" | "BigIntMathMethods" |
+        "BroadcastChannel" | "CanvasColorSpace" | "CanvasColorType" | "CanvasFilters" | "CanvasLayers" |
+        "CaretPositionFromPoint" | "CloseWatcher" | "CommandAttributes" | "CompressionStream" |
+        "EventTiming" | "ExplicitResourceManagement" | "ImportDefer" | "IntlEraMonthcode" |
+        "IteratorChunking" | "IteratorIncludes" | "IteratorJoin" | "IteratorSequencing" | "JavaScript" |
+        "JSONSourceTextAccess" | "JSPI" | "LargestContentfulPaint" | "MoreCurrencyDisplayChoices" |
+        "MoveBefore" | "NavigationAPI" | "Observable" | "OffscreenCanvas" | "OffscreenCanvasInWorkers" |
+        "PopoverAttribute" | "PopoverHint" | "PromiseIsPromise" | "ReadableByteStreamAPI" |
+        "ReadableByteStreamFetchSource" | "ReadableStreamFrom" | "ReadableStreamIterable" |
+        "ReadableStreamTransfer" | "ScopedCustomElementRegistry" | "ScreenOrientationAPI" |
+        "ScrollendEvent" | "ShadowRootReferenceTarget" | "SharedWorker" | "Temporal" |
+        "WasmJSStringBuiltins" | "WasmJSTypes" | "WasmMemory64" | "WasmMemoryToBufferAPIs" |
+        "WasmMultiMemory" | "WasmRelaxedSIMD" | "WasmSIMD" | "WasmTailCalls" | "WasmWideArithmetic" |
+        "WebAnimationsCustomEffects" | "WebAnimationsCustomFrameRate" | "WebAssemblyESMIntegration" |
+        "WebLocksAPI" | "WorkerInSharedWorker" | "WorkerParseErrorReporting" => true
+        // Layout and styling.
+        "AccentColor" | "CSS3DTransformBackfaceVisibilityInteroperability" | "CSSAnchorPositioning" |
+        "CSSAppearanceBase" | "CSSAttrSubstitutionFunction" | "CSSAxisRelativePositionKeywords" |
+        "CSSBaselineSource" | "CSSCalcMix" | "CSSColorLayers" | "CSSConstrainedDynamicRangeLimit" |
+        "CSSCornerShape" | "CSSCounterStyleAtRuleImageSymbols" | "CSSDProperty" | "CSSDynamicRangeLimitMix" |
+        "CSSFieldSizing" | "CSSFontFaceMetricOverrideDescriptors" | "CSSFontSynthesisStyleObliqueOnly" |
+        "CSSFontVariantEmoji" | "CSSFunctionAtRule" | "CSSIdentFunction" | "CSSIfFunction" |
+        "CSSLineClamp" | "CSSLineFitEdge" | "CSSMarkerContent" | "CSSMathDepth" | "CSSObjectViewBox" |
+        "CSSOverflowClipMargin" | "CSSPaintingAPI" | "CSSRandomFunction" | "CSSRandomItemFunction" |
+        "CSSRhythmicSizing" | "CSSRubyDisplayTypesInAuthorStyles" | "CSSScrollAnchoring" |
+        "CSSScrollStateContainerQueries" | "CSSScrollbarColor" | "CSSScrollbarGutter" | "CSSScrollbarWidth" |
+        "CSSTextDecorationInset" | "CSSTextDecorationLineErrorValues" |
+        "CSSTextGroupAlign" | "CSSTextJustify" | "CSSTextSpacingTrim" | "CSSTextTransformMathAuto" |
+        "CSSTextWrapPretty" | "CSSTreeCountingFunctions" | "CSSTypedOMColor" | "CSSUnprefixedBackdropFilter" |
+        "CSSWhiteSpaceTrim" | "CSSWordBreakAutoPhrase" | "CSSWrapInside" | "GridLanes" |
+        "HTMLEnhancedSelect" | "HTMLEnhancedSelectParsing" | "MathML" | "OpenPseudoClass" |
+        "OverscrollBehavior" | "SpringTimingFunction" | "TargetTextPseudoElement" => true
+        _ => false
+    }
+}
+
+test "flags default to the current engine and remember explicit disabled as well as enabled" {
+    let s = Saved {}
+    s.change("WebGL", OFF)
+    s.change("CSSCornerShape", ON)
+    let back = decode(std.json.encode(s))
+    assert back.choice("WebGL") == OFF && back.choice("CSSCornerShape") == ON
+    back.change("CSSCornerShape", OFF)
+    back.change("WebGL", DEFAULT)
+    assert back.changes.len() == 1 && back.choice("WebGL") == DEFAULT
+    assert back.choice("CSSCornerShape") == OFF
+}
+
+test "unreviewed flags are read-only, including in saved files" {
+    for id in ["WebSecurity", "AllowFileAccessFromFileURLs", "ICECandidateFiltering", "GlobalPrivacyControl",
+               "IgnoreIframeEmbeddingProtections", "AllowTestOnlyIPC", "MockCaptureDevices", "WebGL\n", "FutureAPI"] {
+        let s = Saved {}
+        s.change(id, ON)
+        assert s.changes.is_empty()
+        s.changes.push(Change { id: id.clone(), enabled: false })
+        assert decode(std.json.encode(s)).changes.is_empty()
+    }
+    assert decode("not JSON").changes.is_empty()
+    assert decode(r#"{"changes":[{"id":"WebGL","enabled":false},{"id":"WebGL","enabled":true}]}"#).changes.len() == 1
+}
