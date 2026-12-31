@@ -1,0 +1,330 @@
+# Ichor: tasks
+
+Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:08.**
+
+**Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
+
+---
+
+# Right now
+
+| | |
+|---|---|
+| Being worked on | The AI must not be talked into things by a hostile page: files, carried-over words, forged button numbers, passwords shown in plain letters |
+| Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1` |
+| `main` on GitHub | `3b90dca`: 52 of 52 click tests and 78 of 78 logic tests passed (one click test needed a second try) |
+| Installed on this computer | Built from `e31f529`, with the repaired engine. The address bar fix `3b90dca` is **not** in it yet |
+| Running beside it | Two audits, crashes and speed. Security and everyday use are finished, their findings are in the list below |
+
+**The two problems that started this**
+
+| Problem | Cause | State |
+|---|---|---|
+| Claude artifacts don't show on the Claude website | The artifact's frame never got its sign-in cookie, because the engine blocks all cookies of embedded sites | Fixed in our repaired engine: embedded sites get their own cookies, separate for each site they are embedded in. Works on test pages. **Not yet tried with a real sign-in** |
+| Instagram Reels lag and take everything down | The computer ran out of memory. The engine never let go of videos that a script feeds | Fixed in the repaired engine, plus a limit for each page and sleeping tabs when memory is short. It is not proven that this was the only cause. **Not yet tried with a real sign-in** |
+
+To get them: quit Ichor completely, open it again.
+
+---
+
+# For any AI that takes over: start here
+
+Read this part and [Rules](#rules), then take the first open point of [To do](#to-do). Nothing has to be set up first on this computer.
+
+## What it is
+
+- One window. Everything around the page is **Blood** (a small systems language, version 0.0.26). A thin **C** layer talks to GTK 4 and libadwaita. Pages are drawn by **WebKitGTK 6.0**. The ad blocker is **Rust** (Brave's engine) inside WebKit's page processes.
+- Linux and Wayland only. One user, one profile, MIT licence, public repository.
+- The person using it wants it fast, calm and safe, and wants to be told plainly what works and what doesn't.
+
+## First five minutes
+
+Make a worktree of your own, never share one. It has no `build/` and no compiled blocker, so take those over instead of building them again:
+
+```sh
+cd ~/Projects/ichor && git fetch && git worktree list
+git worktree add -b my-branch .claude/worktrees/my-branch origin/main && cd .claude/worktrees/my-branch
+from=../nifty-jepsen-47d2e1
+mkdir -p build blocker/target/release
+cp -a --reflink=auto $from/build/extensions $from/build/lists build/
+cp -a $from/blocker/target/release/ichor-filter blocker/target/release/
+```
+
+Then prove that everything runs. It should end with two lines that begin with `ok`:
+
+```sh
+blood check && blood build drive.main -o build/ichor-driven && JOBS=2 tools/test-ui.sh find page
+```
+
+On another computer: install Blood 0.0.26, clang, cargo, GTK 4, libadwaita, WebKitGTK 6.0, libsecret and mutter, then run `tools/filters.sh` once. It downloads the filter lists and compiles the blocker.
+
+To learn Blood: `blood guide` (language), `blood guide std` (library), `blood show NAME` (one symbol with its callers), `blood map`.
+
+## Where things are
+
+| Place | What |
+|---|---|
+| `app/` | The program itself, only a few lines |
+| `pkg/core/` | Logic without a window: addresses, commands, options, session, downloads, tasks, the AI's language. **Has the unit tests** |
+| `pkg/shell/` | The browser. `browser.blood` holds the state and handles every event, `tabs.blood` the tabs, `chrome.blood` the frame and the shortcuts, `ids.blood` the number of every button, `agent.blood` the AI at work |
+| `pkg/gtkweb/gtkweb.blood` | The list of C functions Blood may call, and the event numbers |
+| `pkg/gtkweb/shim/` | The C layer. `ic_shim.c` includes all the `.h` files, so it is **one** file for the compiler. Each `.h` says at its top what it is for |
+| `pkg/gtkweb/shim/ui/` | Styles, and the scripts Ichor runs in pages: `agent.js` (what the AI sees and does), `logins.js`, `held.js` (typed text), `watching.js` (videos), `cosmetic.js` (hides ads), `reader.js` |
+| `blocker/` | Ad blocker: `src/` in Rust, `extension.c` is loaded into page processes, `own.txt` our own rules |
+| `engine/` | Our repairs to WebKitGTK 2.54.6: `prepare.py` changes the source, `build.sh` builds it, `stage.sh` packs it, `launch.sh` starts Ichor with it |
+| `drive/` | A test build with a remote control: the same browser, plus commands over a socket. They are listed at the top of `drive.blood` |
+| `tests/ui/` | Click tests, one file for each topic. `ichor.py` is the helper (`Seat` is keyboard and mouse, `Ichor` the browser), `fixture.py` a small web server |
+| `tests/engine/` | Tests of the repaired engine |
+| `reminders/` | The program that reminds of tasks while the browser is closed |
+| `tools/` | Build, test, install, compare, land |
+
+**How something happens:** GTK or WebKit calls the C layer → it queues an event with `push(EV_…, id, a, b, text)` → `Browser.on` in `browser.blood` handles it → Blood calls `gtkweb.Sys.…` to change what is on screen. No page script can reach Blood directly.
+
+**How to add a feature:** logic with a unit test in `pkg/core` → a number in `ids.blood` → the event in `browser.blood` → a C function in the right `.h`, plus its line in `gtkweb.blood` → a click test in `tests/ui`.
+
+## Everyday commands
+
+| What | Command | Takes |
+|---|---|---|
+| Types, style, logic | `blood check && blood lint && blood test core` | a few seconds |
+| The browser | `blood build ichor.main -o build/ichor` | a few seconds |
+| The test build | `blood build drive.main -o build/ichor-driven` | a few seconds |
+| Some click tests | `JOBS=6 tools/test-ui.sh links split find` | 2 to 40 s each |
+| All click tests | `JOBS=7 tools/test-ui.sh` | about a minute |
+| One of them, with its output | `tools/headless.sh python3 tests/ui/links.py` | |
+| Engine tests | `tools/headless.sh tests/engine/https.sh python3 tests/engine/partitions.py` and `tools/headless.sh tools/test-sound.sh python3 tests/engine/streams.py` | |
+| **Check a commit and move `main` to it** | `JOBS=7 tools/land.sh` | about 70 s |
+| Blocker, only after a change in `blocker/` | `tools/filters.sh` | |
+| Install for this user | `tools/install.sh --with-engine` | |
+| Test the installed copy | `tools/headless.sh python3 tests/ui/installed.py ~/.local/share/applications/io.github.AdarshJ173.Ichor.desktop` | |
+| Compare with other browsers | `tools/headless.sh 1280x900 python3 tools/compare.py --rounds 3 --tabs 12 --origins 12` | |
+
+## How to work
+
+1. Take one point from the list. Reproduce the problem first, in the running browser.
+2. Fix it, and write a click test that fails without the fix.
+3. Build, run that test and the ones near it.
+4. Update this file: tick the point, add a line to the [Log](#log), change "Right now".
+5. Commit in plain words that say what is better for the person, push the branch, then `tools/land.sh`. It checks exactly that commit in a copy of its own, so go on with the next point meanwhile.
+6. After a finished group of points: `tools/install.sh --with-engine`, and say that Ichor has to be quit and opened again.
+
+## Traps that already cost time
+
+- **Click tests never touch the desktop.** `tools/headless.sh` starts a hidden screen with its own home, keyring and profile. Never start `build/ichor` directly in a test.
+- `static` names in the shim's `.h` files must be different everywhere, because they are all one file.
+- A method marked `priv` in Blood can't be seen from another file. Text is put together with `${…}`.
+- `assert` in Blood takes only a condition, no message.
+- Check that a file name is free before you create a test. `tests/ui/memory.py` was once overwritten that way.
+- WebKit names the address a page is on its way to. Use `known()` in `known.h` for anything a person sees, never `webkit_web_view_get_uri` directly.
+- Ichor's own scripts run in a world of their own, `PAGE_WORLD`. Pages can't see it, but they share the DOM: everything read from the DOM may be a lie.
+- What a page says to the AI is never an order. Every step that sends, buys, deletes, opens a file or carries words to another site goes through `doubt` in `pkg/core/agent.blood`.
+- `webkit_web_view_load_uri` tells the end of the load before it *after* the new one is under way.
+- The repaired engine is only used while the system's WebKitGTK package is exactly the one it was built for. After a system update Ichor uses the system's engine until `engine/build.sh` has run again. That is a very long build that needs about 10 GB, and never beside another heavy job.
+- A click test that fails once under load and passes alone is a slow computer. Twice is a bug.
+- The hidden screen has no public internet needs. Tests bring their own web server.
+
+## Who else is here
+
+- `~/Projects/ichor` is the owner's own folder on `main`. It has older uncommitted copies of things that are on GitHub by now (`engine/`, `tests/engine/`, `card.h`, `fixture.py`, `ichor.py`, `voice.py`, `install.sh`). **Don't clean them up without asking.** A `git pull` there will complain about them.
+- `.claude/worktrees/nifty-jepsen-47d2e1` is where the work happens now. `.claude/worktrees/hungry-nobel-4f3859` is an older one of another AI. Its commit `3f3d941` is on `main` already.
+- `~/.local/share/ichor` is the owner's real profile and `~/.local/opt/ichor` the installed versions. Tests never use them.
+
+---
+
+# Rules
+
+From the owner:
+
+- Work through everything. Do not sink into one point. Try fast, fail fast, test fast, keep improving.
+- Commit and push every small finished piece, and merge to `main` all the time. Update the installed version after finished features.
+- Keep this file up to date with everything that is done.
+- Sub-agents, when they are used, always run at the high thinking level.
+- A short update every 3 to 5 minutes: what, where, real numbers. Take the time from `date`. A question gets its answer first.
+- Nothing simulated or made up. Say openly what was not tested. Never promise "fastest" or "no ads at all" without proof.
+- Keep it lean and calm. No filler features.
+- AI: never a local model, never a reasoning model, only through OpenRouter, cheap and fast, nothing sent while idle.
+- Do not work on "intelligent background processing".
+- Faster, but never by giving up ad blocking, the sandbox, sign-ins or graphics acceleration.
+- Never touch the real Ichor profile, the real keyring, the microphone or the desktop in tests.
+- Ask before changing system settings, or anything that needs root.
+- Never commit keys, email addresses or private sites. The repo is public.
+- Never copy GPL code. Filter lists are only downloaded, never put in the repo.
+- Only one memory-hungry job at a time.
+
+---
+
+# To do
+
+In this order. One small tested commit per point.
+
+## 1. Safety
+
+- [x] The bar names only the page that is there. A page could show another site's name and lock while it was still the old page (`3b90dca`)
+- [x] Enter alone never opens another program (`3b90dca`)
+- [ ] **In work:** the AI asks before it opens a file, and before words it read on one site go to another
+- [ ] **In work:** a page can't fake the numbers the AI clicks on
+- [ ] **In work:** passwords and card numbers stay private when a page shows them in plain letters
+
+## 2. What gets in the way every day (from the audit of 31 December)
+
+- [ ] **Links clicked in another program are lost while Ichor is open.** The second start ends with "profile in use", and often crashes. The first one should get the address, open it and come to the front
+- [ ] **Many normal searches are refused:** anything with a colon after the first word, a backslash or a slash in front. Pasting an error message is the most common case
+- [ ] **Files dropped on a page never arrive** (mail attachments, chats). Also Ctrl+V of a copied file. The fault is in WebKitGTK
+- [ ] **Closing a tab or quitting throws typed text away** without asking, even when the page asks to be asked
+- [ ] **Ichor takes keys that web apps need:** Ctrl+B, Ctrl+S, Ctrl+M, F2 and more. The page should get them first
+- [ ] **PDF:** Ctrl+P prints one cut-off picture, Ctrl+F doesn't find words on pages that are not drawn yet
+- [ ] **Devices at home** with their own certificate (router, NAS, printer) can't be opened. "Open anyway", only for local addresses
+- [ ] Zoom belongs to the site and lasts, Ctrl and the wheel zoom
+- [ ] The mouse's back and forward buttons
+- [ ] Developer tools: F12 and "Inspect". Today Ctrl+Shift+I opens GTK's own debugger
+- [ ] After a restart: the way back, closed tabs, the window's size
+- [ ] Shortcuts people know: Alt+D, F6, Ctrl+K, Ctrl+F4, Ctrl+F5, Ctrl+Shift+Delete, Escape stops loading
+- [ ] A PDF, a picture or a text file gets its own name as the title
+- [ ] Medium-sized downloads ask for 5 bytes at a time, more than 1,500 requests for 3 MB
+- [ ] Spell checking. Also needs `hunspell` and a dictionary on the computer
+- [ ] "Open in another browser", for protected video and passkeys, which WebKitGTK doesn't have
+- [ ] Ads come back on very long pages: `cosmetic.js` stops for good after 2,048 class names or 30,000 elements
+
+## 3. Features still missing
+
+- [ ] **Links open faster.** Look up the address when the pointer is on a link, connect when the mouse button goes down. Not in private tabs, not for blocked sites, nothing while typing. Places: `on_target` in `links.h`, `on_page_press` in `bars.h`. Measure old against new
+- [ ] **Unfinished downloads continue after a restart**, plus pause and resume. Check that size and version of the file are still the same
+- [ ] **Bring things over from other browsers:** bookmarks and passwords, only when you click it. The safe merging of bookmarks exists (`Library.merge`), the button does not
+- [ ] **Passwords, part 2:** suggest strong passwords, import from a CSV file
+- [ ] **To-do:** Delete key on a task, Ctrl+Z to undo
+- [ ] **Downloads:** drag a finished file out of the list
+- [ ] **Ad blocker score** on public test pages. Also "turn off your ad blocker" walls, and harmless stand-ins for blocked scripts (`$redirect` rules)
+- [ ] **YouTube:** the video sometimes starts 4 to 9 seconds late because the server holds it back. Shorten it, or say so in the player
+
+**Something new, one of these**
+- The video stays with you: leave a tab and its video goes on in a small card in the corner
+- Tasks that remember their page: "Bring back on Friday" closes the tab and opens it again then, at the same place
+- Translation under each paragraph in the reading view
+
+## 4. Speed: the goals not reached yet
+
+- [ ] **Heavy web apps:** 27 against Chrome's 41 in Speedometer. The biggest gap, and it sits in the engine
+- [ ] **Memory with 12 different sites:** 743 MB against Chrome's 539 MB
+- [ ] **Start:** 219 ms against Chrome's 202 to 205 ms
+- [ ] **New comparison** with Chrome, Brave and Zen, because a lot came after the last one
+- [ ] Rearranged engine: 5.4 % faster in one run (27.55 → 29.04) for 29 MB more memory. Not used, needs more runs. Tools are in `build/engine`, which is not in git
+
+## 5. AI, small leftovers
+
+- [ ] Run "play a YouTube video" and "make the browser black" once more for real
+- [ ] A short message when an AI in a background tab has a question
+- [ ] Look at the AI card and the pulsing tab mark in dark and OLED
+- [ ] Let it read Ichor's own To-do page
+- [ ] Try a spoken command from start to finish
+- [ ] Check whether the speed-up for hidden tabs (`ic_hurry`) does anything. If not, remove it
+
+## 6. Tidy up
+
+- [ ] **README** still says "day one, do not use"
+- [ ] **Old installed versions:** 27, together 849 MB in `~/.local/opt/ichor`. Ask the owner, then keep the last few. Never delete one that is running
+- [ ] **`build/engine`** in the worktree is about 9 GB. Ask before deleting, a new build takes very long
+- [ ] The one-bar layout in a narrow window, long file names in the downloads list
+
+## 7. Built, but never tested for real
+
+- [ ] Claude artifacts and Instagram Reels while signed in, with the installed version
+- [ ] A real video call with camera, microphone and screen
+- [ ] YouTube while signed in
+- [ ] Saving passwords on real public sites, and with a locked keyring
+- [ ] Link preview on real public sites
+- [ ] Start time on the real desktop. All start times come from the hidden test screen
+
+## 8. Only if you want them
+
+- Settings: JavaScript, images and autoplay per site, proxy, fonts, darken light pages, own shortcuts, clear everything on closing
+- A picture switcher for Ctrl+Tab, swiping between spaces, a second normal window
+- Search suggestions while typing. This would send what you type, so it is off by design today
+- Direct connections for calls on every site. Some file-sharing sites need them
+
+---
+
+# Log
+
+Newest first. Times are from 31 December 2026.
+
+| Time | Commit | What |
+|---|---|---|
+| 23:12 | this one | This file is in the repository now, with everything another AI needs to start. `tools/land.sh` checks a commit and moves `main` |
+| 23:02 | `3b90dca` | The bar, the lock and "open in another app" name only the page that is there |
+| 22:52 | `e31f529` | A sent form never goes out twice by accident. **Installed at 22:53, with the repaired engine** |
+| 22:49 | `6dc0c48` | The screen stays on while somebody watches a video |
+| 22:46 | `1dcef3e` | Tabs sleep when the computer runs short of memory. Never one with typed words, a sent form, sound or a call |
+| 22:41 | `fdab3e7` | A page that grows without end is stopped. In the test after 1.3 to 1.4 s, the page beside it untouched |
+| 22:36 | `f91ceaf` | Tests wait until their window has the keyboard |
+| 22:31 | `c7038fa` | Embedded sign-ins last, however many artifacts are opened |
+| 22:27 | `e6a99ba` | `tools/install.sh --with-engine`, and back to the system's engine as soon as that is updated |
+| 22:27 | `8964765` | Two repairs to WebKitGTK: cookies for embedded sites, and old videos are let go |
+
+---
+
+# Done
+
+**Window and look**
+- [x] Window, tabs and address field in Blood, on the system's web engine
+- [x] Light, dark and OLED black, the bird icon, the start page, one clean set of text sizes
+- [x] Sidebar left or right, full, icons only or hidden, any width, slides out at the edge
+- [x] Address and buttons in the sidebar, Zen mode, fullscreen
+- [x] Settings page with 9 sections and search. Also by words: `/settings dark`
+
+**Tabs**
+- [x] Spaces with name, icon, color and their own sign-ins
+- [x] Favorites, pins and folders for pins, everything movable by dragging
+- [x] Two pages side by side, sleeping tabs, Ctrl+Tab by last use, mute
+- [x] Private tabs, closed tabs come back, all tabs come back after a restart or crash
+- [x] Links and sign-in windows open properly, pop-ups are blocked
+
+**Pages**
+- [x] Find in page, zoom, print, copy a link without trackers
+- [x] History page, suggestions from history and open tabs while typing
+- [x] Bookmarks with folders, search, editing and undo
+- [x] Reading view (Ctrl+Alt+R), link preview (Alt+click)
+- [x] Passwords in the system's keyring, filled in with one click
+- [x] Asks before a site uses camera, microphone, location, notifications or clipboard
+- [x] Google and other search engines, or one of your own
+- [x] The screen stays on during a video, a form is never sent twice without asking
+
+**Downloads**
+- [x] List with progress, stop and retry, safe file names, choice of folder
+- [x] Several connections at once: kernel.org went from 0.8 to 19.7 MB/s
+
+**To-do, reminders, dictation**
+- [x] `/todo` as list, Kanban board and Eisenhower matrix, saved on this computer
+- [x] Typed times such as "friday 5pm", calendar and time picker
+- [x] Reminders at the top of the screen, also when the browser is closed
+- [x] Dictation through OpenRouter, about $0.012 per hour
+
+**AI**
+- [x] Ctrl+Space or `/ai`: reads the page, clicks, types, works in several tabs with helpers
+- [x] Asks before it buys, sends or deletes. Escape stops it
+- [x] DeepSeek flash through OpenRouter, without reasoning. $0.00003 to $0.00076 per task. Nothing is sent when it is not in use
+
+**Ads and safety**
+- [x] Brave's ad blocking engine with eight lists that update themselves
+- [x] No ads on YouTube (tested signed out), cookie notices and pop-up walls hidden
+- [x] Reported phishing sites blocked, HTTPS first, cookies from other sites kept apart for each site (repaired engine) or blocked (system's engine)
+- [x] Pause for one site or for all, "do not sell my data" signal, sandbox always on
+
+**Memory and crashes**
+- [x] A limit for each page, sleeping tabs when memory is short, old videos are let go
+
+**Checked, nothing to fix**
+- [x] The "are you human" page on Ars Technica: Chrome gets the same one on this computer
+- [x] DNS: the system's DNS was the fastest one measured here
+- [x] Uploads: the system already uses a fast method (BBR). Ichor cannot speed them up further
+
+## Last measured numbers
+
+Hidden screen, same page, middle value of several runs, version `c96932c`. **Older than everything in the log above.**
+
+| | First page visible | Memory, 1 tab | Memory, 12 sites | Speedometer 3.1 |
+|---|---|---|---|---|
+| **Ichor** | 219 ms | **202 MB** | 743 MB | 27.2 to 27.6 |
+| Chrome | **202 to 205 ms** | 395 to 397 MB | **539 MB** | **41.0 to 41.7** |
+| Brave | 236 ms | 404 MB | 550 MB | 39.7 |
+| Zen | 1147 ms | 642 MB | 1028 MB | not measured |
