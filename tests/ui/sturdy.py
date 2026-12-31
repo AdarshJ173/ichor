@@ -1,7 +1,10 @@
 """What once ended or blocked the whole browser: closing tabs and sleeping pins with previews over them, files of an
-impossible size, a page that asks for another app a hundred times, and one that keeps asking to be printed."""
+impossible size, a page that asks for another app a hundred times, and one that keeps asking to be printed. Ctrl+P
+prints to a file while other pages load."""
 import os
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -10,11 +13,11 @@ from pathlib import Path
 from fixture import site
 from ichor import RIGHT, Ichor, Seat
 
-LINK = "<!doctype html><title>%s</title><body style='margin:0'><a href=/look style='position:absolute;left:0;top:0;width:400px;height:60px;background:#ccc'>look</a>"
+LINK = "<!doctype html><title>%s</title><body style='margin:0'><a href=/look style='position:absolute;left:0;top:0;width:400px;height:60px;background:#ccc'>look at %s</a>"
 DO = "<!doctype html><title>%s</title><body style='margin:0'><button style='position:absolute;left:0;top:0;width:400px;height:60px' onclick='go()'>go</button><script>%s</script>"
 MAIL = "function go(){for(let i=0;i<100;i++){const a=document.createElement('a');a.href='mailto:a'+i+'@example.org';document.body.append(a);a.click()}document.title='asked'}"
-PAGES = {"/" + n: LINK % n for n in ("one", "two", "three", "look")} | {
-    "/": LINK % "start", "/mail": DO % ("mail", MAIL), "/hidden": "<title>hidden</title><script>setInterval(()=>{window.n=(window.n||0)+1;print()},150)</script>"}
+PAGES = {"/" + n: LINK % (n, n) for n in ("one", "two", "three", "look")} | {
+    "/": LINK % ("start", "start"), "/mail": DO % ("mail", MAIL), "/hidden": "<title>hidden</title><script>setInterval(()=>{window.n=(window.n||0)+1;print()},150)</script>"}
 ALT = 0xFFE9
 VIEW = lambda s: s["tabs"][s["active"]]["key"] * 16
 FRONT = lambda s: s["tabs"][s["active"]] if s["active"] < len(s["tabs"]) else {"title": "", "kind": 0, "loading": True}
@@ -141,8 +144,17 @@ def printing(b, url, seat):
     time.sleep(1)
     b.ask(f"open {url}/two")
     b.until("a page loads meanwhile", lambda s: FRONT(s)["title"] == "two" and not FRONT(s)["loading"])
-    seat.press("esc")
-    time.sleep(.4)
+    # "Print to File" is the only printer here. It gets the page it was opened for, not the one in front by now.
+    paper = Path("output.pdf")
+    for key in ("down", "space"): seat.press(key); time.sleep(.25)
+    seat.click(930, 128)
+    end = time.monotonic() + 8
+    while not (paper.exists() and paper.read_bytes()[-6:].strip() == b"%%EOF") and time.monotonic() < end:
+        time.sleep(.1)
+    assert paper.read_bytes()[:5] == b"%PDF-"
+    if shutil.which("pdftotext"):
+        words = subprocess.run(["pdftotext", str(paper), "-"], capture_output=True, text=True).stdout
+        assert words.split() == ["look", "at", "three"], words
     seat.press("ctrl+w")
     b.until("the window for a printer is gone", lambda s: FRONT(s)["title"] != "two")
 
@@ -161,6 +173,8 @@ if __name__ == "__main__":
     config.mkdir(parents=True, exist_ok=True)
     (data / "applications/pen.desktop").write_text("[Desktop Entry]\nType=Application\nName=Pen\nExec=true %u\nMimeType=x-scheme-handler/mailto;\n")
     (config / "mimeapps.list").write_text("[Default Applications]\nx-scheme-handler/mailto=pen.desktop\n")
+    # What is printed to a file lands where Ichor was started.
+    os.chdir(os.environ["ICHOR_ROOT"])
     seat = Seat()
     sock, big = huge()
     with sock, site(PAGES) as (url, log), Ichor(url + "/") as b:

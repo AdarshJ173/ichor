@@ -872,6 +872,12 @@ static void draw_popovers(GtkSnapshot *snap, GtkWidget *w, double x, double y) {
 // Draws a whole window, chrome and open menus included, into a PNG. For tests: it shows what a person would see.
 int32_t ic_window_snapshot(uint32_t id, const uint8_t *path, size_t n) {
     GtkWidget *w = WIDGET(id);
+    // A window that lies over it, like the one for a printer, is what a person looks at.
+    GListModel *all = gtk_window_get_toplevels();
+    for (guint i = 0; w && i < g_list_model_get_n_items(all); i++) {
+        g_autoptr(GtkWidget) over = g_list_model_get_item(all, i);
+        if (gtk_widget_get_mapped(over) && gtk_window_get_transient_for(GTK_WINDOW(over)) == (GtkWindow *)w) w = over;
+    }
     GtkNative *native = w ? gtk_widget_get_native(w) : NULL;
     GskRenderer *renderer = native ? gtk_native_get_renderer(native) : NULL;
     if (!renderer) return 0;
