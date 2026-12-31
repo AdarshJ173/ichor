@@ -52,7 +52,7 @@ if __name__ == "__main__":
 
             # A slash lists the commands; the arrows go around, Tab completes.
             field(b, "/")
-            s = b.until("all commands", lambda s: len(s["hits"]) >= 13 and any(h["title"] == "/bookmarks" for h in s["hits"]) and s["hits"][-1]["title"] == "/settings" and s["hit"] == 0)
+            s = b.until("all commands", lambda s: len(s["hits"]) >= 15 and {"/bookmarks", "/flags"} <= {h["title"] for h in s["hits"]} and s["hits"][-1]["title"] == "/settings" and s["hit"] == 0)
             seat.press("down")
             b.until("the second", lambda s: s["hit"] == 1)
             seat.press("up")

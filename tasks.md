@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:50.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:52.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -290,7 +290,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:50 | this one | Native Flags page: 555 WebKit entries here, 223 editable, 24 reusable rows. New test `flags` uses the real controls to change a page, reload, restart, reset and open privately. 84 core tests and four targeted UI tests passed |
+| 23:52 | this one | Restored the slash menu’s wraparound to Settings after the full gate caught the ordering change. Both `todo` and `flags` passed after the fix. |
+| 23:50 | `a2106d1` | Native Flags page: 555 WebKit entries here, 223 editable, 24 reusable rows. New test `flags` uses the real controls to change a page, reload, restart, reset and open privately. 84 core tests and four targeted UI tests passed |
 | 23:46 | `197c6fd` | Index each WebKit feature once by ID, title, description, group and maturity. Changed-only filter and exact ID priority tested in Blood (83 core tests green) |
 | 23:45 | `3a6571e` | Apply flags before restoring a tab, expose a live engine catalog, recover with `--no-flags`. New `experiments` test proves real JavaScript, idle callback and CSS behavior, and damaged-file recovery |
 | 23:43 | `404d8a1` | Flags: 223 reviewed WebKit names, all 223 accepted both settings in an isolated setter/readback probe on 2.54.6. Not a page-behavior test. 82/82 core tests |
