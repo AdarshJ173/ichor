@@ -16,7 +16,9 @@ static void unmap_rules(void *map) { g_mapped_file_unref(map); }
 
 static void reload_rules(void) {
     read_reports(published);
-    GMappedFile *map = checked_list(published, "rules.bin", 1);
+    // Earlier caches included an identity-picker rule and cookie-wall list.
+    // Use the embedded filters until an update with the new policy arrives.
+    GMappedFile *map = checked_list(published, "rules-v2.bin", 1);
     if (!map) return;
     // The engine takes ownership of the mapping even when deserialization fails.
     Engine *next = rust_content_blocker_create((const guint8 *)g_mapped_file_get_contents(map) + 32,

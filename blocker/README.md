@@ -14,8 +14,13 @@ This is our own code; no filter project's scriptlets are included. YouTube's vid
 for about as long as the ad would have run.
 
 `tools/filters.sh` fetches the lists and compiles them on your computer: EasyList, EasyPrivacy, AdGuard's base list,
-uBlock's lists, EasyList's cookie notices and IndianList. They keep their own licences and none of them is in this
+uBlock's lists and IndianList. They keep their own licences and none of them is in this
 repository. `own.txt` has our few own rules.
+
+Sign-in controls and cookie choices are not ads. Ichor does not subscribe to
+a cookie-banner hiding list or hide identity pickers. This is independent of
+blocking trackers and isolating third-party cookies. The previous rules cache
+is ignored without discarding the local phishing list.
 
 Many rules ask for a script by name, for example to skip a waiting page or to keep a pop-up shut. `src/scripts.js` has our
 own functions for them, written from their public descriptions. A list can only call these by name; it can never bring code.

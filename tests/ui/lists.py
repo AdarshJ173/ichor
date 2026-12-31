@@ -31,6 +31,8 @@ if __name__ == "__main__":
     subprocess.run([Path(ROOT) / "blocker/target/release/ichor-filter", root / "out", root / "local.txt"], check=True)
     (root / "new").write_bytes(packet((root / "out").read_bytes()))
     (root / "new").chmod(0o600)
+    # A valid cache from the old policy must not override our new built-ins.
+    shutil.copy(root / "new", published / "rules.bin")
     helper = root / "protection.py"
     helper.write_text("""#!/usr/bin/python3 -I
 from pathlib import Path
@@ -38,7 +40,7 @@ import sys, os
 assert sys.argv[1:] == ["--refresh"]
 root = Path(__file__).parent
 cache = Path(os.environ["XDG_CACHE_HOME"]) / "ichor/protection-v1"
-(root/"new").replace(cache/"published/rules.bin")
+(root/"new").replace(cache/"published/rules-v2.bin")
 (cache/"checked").touch()
 """)
     helper.chmod(0o700)
@@ -60,7 +62,7 @@ cache = Path(os.environ["XDG_CACHE_HOME"]) / "ichor/protection-v1"
                 s.click("Updates")
                 b.until("off", lambda st: not st["prefs"]["updates"])
                 s.click("UpdateNow")
-                b.until("published", lambda st: (published / "rules.bin").exists())
+                b.until("published", lambda st: (published / "rules-v2.bin").exists())
                 time.sleep(.35)
             log.clear()
             seat.press("ctrl+r")
@@ -76,7 +78,7 @@ cache = Path(os.environ["XDG_CACHE_HOME"]) / "ichor/protection-v1"
         with Ichor("--private", url, binary=binary) as b:
             b.loaded()
             assert not b.eval("ran"), "the updated rules survive a restart"
-        (published / "rules.bin").write_bytes(b"broken download" * 10)
+        (published / "rules-v2.bin").write_bytes(b"broken download" * 10)
         with Ichor("--private", url, binary=binary) as b:
             b.loaded()
             assert b.eval("ran") and b.tab["blocked"] >= 0, "invalid data must use the built-in engine"

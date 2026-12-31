@@ -11,7 +11,7 @@ if [[ ${1:-} == --refresh ]]; then
 else
     tools/protection.py --build build/lists
 fi
-lists=(build/lists/{easylist,easyprivacy,adguard,ublock,unbreak,quick,cookies,indian}.txt blocker/own.txt)
+lists=(build/lists/{easylist,easyprivacy,adguard,ublock,unbreak,quick,indian}.txt blocker/own.txt)
 cargo build --manifest-path blocker/Cargo.toml --release --locked -j 4
 blocker/target/release/ichor-filter "$work/rules.dat" "${lists[@]}" "$@"
 cat >"$work/rules.S" <<ASM

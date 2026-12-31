@@ -31,7 +31,6 @@ AD_LISTS = (
     Source("ublock", 5000, "uBlock", "https://ublockorigin.github.io/uAssets/filters/filters.min.txt"),
     Source("unbreak", 500, "uBlock", "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt"),
     Source("quick", 50, "uBlock", "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt", 12),
-    Source("cookies", 5000, "EasyList", "https://secure.fanboy.co.nz/fanboy-cookiemonster_ubo.txt"),
     Source("indian", 1000, "IndianList", "https://easylist-downloads.adblockplus.org/indianlist.txt"),
 )
 PHISHING = Source("phishing", 10000, "Phishing Army", "https://phishing.army/download/phishing_army_blocklist.txt", 4)
@@ -140,7 +139,9 @@ def refresh(cache, compiler, own, force=False, build=False):
         if None not in lists:
             # Include the built-in rules in the identity, even when every server answered 304.
             state = cache / "inputs"
-            target = published / "rules.bin"
+            # Older compiled lists hid consent and sign-in controls. Keep
+            # the existing phishing cache, but never reuse that policy.
+            target = published / "rules-v2.bin"
             fingerprint = hashlib.sha256()
             for path in [compiler, own, *lists]:
                 fingerprint.update(hashlib.sha256(path.read_bytes()).digest())

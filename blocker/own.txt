@@ -1,7 +1,5 @@
 ! Title: Ichor's own rules
-! The "Sign in with Google" card that slides over other sites. The buttons on their own sign-in pages stay.
-###credential_picker_container
-###credential_picker_iframe
+! A sign-in or consent prompt is not an ad. Don't hide the choice from its owner.
 ! For tests/ui/scripts.py
 ichor.example##+js(set-constant, proof, true)
 ! Promotional carousels and paid widgets. Keep ordinary course articles and fund tables.

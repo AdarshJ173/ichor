@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:25.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:34.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,10 +11,10 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Video feeds first.** The packaged checks now run on engine changes. Next: complete the gate, install and check the desktop entry in isolation. Signed-in playback still needs owner verification |
+| Being worked on | **Sign-in and consent.** Reproduced a missing identity picker, fixed in the filters. Investigating a separate blank popup and cross-site handoffs without signing in |
 | Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
-| Base on GitHub | `1c19cfe`: play and pause repairs, flags, downloads and link hand-over. 86 logic and 58 UI tests passed without retries. Each new code group goes through the gate before main |
-| Installed on this computer | Built from `de99ba7`, at 23:29. Contains cookie isolation and the first video retention fix, not the new scroll work |
+| Base on GitHub | `a0ff1a3`: 86 logic tests, 1727 cookie checks, packaged engine tests and 59 UI tests passed. Each new code group goes through the gate before main |
+| Installed on this computer | Built from `a0ff1a3` at 00:29. Includes the play/pause fixes, shield video details and flags. Desktop entry and playback tested in a separate home, not the owner's running browser |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
 **The two problems that started this**
@@ -159,7 +159,12 @@ From the owner:
 
 One small tested commit per point.
 
-## Video feeds (latest owner priority)
+## Sign-in and consent (latest owner priority)
+
+- [x] The filter hid credential pickers on every site, leaving an orphaned agreement heading. Reproduced on the public LinkedIn page. Remove the global hiding rules and the list that suppresses cookie decisions. Embedded and updated rules follow the same policy. Old compiled rules must not bring the bug back. Keep tracker, ad, phishing and cookie isolation protections.
+- [ ] Test sign-in popups across origins, redirects and close. A fresh profile showed the Google sign-in form in the normal layout and with the right sidebar in Zen, even before the filter change. The owner's white tab is **not yet explained**. No account, password or consent used for testing.
+
+## Video feeds
 
 - [x] Test unmuted playback after scrolling beyond the temporary activation time. Do not use a script evaluation to start the video in this test: WebKit gives that a gesture. Run `tests/engine/playlist.py` with the packaged driver under `tools/headless.sh tools/test-sound.sh`.
 - [x] Check both direct and split-track playback, including video time and presented frames, not just advertised support. Run `tests/engine/formats.py` with the packaged driver and test sound.
@@ -297,7 +302,9 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 00:25 | this one | Make packaged tests mandatory on engine changes. Check both mapped libraries in the browser and renderer. The same check rejected a system-engine build as intended. Also check that main actually contains the commit after a push |
+| 00:34 | this one | Missing picker and cookie choices reproduced in a local fixture. Seven checks passed after the filter change, including old cache, live updates, ads and tracking. On the real signed-out site with blocking on: both sign-in frames visible, normal Continue button opened a visible Google form. No LinkedIn-specific exception |
+| 00:29 | `a0ff1a3` | Gate passed in 199 s. Installed launcher with both bundled libraries verified in UI and renderer. On the same local feed, previous installation refused the first scroll; this one played two handoffs, paused on removal and still refused a frame |
+| 00:25 | `a0ff1a3` | Make packaged tests mandatory on engine changes. Check both mapped libraries in the browser and renderer. The same check rejected a system-engine build as intended. Also check that main actually contains the commit after a push |
 | 00:25 | `6cdd973` | The hidden compositor once exposed Wayland before its input service was ready. Wait for the private bus name too. Four startup checks plus playback and awake passed. On the packaged engine, a 100-clip run under normal limits had 1232 frames, no drops or waits, 11/15/16 ms first-frame median/p95/max and sampled peaks of 463 descriptors and 202 threads |
 | 00:23 | `61f8b4b` | Separate init and six media fragments for each track with 25 ms video and 60 ms audio response delays. 30/30 clips, 532 frames, no waits, drops or gaps above 45 ms. Sampled peak 464 descriptors and 199 threads. Preloaded, local test only |
 | 00:21 | `f6595fe` | Added video details to the shield. Verified real playback, a broken file removed by the page, ignoring a page-defined function and synthetic errors, and no stale data on another tab. Tested both system and packaged engines |
@@ -378,7 +385,7 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 **Ads and safety**
 - [x] Brave's ad blocking engine with eight lists that update themselves
-- [x] No ads on YouTube (tested signed out), cookie notices and pop-up walls hidden
+- [x] Ad filtering on YouTube (tested signed out). Consent and sign-in choices are left visible, not accepted on the user's behalf.
 - [x] Reported phishing sites blocked, HTTPS first, cookies from other sites kept apart for each site (repaired engine) or blocked (system's engine)
 - [x] Pause for one site or for all, "do not sell my data" signal, sandbox always on
 
