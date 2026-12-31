@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:58.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 01:03.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,9 +11,9 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Performance and protection.** Measure startup by stage, memory per site, web apps and shield coverage. Make changes against a control, without relaxing the sandbox, site separation, ad blocking or login checks |
+| Being worked on | **Linux portability and performance.** Check the source build, X11 and Wayland, installs, MIT notices and contributor instructions. Preserve sandboxing, site separation, ad blocking and login checks |
 | Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
-| Base on GitHub | `88fc3c7`: 86 logic tests, 1727 cookie checks and 61 UI tests passed with no retries. Packaged engine suite green on `a0ff1a3`. Functional checks, not an independent security rating |
+| Base on GitHub | `1deae27`: 86 logic tests, 1727 cookie checks and 61 UI tests passed with no retries. Packaged engine suite green on `a0ff1a3`. Functional checks, not an independent security rating |
 | Installed on this computer | Built from `88fc3c7` at 00:43. Includes consent, sign-in window reuse, video, shield details and flags. Quit completely and reopen to use the new build |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
@@ -258,7 +258,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 
 - [ ] **Heavy web apps:** 27.74 against Chrome's 41.41 in Speedometer 3.1. Investigate editing and complex DOM work first
 - [ ] **Memory with 12 different sites:** 769 MiB against Chrome's 537 MiB
-- [ ] **Start:** distinguish an awake GPU from an idle one. Looking for a display clock wakes the unused GPU and adds about 800 ms before the first request
+- [x] **Startup:** the bundled WebKit had been waking a suspended GPU with no active outputs while looking for the refresh clock. Stop opening those cards. No timer override. Keep probing on unknown or incomplete information
 - [x] **New comparison** with Chrome, Brave and Zen. First request and two visible frames for the same tab now measured separately
 - [ ] Rearranged engine: 5.4 % faster in one run (27.55 → 29.04) for 29 MB more memory. Not used, needs more runs. Tools are in `build/engine`, which is not in git
 - [ ] **A tab that sleeps or is closed keeps its memory for five more minutes.** Six tabs with 150 MB each: 1,224 MB before, still 1,150 MB after 275 s, 225 MB after 306 s
@@ -305,7 +305,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 00:58 | this one | Two independent 24-row sweeps, no unreadable processes. Second sweep: paired request/frame times sum to the original measure within 0.1 ms on all rows. Ichor first request 1026 ms, then 36 ms to visible frames. Found a sleeping GPU waking during display clock discovery |
+| 01:03 | this one | Same executable, different engine, both with normal display clock selection. Three starts each with the discrete card asleep: 1032.5 ms median before, 219.9 after. Only the old library woke it. Added a no-hardware test for missing, changing and mixed outputs, checked the new input in engine staging |
+| 00:58 | `1deae27` | Two independent 24-row sweeps, no unreadable processes. Second sweep: paired request/frame times sum to the original measure within 0.1 ms on all rows. Ichor first request 1026 ms, then 36 ms to visible frames. Found a sleeping GPU waking during display clock discovery |
 | 00:53 | `6bb54ed` | Offline host replay twice against the installed browser: 88/131 in both. All targets reached the local proxy with the shield off; all six controls passed each way. No live tracker requests |
 | 00:40 | `88fc3c7` | WebKit skips the new-window signal on named reuse. Require a fresh action in the foreground opener, a matching WebKit gesture and a top-level navigation to bring its popup back. Normal and private identity flows passed on system and packaged WebKit, including the idle-redirect counterexample |
 | 00:34 | `a308dd4` | Missing picker and cookie choices reproduced in a local fixture. Seven checks passed after the filter change, including old cache, live updates, ads and tracking. On the real signed-out site with blocking on: both sign-in frames visible, normal Continue button opened a visible Google form. No LinkedIn-specific exception |
@@ -404,6 +405,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 - [x] Uploads: the system already uses a fast method (BBR). Ichor cannot speed them up further
 
 ## Last measured numbers
+
+**Controlled startup follow-up.** The old and new packaged libraries used the same executable, warm profile and local page. Wait for the unused GPU to report suspended before each start; order old/new/new/old/old/new. Before: 1054.0, 1032.5, 1031.5 ms. After: 218.0, 219.9, 220.4 ms. Median time fell **78.7%** here. Request-to-frames stayed around 36 ms. Only the unused adapter with all outputs disabled is skipped, not the active GPU. Other hardware and the system WebKit may differ.
 
 **Installed `88fc3c7`, 1 January 2027.** Three-run medians, AMD Ryzen AI 9 365, Radeon 880M and RTX 4050, CachyOS. Identical local reading pages on hidden Wayland (1280×900), warmed isolated profiles, shuffled browser order. First page = elapsed until the page reports two visible animation frames, not first window or all tabs loaded. Memory = process tree PSS after visiting every tab. No unreadable processes. Numbers are not cold boot or public-site timings.
 

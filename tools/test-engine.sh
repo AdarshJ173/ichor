@@ -3,6 +3,8 @@
 # runs against a personal profile, display, sound server or public origin.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+c++ -std=c++20 -O1 -Wall -Wextra tests/engine/display.cpp $(pkg-config --cflags --libs glib-2.0) -o build/display
+build/display
 stage=$(mktemp -d "$PWD/build/.test-engine.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 engine/stage.sh build/ichor-driven "$stage"

@@ -33,6 +33,20 @@ def include(name):
     return f'#include "IchorPartitions.h"\n\nnamespace {name} {{'
 
 
+# Keep WebKit's hardware display clock. Avoid waking an idle adapter just
+# to learn that none of its outputs could have provided that clock.
+display = "WebKit/UIProcess/glib/DisplayVBlankMonitorDRM.cpp"
+changes[(source / display).with_name("IchorDisplay.h")] = (here / "display.h").read_bytes()
+probe = "        auto fd = UnixFileDescriptor { open(devices[i]->nodes[DRM_NODE_PRIMARY], O_RDWR | O_CLOEXEC), UnixFileDescriptor::Adopt };"
+edit(display, "0baf47495be09f05d15c56f499f90f4557adece338f36cedb831572edb2f690d",
+     ('#include "ScreenManager.h"', '#include "ScreenManager.h"\n#include "IchorDisplay.h"'),
+     (probe, """#if PLATFORM(GTK) && OS(LINUX)
+        if (IchorDisplay::idle(devices[i]->nodes[DRM_NODE_PRIMARY]))
+            continue;
+#endif
+""" + probe))
+
+
 # Each redirect is a new SoupMessage. Keep the normal jar disconnected and
 # honor the request's credentials mode before attaching the partition.
 task = "WebKit/NetworkProcess/soup/NetworkDataTaskSoup.cpp"
