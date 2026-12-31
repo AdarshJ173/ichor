@@ -24,6 +24,7 @@ int32_t ic_view_resume(uint32_t id) {
     webkit_web_view_restore_session_state(v, state);
     webkit_web_view_session_state_unref(state);
     WebKitBackForwardListItem *here = webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(v));
+    g_object_set_data(G_OBJECT(v), "ic-resumed", here);
     if (here) webkit_web_view_go_to_back_forward_list_item(v, here);
     return here != NULL;
 }

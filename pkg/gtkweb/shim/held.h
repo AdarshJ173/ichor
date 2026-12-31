@@ -17,5 +17,6 @@ static void note_form(WebKitWebView *v, WebKitNavigationAction *a) {
 
 static void arrive_with(WebKitWebView *v) {
     g_object_set_data(G_OBJECT(v), "ic-held", NULL);
+    g_object_set_data(G_OBJECT(v), "ic-resumed", NULL);
     g_object_set_data(G_OBJECT(v), "ic-sent", g_object_steal_data(G_OBJECT(v), "ic-sends"));
 }

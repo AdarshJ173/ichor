@@ -51,6 +51,42 @@ static gboolean on_response(WebKitWebView *v, WebKitPolicyDecision *d) {
     return TRUE;
 }
 
+static gboolean asking_again;
+
+static void on_send_again(AdwAlertDialog *dialog, const char *answer, gpointer d) {
+    (void)dialog;
+    asking_again = FALSE;
+    if (!strcmp(answer, "yes")) webkit_policy_decision_use(d);
+    else webkit_policy_decision_ignore(d);
+}
+
+// The page answered a form. Loading it anew would send that form once more, and with it an order or a payment. On the way
+// back WebKit may still have the page and send nothing, but it doesn't say.
+static gboolean sends_again(WebKitWebView *v, WebKitPolicyDecision *d, WebKitNavigationAction *a) {
+    WebKitNavigationType how = webkit_navigation_action_get_navigation_type(a);
+    if (how != WEBKIT_NAVIGATION_TYPE_RELOAD && how != WEBKIT_NAVIGATION_TYPE_FORM_RESUBMITTED && how != WEBKIT_NAVIGATION_TYPE_BACK_FORWARD) return FALSE;
+    if (g_strcmp0(webkit_uri_request_get_http_method(webkit_navigation_action_get_request(a)), "POST")) return FALSE;
+    // A tab that was closed or slept comes back by its address alone, as after a restart.
+    if (g_object_get_data(G_OBJECT(v), "ic-resumed")) {
+        g_autofree char *uri = g_strdup(webkit_uri_request_get_uri(webkit_navigation_action_get_request(a)));
+        g_object_set_data(G_OBJECT(v), "ic-sends", NULL);
+        webkit_policy_decision_ignore(d);
+        webkit_web_view_load_uri(v, uri);
+        return TRUE;
+    }
+    // One question at a time, and none from a tab nobody sees.
+    if (asking_again || !gtk_widget_get_mapped(GTK_WIDGET(v))) { webkit_policy_decision_ignore(d); return TRUE; }
+    asking_again = TRUE;
+    AdwAlertDialog *dialog = ADW_ALERT_DIALOG(adw_alert_dialog_new("Send the form again?",
+        "This page is the answer to a form you sent. Loading it again can repeat what you did, for example an order."));
+    adw_alert_dialog_add_responses(dialog, "no", "Cancel", "yes", "Send again", NULL);
+    adw_alert_dialog_set_default_response(dialog, "no");
+    adw_alert_dialog_set_close_response(dialog, "no");
+    g_signal_connect_data(dialog, "response", G_CALLBACK(on_send_again), g_object_ref(d), (GClosureNotify)(void (*)(void))g_object_unref, 0);
+    adw_dialog_present(ADW_DIALOG(dialog), UI("window"));
+    return TRUE;
+}
+
 static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolicyDecisionType type, gpointer id) {
     if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) return on_response(v, d);
     WebKitNavigationAction *a = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(d));
@@ -66,7 +102,10 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolic
         webkit_policy_decision_ignore(d);
         return TRUE;
     }
-    if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) note_form(v, a);
+    if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
+        note_form(v, a);
+        if (sends_again(v, d, a)) return TRUE;
+    }
     if (webkit_navigation_action_get_navigation_type(a) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED) return FALSE;
     guint button = webkit_navigation_action_get_mouse_button(a), mods = webkit_navigation_action_get_modifiers(a);
     if (button == GDK_BUTTON_PRIMARY && (mods & (GDK_ALT_MASK | GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == GDK_ALT_MASK) {
