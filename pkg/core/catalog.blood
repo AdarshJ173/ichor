@@ -1,0 +1,132 @@
+/// The catalog is rebuilt from this machine's WebKit, not a saved list of indices.
+namespace core.flags
+
+pub struct Entry {
+    pub id: str
+    pub title: str
+    pub note: str
+    pub group: str
+    pub stage: str
+    pub normal: bool
+    pub active: bool
+    pub allowed: bool = false
+    /// Search index built once, never on each keystroke.
+    pub words: str = ""
+}
+
+/// WebKit supplies no display names for a number of its embedder settings.
+priv fn label(id: str) -> str {
+    let out = ""
+    for i in 0..id.len() {
+        let c = id.byte(i)
+        if i > 0 && c >= 'A' && c <= 'Z' && id.byte(i - 1) >= 'a' && id.byte(i - 1) <= 'z' { out.push(" ") }
+        std.text.push_scalar(mut out, c.to_u32())
+    }
+    out
+}
+
+priv fn name_of(id: str, name: str) -> str {
+    match id {
+        "LoadsImagesAutomatically" => "Load images automatically"
+        "UsesBackForwardCache" => "Back and forward cache"
+        "CanvasUsesAcceleratedDrawing" => "GPU acceleration for 2D canvas"
+        "ScrollAnimator" => "Smooth scrolling"
+        "PreferPageRenderingUpdatesNear60FPS" => "Prefer 60 fps rendering"
+        "ShouldPrintBackgrounds" => "Print page backgrounds"
+        "ForceWebGLUsesLowPower" => "Prefer low-power graphics for WebGL"
+        "HiddenPageCSSAnimationSuspension" => "Pause animations in background tabs"
+        "MediaPreloading" => "Preload media"
+        "RequestIdleCallback" => "Idle callbacks"
+        "TabsToLinks" => "Tab key focuses links"
+        "WebGL" | "WebGPU" | "JavaScript" | "WebAudio" | "WebSecurity" => id.clone()
+        _ => if name.is_empty() { label(id) } else { name.clone() }
+    }
+}
+
+priv fn note_of(id: str, note: str) -> str {
+    match id {
+        "LoadsImagesAutomatically" => "Turn off to save data. Sites that rely on images may look incomplete."
+        "UsesBackForwardCache" => "Keep recent pages in memory to make Back and Forward faster."
+        "CanvasUsesAcceleratedDrawing" => "Let the graphics processor draw 2D canvas content when supported."
+        "ScrollAnimator" => "Animate wheel and keyboard scrolling instead of jumping."
+        "PreferPageRenderingUpdatesNear60FPS" => "Favor battery life over higher refresh rates on fast displays."
+        "HiddenPageCSSAnimationSuspension" => "Avoid drawing animated styles while a page is out of sight."
+        "JavaScript" => "Allow sites to run scripts. Turning this off breaks most web apps."
+        "LinkPrefetch" => "Sites may fetch linked resources before you click, using more data."
+        "LinkPreconnect" => "Honor requests from a page to connect to other sites early."
+        "RequestIdleCallback" => "Let sites schedule lower-priority work when the browser is idle."
+        "WebGL" => "Draw interactive 3D graphics using available graphics drivers."
+        "WebGPU" => "Experimental graphics and compute API. Requires a compatible driver and engine build."
+        "MediaSource" => "Allow players to stream video in chunks. Disabling can break reels and live video."
+        "WebSecurity" => "Keeps one site from reading private data from another."
+        "GlobalPrivacyControl" => "Ask sites not to sell or share your data."
+        _ => note.clone()
+    }
+}
+
+pub fn Entry.index(mut r: Entry) {
+    r.title = name_of(r.id, r.title)
+    r.note = note_of(r.id, r.note)
+    r.words = std.text.ascii_lower_str("${r.id} ${r.title} ${r.note} ${r.group} ${r.stage}")
+    r.allowed = editable(r.id)
+}
+
+pub fn catalog(lines: str) -> Vec<Entry> {
+    let ours: Vec<Entry> = []
+    let managed: Vec<Entry> = []
+    for line in lines.split("\n") {
+        let p = line.split("\t")
+        if p.len() != 7 || p[0].is_empty() || p[0].len() > 128 { continue }
+        let row = Entry { id: p[0].clone(), title: p[1].clone(), note: p[2].clone(), group: p[3].clone(), stage: p[4].clone(), normal: p[5] == "1", active: p[6] == "1" }
+        row.index()
+        if row.allowed { ours.push(move row) } else { managed.push(move row) }
+    }
+    for row in managed { ours.push(row.clone()) }
+    ours
+}
+
+pub fn categories() -> Vec<str> {
+    ["All flags", "Changed", "Editable", "Read-only", "Experiments", "CSS", "Media", "JavaScript", "DOM", "Network", "HTML", "Animation", "Privacy", "Security", "Other"]
+}
+
+/// Single passes over the index. Prefer an exact identifier even when a longer
+/// name contains it, so typing WebGL doesn't land on WebGLDraftExtensions.
+pub fn find(rows: Vec<Entry>, saved: Saved, query: str, filter: u32) -> Vec<u64> {
+    let names = categories()
+    let text = std.text.ascii_lower_str(query.trim()).replace("#", "").replace("-", " ").replace("_", " ")
+    let terms = [word.clone() for word in text.split(" ") if !word.is_empty()]
+    let exact = text.replace(" ", "")
+    let result: Vec<u64> = []
+    for i in 0..rows.len() {
+        let r = rows[i]
+        let show = match filter {
+            0 => true
+            1 => saved.choice(r.id) != DEFAULT
+            2 => r.allowed
+            3 => !r.allowed
+            4 => r.stage == "Preview" || r.stage == "Experimental" || r.stage == "Unstable"
+            _ => filter.to_u64() < names.len() && r.group == names[filter.to_u64()]
+        }
+        if !show { continue }
+        if !exact.is_empty() && exact.len() == r.id.len() && std.text.ascii_lower_str(r.id) == exact {
+            result.insert(0, i) catch { NotFound { .. } => { return result } }
+            continue
+        }
+        let ok = for word in terms { if !r.words.contains(word) { break false } } else { true }
+        if ok { result.push(i) }
+    }
+    result
+}
+
+test "feature search, safe unknown entries and a separate changed view" {
+    let rows = catalog("FutureAPI\tComing next\t\tOther\tInternal\t0\t1\nWebGLDraftExtensions\t\t\tOther\tExperimental\t0\t0\nWebGL\t\t\tOther\tMature\t1\t0\ninvalid\n")
+    assert rows.len() == 3 && !rows[2].allowed && rows[2].active && !rows[2].normal
+    let s = Saved {}
+    s.change("WebGL", OFF)
+    assert find(rows, s, "#WebGL", 0) == [1, 0]
+    assert find(rows, s, "graphics 3d", 0) == [1]
+    assert find(rows, s, "", 1) == [1]
+    assert find(rows, s, "", 3) == [2]
+    assert find(rows, s, "webgl", 4) == [0]
+    assert find(rows, s, "missing", 0).is_empty()
+}
