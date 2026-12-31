@@ -164,7 +164,8 @@ pub fn Browser.folder_choice(mut b: Browser, id: u32, action: u32) needs { gtkwe
     let owner = b.tabs[inside[0]].space
     match action {
         shell.menus.RENAME => b.ask_folder_name(id)
-        shell.menus.SLEEP => { for i in inside { if b.tabs[i].live && !b.in_sight(b.tabs[i].key) { b.rest(i) } } }
+        // By key: a pin that goes to sleep takes its preview along.
+        shell.menus.SLEEP => { for key in [b.tabs[i].key for i in inside] { if b.index_of(key) is .Some(i) && b.tabs[i].live && !b.in_sight(key) { b.rest(i) } } }
         shell.menus.FOLDER_OUT => { for i in inside { b.tabs[i].folder = 0 }; b.group(owner, true); b.changed() }
         shell.menus.DELETE => b.close_all([b.tabs[i].key for i in inside])
         _ => ()

@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:14.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:25.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,10 +11,10 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | Nothing is half done: everything written so far is committed, pushed and merged. **Next: the crashes**, [To do, 1b](#1b-crashes-first-from-the-audit-of-31-december) |
+| Being worked on | The other crashes under [To do, 1b](#1b-crashes-first-from-the-audit-of-31-december), then links clicked in another program |
 | Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1`. Same content as `main` |
 | `main` on GitHub | The newest line of the [Log](#log) with a commit number, plus this file |
-| Installed on this computer | Built from `e31f529`, with the repaired engine. The two safety fixes after it, `3b90dca` and `4a02d0d`, are **not** in it yet: run `tools/install.sh --with-engine` after building `build/ichor` |
+| Installed on this computer | Built from `5cb18e5` with the repaired engine, at 23:20: the fixes for artifacts and Reels, and all safety fixes. It needs a full restart of Ichor |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
 **The two problems that started this**
@@ -169,13 +169,12 @@ In this order. One small tested commit per point.
 
 ## 1b. Crashes, first (from the audit of 31 December)
 
-Each of these was seen happening in the test build. None is fixed yet.
+Each of these was seen happening in the test build. The tests `whole` and `sturdy` fail on the build before the fixes.
 
 - [ ] **Closing a video that fills the screen leaves Ichor without its bars, for good.** Also when that page closes itself or crashes
   - How: `cinema` in `bars.h` stays TRUE. Remember which view fills the screen in `on_cinema`, and call `on_cinema(v, NULL)` for it in `ic_view_end` (`rest.h`) and `on_crashed` (`trouble.h`), and when another tab comes to the front
-- [ ] **Ctrl+Shift+K ends the whole browser when link previews are open.** Sometimes it closes the wrong tab instead
-  - How: Clear in `tabs.blood`, around line 376, removes by position while `b.remove` also takes the preview away. Collect keys and look each one up with `b.index_of`, like `close_all` does
-- [ ] **"Put to sleep" on a folder ends the whole browser** when a pin in it has a preview. Same cause and same cure, `folders.blood:167`
+- [x] **Ctrl+Shift+K ends the whole browser when link previews are open.** Sometimes it closes the wrong tab instead
+- [x] **"Put to sleep" on a folder ends the whole browser** when a pin in it has a preview. Same cause and same cure, `folders.blood:167`
 - [ ] **One click on a page can stack hundreds of "Open app?" questions**
   - How: one question at a time in `Browser.outside` (`links.blood`), like `asking_again` in `links.h`. Today they also share one address, so yes may open another one than shown
 - [ ] **Three downloads that claim an impossible size end the browser.** In `file_answered` (`downloads.blood:188`) a size of 2^50 or more counts as unknown
@@ -284,7 +283,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:14 | this one | The audits of crashes and speed are done. Their findings are in the list, with how to fix each |
+| 23:25 | this one | **`5cb18e5` installed at 23:20.** Closing all tabs and putting a folder to sleep no longer end Ichor when link previews are open |
+| 23:14 | `5cb18e5` | The audits of crashes and speed are done. Their findings are in the list, with how to fix each |
 | 23:11 | `4a02d0d` | The AI asks before it opens a file, and before words it read on one site go to another, in a field or an address. Pages can't fake its button numbers. Passwords and cards stay private when a page shows them in plain letters. New test: `lure` |
 | 23:09 | `f24395f` | This file is in the repository now, with everything another AI needs to start. `tools/land.sh` checks a commit and moves `main` |
 | 23:02 | `3b90dca` | The bar, the lock and "open in another app" name only the page that is there |

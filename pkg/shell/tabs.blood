@@ -374,14 +374,15 @@ pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
 
 /// Closes every open tab of the space in front. Pins and favorites stay.
 pub fn Browser.clear(mut b: Browser) needs { gtkweb.Sys } {
-    let gone = b.section(core.session.TAB, b.here())
+    // By key: a tab takes its preview and its helpers along, and then every number behind them is another tab's.
+    let gone = [b.tabs[i].key for i in b.section(core.session.TAB, b.here())]
     if gone.is_empty() { return }
     let leaves = b.index_of(b.under(b.shown)) is .Some(i) && b.tabs[i].kind == core.session.TAB
     b.batch += 1
     let n = gone.len()
     while !gone.is_empty() {
-        let at = gone.pop() catch { NotFound { .. } => { break } }
-        b.remove(at)
+        let key = gone.pop() catch { NotFound { .. } => { break } }
+        if b.index_of(key) is .Some(at) { b.remove(at) }
     }
     if leaves {
         let next: u32 = 0
