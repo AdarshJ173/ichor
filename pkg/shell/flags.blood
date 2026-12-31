@@ -1,0 +1,21 @@
+/// Flags are separate from ordinary settings so recovery never costs preferences.
+namespace shell
+
+priv const FLAG_FILE: u32 = 8
+
+pub struct Flags {
+    pub saved: core.flags.Saved = core.flags.Saved {}
+    pub bypass: bool = false
+}
+
+/// Called before any restored page can run a script. --no-flags leaves the file
+/// alone so even a bad experiment can be reset from the native page.
+pub fn Browser.read_flags(mut b: Browser, args: Vec<str>) needs { gtkweb.Sys } {
+    b.flags.bypass = args.contains("--no-flags")
+    if gtkweb.Sys.profile_exists(FLAG_FILE) == 0 { return }
+    b.flags.saved = core.flags.decode(read_profile(FLAG_FILE))
+    if b.flags.bypass { return }
+    for change in b.flags.saved.changes {
+        let _applied = gtkweb.Sys.flag_set(change.id, if change.enabled { 1 } else { 0 })
+    }
+}

@@ -52,6 +52,7 @@ pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { 
     b.prefs = core.preferences.decode(read_profile(2))
     b.apply_settings()
     b.trust()
+    b.read_flags(args)
     gtkweb.Sys.watch_memory()
     shell.chrome.add_grid(0)
     let front = b.restore()

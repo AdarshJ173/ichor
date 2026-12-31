@@ -652,9 +652,9 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     put(id, v);
 }
 
-// `jar` says whose cookies it uses: 0 the shared ones, more than 0 those of one space, -1 none that last.
-// With `like`, it uses those of that view instead.
-void ic_view(uint32_t id, int32_t jar, uint32_t like, uint32_t sibling, const uint8_t *url, size_t n) {
+// Flags can be the first use of WebKit. Determine the page module's availability
+// before creating settings so a trip to Flags cannot change call permissions.
+static void prepare_views(void) {
     static gboolean first = TRUE;
     if (first) {
         first = FALSE;
@@ -662,6 +662,14 @@ void ic_view(uint32_t id, int32_t jar, uint32_t like, uint32_t sibling, const ui
         if (!page_module) g_printerr("ichor: basic blocking only, and no calls. Run tools/filters.sh for the rest.\n");
         g_signal_connect(pages(), "initialize-notification-permissions", G_CALLBACK(note_rules), NULL);
     }
+}
+
+#include "flags.h"
+
+// `jar` says whose cookies it uses: 0 the shared ones, more than 0 those of one space, -1 none that last.
+// With `like`, it uses those of that view instead.
+void ic_view(uint32_t id, int32_t jar, uint32_t like, uint32_t sibling, const uint8_t *url, size_t n) {
+    prepare_views();
     WebKitWebView *other = VIEW(like);
     g_autoptr(WebKitNetworkSession) session = other ? g_object_ref(webkit_web_view_get_network_session(other)) : open_jar(jar);
     WebKitWebView *related = VIEW(sibling);

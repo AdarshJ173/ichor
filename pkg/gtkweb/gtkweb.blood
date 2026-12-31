@@ -218,6 +218,8 @@ pub extern service Sys {
     fn zoom(id: u32, percent: i32) = "ic_zoom"
     fn zoomed(percent: i32) = "ic_zoomed"
     fn engine(what: u32, value: i32) = "ic_engine"
+    fn flag_set(key: [u8], on: i32) -> i32 = "ic_flag_set"
+    fn flag_catalog(mut out: [u8]) -> u64 = "ic_flag_catalog"
     fn calm(on: i32) = "ic_calm"
     fn toast(message: [u8]) = "ic_toast"
     fn palette(shown: i32, home: i32, ephemeral: i32) = "ic_palette"

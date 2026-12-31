@@ -110,13 +110,19 @@ void ic_calm(int32_t on) {
     gtk_settings_reset_property(s, "gtk-interface-reduced-motion");
 }
 
-// Switches the engine has but doesn't show.
-static void feature(WebKitSettings *s, const char *name, gboolean on) {
-    g_autoptr(WebKitFeatureList) all = webkit_settings_get_all_features();
-    for (gsize i = 0; i < webkit_feature_list_get_length(all); i++) {
-        WebKitFeature *f = webkit_feature_list_get(all, i);
-        if (!strcmp(webkit_feature_get_identifier(f), name)) { webkit_settings_set_feature_enabled(s, f, on); return; }
-    }
+// Feature objects are borrowed from this immutable list. Do not enumerate the
+// engine again on each change of a timer policy or a profile switch.
+static WebKitFeatureList *engine_features(void) {
+    static WebKitFeatureList *all;
+    if (!all) all = webkit_settings_get_all_features();
+    return all;
+}
+
+static gboolean feature(WebKitSettings *s, const char *name, gboolean on) {
+    WebKitFeature *f = webkit_feature_list_find(engine_features(), name);
+    if (!f) return FALSE;
+    webkit_settings_set_feature_enabled(s, f, on);
+    return webkit_settings_get_feature_enabled(s, f) == on;
 }
 
 // WebKit lets a page grow until the whole computer stands still, and then the system ends all of Ichor. And above 1.5 GB it
@@ -142,10 +148,9 @@ static WebKitWebContext *pages(void) {
     return context;
 }
 
-// One set of settings for every view, so a change reaches all open pages at once.
-static WebKitSettings *engine_settings(void) {
-    if (engine) return engine;
-    WebKitSettings *s = engine = webkit_settings_new();
+// The defaults a reset should restore, including Ichor's own privacy choices.
+static WebKitSettings *engine_defaults(void) {
+    WebKitSettings *s = webkit_settings_new();
     webkit_settings_set_javascript_can_open_windows_automatically(s, FALSE);
     webkit_settings_set_javascript_can_access_clipboard(s, FALSE);
     webkit_settings_set_allow_top_navigation_to_data_urls(s, FALSE);
@@ -159,8 +164,15 @@ static WebKitSettings *engine_settings(void) {
     webkit_settings_set_enable_page_cache(s, TRUE);
     feature(s, "GlobalPrivacyControl", TRUE);  // tells sites not to sell or share what they learn
     webkit_settings_set_enable_back_forward_navigation_gestures(s, TRUE);
-    for (guint i = 0; i < ENGINE_LAST; i++) if (engine_said[i]) engine_apply(i);
     return s;
+}
+
+// One set of settings for every view, so a change reaches all open pages at once.
+static WebKitSettings *engine_settings(void) {
+    if (engine) return engine;
+    engine = engine_defaults();
+    for (guint i = 0; i < ENGINE_LAST; i++) if (engine_said[i]) engine_apply(i);
+    return engine;
 }
 
 // The clock of a page behind another one ticks once a second. While an AI works there, it runs as in front.

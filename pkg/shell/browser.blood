@@ -96,6 +96,7 @@ pub struct Browser {
     pub hit: u64 = 0
     pub hits_built: bool = false
     pub prefs: core.preferences.Settings = core.preferences.Settings {}
+    pub flags: Flags = Flags {}
     /// Where the tab or space in the hand was let go.
     pub dropped: Dropped = Dropped {}
     /// The page that changes them.
