@@ -23,7 +23,12 @@ function add() {
     return v;
 }
 async function start(label) {
-    if (at >= 0) { players[at].pause(); players[at].remove(); }
+    if (at >= 0) {
+        const old = players[at];
+        old.pause();
+        if (!old.paused) { document.title = label + ':pause refused'; return; }
+        old.remove();
+    }
     const v = players[++at] || add();
     document.body.append(v);
     const result = {label, ready:v.readyState, active:navigator.userActivation.isActive};
@@ -45,7 +50,14 @@ addEventListener('load', () => {
     setTimeout(() => start('auto'), 1600);
 });
 addEventListener('click', () => start('click'));
-addEventListener('wheel', () => start('scroll'), {passive:true});
+addEventListener('wheel', () => {
+    if (at < 3) { start(at === 1 ? 'scroll' : 'handoff'); return; }
+    // No explicit pause this time. WebKit must still stop the removed video.
+    const last = players[at];
+    last.onpause = () => document.title = 'removed:paused';
+    last.remove();
+    setTimeout(() => { if (!last.paused) document.title = 'removed:still playing'; }, 800);
+}, {passive:true});
 // The click in the top page should not grant an iframe or a background page
 // permission to make sound. Neither check needs to read anything cross-origin.
 addEventListener('message', e => {
@@ -93,6 +105,12 @@ def run(seat, url):
         scrolled = outcome("scroll")
         assert before == "NotAllowedError", "a new page must not start audio by itself"
         assert clicked == scrolled == "playing"
+        time.sleep(2)
+        seat.wheel(1)
+        assert outcome("handoff") == "playing"
+        time.sleep(2)
+        seat.wheel(1)
+        assert outcome("removed") == "paused"
         seat.press("f")
         assert outcome("frame") == "NotAllowedError"
         stats = b.eval("results")

@@ -149,8 +149,15 @@ edit("WebCore/platform/graphics/gstreamer/mse/MediaPlayerPrivateGStreamerMSE.cpp
 # the embedder and let a fresh page make noise without any click. Instead use
 # WebKit's record of interaction with media, just for the audible rate check.
 # A denied policy, another document, background audio and frames get no grant.
+# Rate checks must not also reject pause() on a playing element, including
+# WebKit's own pause after removal. The explicit PiP guard runs before this.
+video_check = "    if (m_restrictions & RequireUserGestureForVideoRateChange && element->isVideo() && !document->processingUserGestureForMedia())"
 audio_check = "    if (m_restrictions & RequireUserGestureForAudioRateChange && (!element->isVideo() || element->hasAudio()) && !element->muted() && element->volume() && !document->processingUserGestureForMedia())"
 edit("WebCore/html/MediaElementSession.cpp", "212620036b5cca8868ec5365c7e8e8e7f5c0ed591ebf6bd77992fddec8aa8d48",
+     (video_check, """    if (state == MediaPlaybackState::Paused && !element->paused())
+        return { };
+
+""" + video_check),
      (audio_check, """    bool continuingVideo = state == MediaPlaybackState::Playing && element->isVideo()
         && document->isTopDocument() && element->isConnected() && !document->hidden()
         && !page->requiresUserGestureForVideoPlayback()
