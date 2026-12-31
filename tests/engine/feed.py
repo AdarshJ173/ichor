@@ -17,8 +17,8 @@ PAGE = r"""<!doctype html><title>Feed</title>
 <style>body{margin:0}main{height:100vh;overflow:auto;scroll-snap-type:y mandatory}
 section{height:100vh;scroll-snap-align:start;display:grid;place-items:center}video{height:99vh}</style>
 <main></main><script>
-const list = FORMATS, feed = document.querySelector('main');
-let active, added=0, gaps=[], last=0, count=0, times=[], errors=[], waits=0, videoFrames=0, dropped=0;
+const list = FORMATS, parts = PARTS, feed = document.querySelector('main');
+let active, added=0, gaps=[], last=0, count=0, times=[], clocks=[], errors=[], waits=0, videoFrames=0, dropped=0;
 function frame(t) {
     if (last && t-last>45) gaps.push(Math.round(t-last));
     last=t; requestAnimationFrame(frame);
@@ -27,13 +27,19 @@ function error(what) {
     errors.push(String(what));
     document.title = 'Error: '+what;
 }
-function track(ms, mime, data) {
-    return new Promise((resolve,reject) => {
-        const sb = ms.addSourceBuffer(mime);
-        sb.addEventListener('error',()=>reject('append '+mime),{once:true});
-        sb.addEventListener('updateend',resolve,{once:true});
-        sb.appendBuffer(data);
-    });
+async function track(ms, mime, key, id) {
+    const sb = ms.addSourceBuffer(mime);
+    for (let n=0; n<parts[key]; n++) {
+        const r = await fetch('/'+key+'/'+n+'?'+id);
+        if (!r.ok) throw Error('missing segment '+key+'/'+n);
+        const data = await r.arrayBuffer();
+        if (ms.readyState!=='open') return;
+        await new Promise((resolve,reject) => {
+            sb.onerror = () => reject('append '+mime+' segment '+n);
+            sb.onupdateend = resolve;
+            sb.appendBuffer(data);
+        });
+    }
 }
 function add() {
     const i=added++, codec=list[i%list.length];
@@ -46,10 +52,8 @@ function add() {
     ms.addEventListener('sourceopen', async () => {
         try {
             URL.revokeObjectURL(v.src);
-            const [video,audio]=await Promise.all([codec,'audio'].map(k=>fetch('/'+k+'?'+i).then(r=>r.arrayBuffer())));
-            if (ms.readyState!=='open') return;
-            await Promise.all([track(ms, 'video/mp4; codecs="'+codec+'"', video),
-                track(ms, 'audio/mp4; codecs="mp4a.40.2"', audio)]);
+            await Promise.all([track(ms, 'video/mp4; codecs="'+codec+'"', codec, i),
+                track(ms, 'audio/mp4; codecs="mp4a.40.2"', 'audio', i)]);
             if (ms.readyState==='open') ms.endOfStream();
         } catch(e) { error(e); }
     },{once:true});
@@ -59,6 +63,7 @@ function add() {
 for(let i=0;i<6;i++) add();
 function finish(v) {
     if (v.currentTime < .08) error('clock did not advance at clip '+count);
+    clocks.push(v.currentTime);
     const q=v.getVideoPlaybackQuality();
     videoFrames+=q.totalVideoFrames;
     dropped+=q.droppedVideoFrames;
@@ -86,6 +91,19 @@ addEventListener('wheel',e=>{e.preventDefault();next()}, {passive:false});
 </script>"""
 
 
+def segments(mp4):
+    """Split our own ffmpeg output before each moof. Keep the init segment separate."""
+    start = pos = 0
+    while pos < len(mp4):
+        size = int.from_bytes(mp4[pos:pos+4], "big")
+        assert 8 <= size <= len(mp4) - pos, (pos, size)
+        if mp4[pos+4:pos+8] == b"moof":
+            yield mp4[start:pos]
+            start = pos
+        pos += size
+    yield mp4[start:]
+
+
 def run(count):
     assert os.environ["PULSE_SOURCE"] == "ichor_test.monitor"
     seat = Seat()
@@ -95,12 +113,31 @@ def run(count):
     if limit := int(os.environ.get("FEED_NOFILE", "1024")):
         resource.setrlimit(resource.RLIMIT_NOFILE, (limit, limit))
     codecs = ["avc1.64001f", "av01.0.05M.08", "av01.0.05M.10"]
-    pages = {"/": PAGE.replace("FORMATS", json.dumps(codecs)),
-             "/audio": (200, {"Content-Type": "audio/mp4"}, encode("-i", "sine=frequency=220:sample_rate=48000", "-t", "3", "-c:a", "aac"))}
+    stagger = os.environ.get("STAGGER") == "1"
+    fragments = ["-frag_duration", "500000"] if stagger else []
+    pages, parts = {}, {}
+
+    def add(key, data):
+        chunks = list(segments(data)) if stagger else [data]
+        parts[key] = len(chunks)
+        if stagger:
+            assert len(chunks) >= 4
+        mime = "audio/mp4" if key == "audio" else "video/mp4"
+        for n, chunk in enumerate(chunks):
+            def serve(_, body=chunk, part=n):
+                if part:
+                    time.sleep(.06 if key == "audio" else .025)
+                return 200, {"Content-Type": mime}, body
+            pages[f"/{key}/{n}"] = serve
+
+    add("audio", encode("-i", "sine=frequency=220:sample_rate=48000", "-t", "3", "-c:a", "aac", *fragments))
     for codec in codecs:
         data = encode("-i", "testsrc2=size=720x1280:rate=30", "-t", "3", "-c:v", *FORMATS[codec],
-                      "-threads", "3", "-g", "30", "-pix_fmt", "yuv420p10le" if codec.endswith(".10") else "yuv420p")
-        pages["/" + codec] = (200, {"Content-Type": "video/mp4"}, data)
+                      "-threads", "3", "-g", "30", "-pix_fmt", "yuv420p10le" if codec.endswith(".10") else "yuv420p",
+                      *fragments)
+        add(codec, data)
+    pages["/"] = PAGE.replace("FORMATS", json.dumps(codecs)).replace("PARTS", json.dumps(parts))
+    print("Appends per track:", parts, flush=True)
     with site(pages) as (url, _), Ichor(url) as b:
         b.loaded()
         app = psutil.Process(b.process.pid)
@@ -128,18 +165,20 @@ def run(count):
             else:
                 seat.wheel(1)
             wait(f"Frame {n}")
-            time.sleep(.32)
+            time.sleep(1.25 if stagger and n % 5 == 0 else .32)
             usage = [renderer.num_fds(), renderer.num_threads(), renderer.memory_info().rss >> 20]
             peak = list(map(max, peak, usage))
             if os.getenv("TRACE"):
                 print(n, usage, flush=True)
-        data = b.eval("finish(active); ({times, gaps, waits, errors, dropped, videoFrames})")
+        data = b.eval("finish(active); ({times, clocks, gaps, waits, errors, dropped, videoFrames})")
         print("First frame ms (median / p95 / worst):", statistics.median(data["times"]),
               sorted(data["times"])[(count * 95 - 1) // 100], max(data["times"]))
         print("Peak renderer FDs / threads / RSS MiB:", peak)
         print("Audio event order warnings:", Path(b.log.name).read_text(errors="replace").count("Sticky event misordering"))
-        print({k: v for k, v in data.items() if k != "times"})
+        print({k: v for k, v in data.items() if k not in ("times", "clocks")})
         assert len(data["times"]) == count and not data["errors"] and data["videoFrames"] > count
+        if stagger:
+            assert all(t > 1 for t in data["clocks"][4::5]), data["clocks"]
         assert peak[0] < 1000 and peak[1] < 450, peak
 
 
