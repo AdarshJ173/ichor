@@ -53,7 +53,7 @@ def click(action, proof=None):
         seen.append((len(colors), max(colors), w.get_attributes().map_state))
         return image if len(colors) > 80 else None
     try:
-        image = wait_for("the alert is painted", drawn, 3)
+        image = wait_for("the alert is painted", drawn)
     except AssertionError as e:
         raise AssertionError(f"{e}: {len(seen)} looks, first {seen[0]}, last {seen[-1]}, windows {[identity(x) for x in windows()]}, this one {active}")
     if proof and os.getenv("PICTURES"):

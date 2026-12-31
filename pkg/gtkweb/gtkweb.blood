@@ -231,6 +231,7 @@ pub extern service Sys {
     fn window(id: u32, width: i32, height: i32) = "ic_window"
     fn window_chord(key: u32, mods: u32, on: i32) = "ic_window_chord"
     fn window_present(id: u32) = "ic_window_present"
+    fn window_active(id: u32) -> i32 = "ic_window_active"
     fn window_watch_frame(id: u32) = "ic_window_watch_frame"
     fn window_title(id: u32, title: [u8]) = "ic_window_title"
     fn window_snapshot(id: u32, path: [u8]) -> i32 = "ic_window_snapshot"

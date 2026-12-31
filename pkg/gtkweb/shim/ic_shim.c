@@ -319,6 +319,12 @@ void ic_window_present(uint32_t id) {
     if (w && GTK_IS_WINDOW(w)) gtk_window_present(GTK_WINDOW(w));
 }
 
+// Whether what is typed goes to this window.
+int32_t ic_window_active(uint32_t id) {
+    GtkWidget *w = WIDGET(id);
+    return w && GTK_IS_WINDOW(w) && gtk_window_is_active(GTK_WINDOW(w));
+}
+
 static void on_first_frame(GdkFrameClock *clock, gpointer id) {
     push(EV_FRAME, ID(id), g_get_monotonic_time(), 0, NULL);
     g_signal_handlers_disconnect_by_func(clock, on_first_frame, id);

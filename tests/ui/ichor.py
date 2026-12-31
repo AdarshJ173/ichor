@@ -145,6 +145,11 @@ class Ichor:
         self.reader = self.wire.makefile("r", encoding="utf-8")
 
     def __enter__(self):
+        # On a busy computer the window can take a while to come to the front, and keys pressed before that go nowhere.
+        # A second browser may never get there by itself, so this is no reason to fail.
+        end = time.monotonic() + 5
+        while not self.state["awake"] and time.monotonic() < end:
+            time.sleep(.02)
         return self
 
     def __exit__(self, *_):
