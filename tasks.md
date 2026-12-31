@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:03.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:05.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -295,7 +295,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 00:03 | this one | Rebuilt WebKit. Wheel after a play click: NotAllowedError before, frames presented after. A fresh page, iframe, background tab and reload still cannot start sound. Rejected the broader inherited-gesture switch because it failed that first check |
+| 00:05 | this one | The gate stopped twice at midnight on Friday. The to-do click test incorrectly rejected a task due exactly seven days away. Check the exact next Friday, matching the tested rule in core.todo. No date behavior changed |
+| 00:03 | `c0d6745` | Rebuilt WebKit. Wheel after a play click: NotAllowedError before, frames presented after. A fresh page, iframe, background tab and reload still cannot start sound. Rejected the broader inherited-gesture switch because it failed that first check |
 | 23:55 | `9ccb292` | 557 entries here. Verified an idle tab sleeps at a controlled 18% only with early memory saver, and a 3 MB file uses one successful request with parallel loading off. `a6e8f10` reached main after 58 UI tests (names and parallel repeated) |
 | 23:52 | `a6e8f10` | In a local 3 MB transfer, 21 requests (smallest 2 bytes) became 5 (smallest 319,064 bytes); 2.50 s to 1.85 s in one run. Actual contents verified. Added a range-size regression and a Blood test. |
 | 23:52 | `fbc9863` | Restored the slash menu’s wraparound to Settings after the full gate caught the ordering change. Both `todo` and `flags` passed after the fix. |

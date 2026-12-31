@@ -89,7 +89,9 @@ if __name__ == "__main__":
                 seat.press("enter")
             s = b.until("three more", lambda s: len(s["tasks"]) == 4)
             bank = task(s, "call the bank")
-            assert bank["important"] and bank["urgent"] and today <= bank["due"] < today + 7, bank
+            # A bare weekday means its next occurrence, even when today is Friday.
+            friday = today + ((4 - time.localtime().tm_wday) % 7 or 7)
+            assert bank["important"] and bank["urgent"] and bank["due"] == friday, bank
             assert task(s, "water the plants")["due"] == today and task(s, "fix the bike")["due"] == 0
             if pictures:
                 time.sleep(.3)
