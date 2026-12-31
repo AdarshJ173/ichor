@@ -233,6 +233,7 @@ static void person_acted(GtkWidget *where);
 static GHashTable *chords;  // what the shell claims; everything else belongs to the page
 static GtkWidget *just_shut;  // the menu this shortcut has just closed
 static gboolean cinema;  // see bars.h
+static void leave_cinema(WebKitWebView *v);
 
 static void key_is_done(gpointer data) {
     (void)data;

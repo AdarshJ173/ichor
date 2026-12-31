@@ -376,7 +376,43 @@ static void show_sign(const char *name, gboolean secure) {
 
 // ---------------------------------------------------------------- video on the whole screen
 
+static WebKitWebView *whole;  // the page that fills it
+static gboolean filled_before;  // the window filled the screen without it
+static GWeakRef left;  // a page that still thinks it does
+
+static void cinema_over(gpointer data) {
+    (void)data;
+    if (cinema) return;
+    set_class(UI("peek_page"), "whole", FALSE);
+    gtk_widget_set_visible(UI("peek_tools"), TRUE);
+    if (two_pages) {
+        gtk_widget_set_visible(UI("pages"), TRUE);
+        gtk_widget_set_visible(UI("pages_side"), TRUE);
+        set_class(UI("duo"), "split", TRUE);
+    }
+    if (!filled_before) gtk_window_unfullscreen(GTK_WINDOW(UI("window")));
+    lay_out();
+    g_autoptr(GObject) page = g_weak_ref_get(&left);
+    if (page) webkit_web_view_evaluate_javascript(WEBKIT_WEB_VIEW(page), "document.fullscreenElement&&document.exitFullscreen()", -1, PAGE_WORLD, NULL, NULL, NULL, NULL);
+}
+
+// A page that is closed, breaks down or goes behind another one says nothing about it, and without this the bars would stay
+// away for good. The rest has to wait, as this may come in the middle of a layout.
+static void leave_cinema(WebKitWebView *v) {
+    if (v != whole) return;
+    g_signal_handlers_disconnect_by_func(v, leave_cinema, NULL);
+    whole = NULL;
+    cinema = FALSE;
+    g_weak_ref_set(&left, v);
+    g_idle_add_once(cinema_over, NULL);
+}
+
 static gboolean on_cinema(WebKitWebView *v, gpointer on) {
+    if (!on && v != whole) return FALSE;
+    if (whole) g_signal_handlers_disconnect_by_func(whole, leave_cinema, NULL);
+    else filled_before = gtk_window_is_fullscreen(GTK_WINDOW(UI("window")));
+    whole = on ? v : NULL;
+    if (on) g_signal_connect(v, "unmap", G_CALLBACK(leave_cinema), NULL);
     cinema = on != NULL;
     set_class(UI("peek_page"), "whole", cinema);
     gtk_widget_set_visible(UI("peek_tools"), !cinema);

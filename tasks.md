@@ -171,8 +171,7 @@ In this order. One small tested commit per point.
 
 Each of these was seen happening in the test build. The tests `whole` and `sturdy` fail on the build before the fixes.
 
-- [ ] **Closing a video that fills the screen leaves Ichor without its bars, for good.** Also when that page closes itself or crashes
-  - How: `cinema` in `bars.h` stays TRUE. Remember which view fills the screen in `on_cinema`, and call `on_cinema(v, NULL)` for it in `ic_view_end` (`rest.h`) and `on_crashed` (`trouble.h`), and when another tab comes to the front
+- [x] **Closing a video that fills the screen leaves Ichor without its bars, for good.** Also when that page closes itself or crashes
 - [x] **Ctrl+Shift+K ends the whole browser when link previews are open.** Sometimes it closes the wrong tab instead
 - [x] **"Put to sleep" on a folder ends the whole browser** when a pin in it has a preview. Same cause and same cure, `folders.blood:167`
 - [ ] **One click on a page can stack hundreds of "Open app?" questions**
@@ -283,7 +282,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:25 | this one | Files that claim an impossible size, and damaged times in the history or the to-do list, no longer end Ichor |
+| 23:25 | this one | The bars are back when a page that fills the screen is closed, closes itself, breaks down or goes behind another tab. New test: `whole` |
+| 23:25 | `1ed9f0c` | Files that claim an impossible size, and damaged times in the history or the to-do list, no longer end Ichor |
 | 23:25 | `1f7a74a` | **`5cb18e5` installed at 23:20.** Closing all tabs and putting a folder to sleep no longer end Ichor when link previews are open |
 | 23:14 | `5cb18e5` | The audits of crashes and speed are done. Their findings are in the list, with how to fix each |
 | 23:11 | `4a02d0d` | The AI asks before it opens a file, and before words it read on one site go to another, in a field or an address. Pages can't fake its button numbers. Passwords and cards stay private when a page shows them in plain letters. New test: `lure` |
