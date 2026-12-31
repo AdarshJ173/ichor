@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:34.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:40.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,10 +11,10 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Sign-in and consent.** Reproduced a missing identity picker, fixed in the filters. Investigating a separate blank popup and cross-site handoffs without signing in |
+| Being worked on | **Sign-in and consent.** Repaired hidden identity and cookie controls. A second click can now bring an existing provider window back. Check that a blank window can recover without replaying a form |
 | Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
-| Base on GitHub | `a0ff1a3`: 86 logic tests, 1727 cookie checks, packaged engine tests and 59 UI tests passed. Each new code group goes through the gate before main |
-| Installed on this computer | Built from `a0ff1a3` at 00:29. Includes the play/pause fixes, shield video details and flags. Desktop entry and playback tested in a separate home, not the owner's running browser |
+| Base on GitHub | `a308dd4`: 86 logic tests, 1727 cookie checks and 60 UI tests passed. Packaged engine suite green on `a0ff1a3`. Each new code group goes through the gate before main |
+| Installed on this computer | Built from `a308dd4` at 00:36. Includes the consent and picker repairs, video, shield details and flags. Desktop entry verified under a separate home |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
 **The two problems that started this**
@@ -162,7 +162,8 @@ One small tested commit per point.
 ## Sign-in and consent (latest owner priority)
 
 - [x] The filter hid credential pickers on every site, leaving an orphaned agreement heading. Reproduced on the public LinkedIn page. Remove the global hiding rules and the list that suppresses cookie decisions. Embedded and updated rules follow the same policy. Old compiled rules must not bring the bug back. Keep tracker, ad, phishing and cookie isolation protections.
-- [ ] Test sign-in popups across origins, redirects and close. A fresh profile showed the Google sign-in form in the normal layout and with the right sidebar in Zen, even before the filter change. The owner's white tab is **not yet explained**. No account, password or consent used for testing.
+- [x] Test sign-in popups across three origins, redirects, a delayed navigation from a blank window, immediate completion, reuse and cancellation. The reused provider loaded behind its opener before the repair in both normal and private windows. No focus change for an idle redirect.
+- [ ] A fresh profile showed the Google sign-in form in the normal layout and with the right sidebar in Zen, even before the filter change. The owner's completely white tab is **not yet explained**. No real account, password or consent used for testing.
 
 ## Video feeds
 
@@ -302,7 +303,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 00:34 | this one | Missing picker and cookie choices reproduced in a local fixture. Seven checks passed after the filter change, including old cache, live updates, ads and tracking. On the real signed-out site with blocking on: both sign-in frames visible, normal Continue button opened a visible Google form. No LinkedIn-specific exception |
+| 00:40 | this one | WebKit skips the new-window signal on named reuse. Require a fresh action in the foreground opener, a matching WebKit gesture and a top-level navigation to bring its popup back. Normal and private identity flows passed on system and packaged WebKit, including the idle-redirect counterexample |
+| 00:34 | `a308dd4` | Missing picker and cookie choices reproduced in a local fixture. Seven checks passed after the filter change, including old cache, live updates, ads and tracking. On the real signed-out site with blocking on: both sign-in frames visible, normal Continue button opened a visible Google form. No LinkedIn-specific exception |
 | 00:29 | `a0ff1a3` | Gate passed in 199 s. Installed launcher with both bundled libraries verified in UI and renderer. On the same local feed, previous installation refused the first scroll; this one played two handoffs, paused on removal and still refused a frame |
 | 00:25 | `a0ff1a3` | Make packaged tests mandatory on engine changes. Check both mapped libraries in the browser and renderer. The same check rejected a system-engine build as intended. Also check that main actually contains the commit after a push |
 | 00:25 | `6cdd973` | The hidden compositor once exposed Wayland before its input service was ready. Wait for the private bus name too. Four startup checks plus playback and awake passed. On the packaged engine, a 100-clip run under normal limits had 1232 frames, no drops or waits, 11/15/16 ms first-frame median/p95/max and sampled peaks of 463 descriptors and 202 threads |

@@ -77,6 +77,7 @@ enum {
     EV_LOGIN = 47,
     EV_SHORT = 48,
     EV_STARTED = 49,
+    EV_REUSE = 50,
 };
 
 static GArray *g_events;
@@ -536,6 +537,14 @@ static void login_moved_on(WebKitWebView *v, uint32_t id);
 #include "awake.h"
 
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
+    if (e == WEBKIT_LOAD_STARTED) {
+        guint turn = ID(g_object_steal_data(G_OBJECT(v), "ic-reuse-turn"));
+        if (turn && turn == popup_input_turn && popup_input_view == whereabouts.id && !windows_opened &&
+            g_get_monotonic_time() - popup_input_at < G_TIME_SPAN_SECOND && !gtk_widget_get_mapped(GTK_WIDGET(v))) {
+            ++windows_opened;
+            push(EV_REUSE, ID(id), popup_input_view, 0, NULL);
+        }
+    }
     // Another load took the place of the one the person asked for, or that one is over. The end of the load before it is
     // told as well, and then the view is on its way already.
     const char *asked = g_object_get_data(G_OBJECT(v), "ic-asked");

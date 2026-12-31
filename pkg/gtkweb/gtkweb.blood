@@ -80,6 +80,8 @@ pub const EV_SHORT: u32 = 48
 /// Somebody started Ichor once more, by its icon or a link in another program. The first line of the text is for
 /// `window_call`, the others are addresses.
 pub const EV_STARTED: u32 = 49
+/// A real input in view `a` opened an existing, named window again.
+pub const EV_REUSE: u32 = 50
 /// The person left the field.
 pub const LOGIN_AWAY: i64 = 0
 /// They are in a field Ichor knows something for: on the first line where it is over the page and how big that is, then

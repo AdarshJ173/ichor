@@ -533,6 +533,10 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         }
         gtkweb.EV_OPEN => { if ev.b == gtkweb.PEEK { b.peek(at, text) } else { b.follow(at, ev.a.to_u32(), ev.b & gtkweb.BEHIND != 0, text) } }
         gtkweb.EV_SHUT => { b.done(at) }
+        gtkweb.EV_REUSE => {
+            if !front && b.tabs[at].scripted && b.tabs[at].from == b.shown && b.shown != 0 &&
+                shell.ids.tab(ev.a.to_u32()) == b.shown && !b.field_open && b.want == 0 && !b.peeking() { b.show(at) }
+        }
         gtkweb.EV_OUTSIDE => { b.outside(at, text) }
         gtkweb.EV_RESULT => { if ev.a == ARTICLE || ev.a == READING { b.read_heard(at, ev.a, text) } else if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a < SEEN { b.ai_saw((SEEN - ev.a).to_u32(), ev.b != 0, text) } }
         gtkweb.EV_CRASHED => {

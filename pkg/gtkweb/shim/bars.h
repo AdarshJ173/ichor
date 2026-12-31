@@ -317,6 +317,8 @@ static void on_pointer_left(GtkEventControllerMotion *motion, gpointer data) {
 
 // What pages did since the last click or key press. More than one of a kind is not what the person asked for.
 static guint windows_opened, files_started, apps_asked, pages_printed;
+static guint popup_input_turn, popup_input_view;
+static gint64 popup_input_at;
 
 // Which of the places for pages holds a widget: the card in front of them, or one of the two. With only one page there is no doubt.
 static GtkWidget *page_place(GtkWidget *w) {
@@ -329,6 +331,10 @@ static GtkWidget *page_place(GtkWidget *w) {
 static void person_acted(GtkWidget *where) {
     windows_opened = files_started = apps_asked = pages_printed = 0;
     GtkWidget *place = page_place(where), *page = place ? gtk_stack_get_visible_child(GTK_STACK(place)) : NULL;
+    ++popup_input_turn;
+    popup_input_view = page && where && (page == where || gtk_widget_is_ancestor(where, page))
+        ? ID(g_object_get_data(G_OBJECT(page), "ic-id")) : 0;
+    popup_input_at = g_get_monotonic_time();
     if (page) g_object_set_data(G_OBJECT(page), "ic-acted", page);
 }
 

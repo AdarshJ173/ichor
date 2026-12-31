@@ -14,6 +14,7 @@ static GtkWidget *on_create(WebKitWebView *opener, WebKitNavigationAction *a, gp
         return NULL;
     }
     GtkWidget *v = opened_view(opener);
+    g_object_set_data(G_OBJECT(v), "ic-opener-id", id);
     g_hash_table_insert(waiting, DATA(++last), g_object_ref_sink(v));
     push(EV_OPEN, ID(id), last, 0, webkit_uri_request_get_uri(webkit_navigation_action_get_request(a)));
     return v;
@@ -105,6 +106,15 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolic
     if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
         note_form(v, a);
         if (sends_again(v, d, a)) return TRUE;
+        // A named popup can load a new page without a new create signal.
+        // Arm only a hidden popup and wait for its top-level load to start.
+        if (!windows_opened && popup_input_view && popup_input_view == whereabouts.id &&
+            ID(g_object_get_data(G_OBJECT(v), "ic-opener-id")) == popup_input_view && !gtk_widget_get_mapped(GTK_WIDGET(v)) &&
+            webkit_navigation_action_is_user_gesture(a) && !webkit_navigation_action_is_redirect(a) &&
+            !(webkit_navigation_action_get_modifiers(a) & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SHIFT_MASK)) &&
+            webkit_navigation_action_get_mouse_button(a) != GDK_BUTTON_MIDDLE &&
+            uri && (g_str_has_prefix(uri, "https://") || g_str_has_prefix(uri, "http://")))
+            g_object_set_data(G_OBJECT(v), "ic-reuse-turn", DATA(popup_input_turn));
     }
     if (webkit_navigation_action_get_navigation_type(a) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED) return FALSE;
     guint button = webkit_navigation_action_get_mouse_button(a), mods = webkit_navigation_action_get_modifiers(a);
