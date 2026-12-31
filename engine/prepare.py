@@ -144,6 +144,18 @@ edit("WebCore/platform/graphics/gstreamer/mse/MediaPlayerPrivateGStreamerMSE.cpp
     return buffer ? gst_buffer_get_size(buffer) : 0;"""))
 
 
+# A click to play one item must carry to its replacement when a feed scrolls.
+# WebKit's global "inherit gestures" switch also counts scripts evaluated by
+# the embedder and let a fresh page make noise without any click. Instead use
+# WebKit's record of interaction with media, just for the audible rate check.
+# A denied policy, another document, background audio and frames get no grant.
+audio_check = "    if (m_restrictions & RequireUserGestureForAudioRateChange && (!element->isVideo() || element->hasAudio()) && !element->muted() && element->volume() && !document->processingUserGestureForMedia())"
+edit("WebCore/html/MediaElementSession.cpp", "212620036b5cca8868ec5365c7e8e8e7f5c0ed591ebf6bd77992fddec8aa8d48",
+     (audio_check, """    bool continuingVideo = state == MediaPlaybackState::Playing && element->isVideo()
+        && document->isTopDocument() && element->isConnected() && !document->hidden()
+        && !page->requiresUserGestureForVideoPlayback()
+        && document->mediaState().contains(MediaProducerMediaState::HasUserInteractedWithMediaElement);
+""" + audio_check.replace("if (", "if (!continuingVideo && ")))
+
 for path, data in changes.items():
     write(path, data)
-

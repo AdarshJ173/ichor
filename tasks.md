@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:55.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 00:03.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,9 +11,9 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **ichor://flags** on main. Added Ichor's own memory and download switches. Next: Ctrl+wheel and side buttons, then local developer tools |
+| Being worked on | **Video feeds first.** Reproduced an audible playback denial after a real click, fixed in the bundled engine. Next: measure stalls under mixed-codec churn, check other causes of missing video, then install |
 | Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
-| Base on GitHub | `ab820f6`: link hand-over. Each new code commit goes through the full gate before main |
+| Base on GitHub | `9ccb292`: flags, downloads, link hand-over. 86 logic and 58 UI tests passed without retries. Each new code group goes through the gate before main |
 | Installed on this computer | Built from `de99ba7` with the repaired engine, at 23:29: the fixes for artifacts and Reels, all safety fixes and all seven crash fixes. It needs a full restart of Ichor |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
@@ -22,7 +22,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | Problem | Cause | State |
 |---|---|---|
 | Claude artifacts don't show on the Claude website | The artifact's frame never got its sign-in cookie, because the engine blocks all cookies of embedded sites | Fixed in our repaired engine: embedded sites get their own cookies, separate for each site they are embedded in. Works on test pages. **Not yet tried with a real sign-in** |
-| Instagram Reels lag and take everything down | The computer ran out of memory. The engine never let go of videos that a script feeds | Fixed in the repaired engine, plus a limit for each page and sleeping tabs when memory is short. It is not proven that this was the only cause. **Not yet tried with a real sign-in** |
+| Instagram Reels lag and some show a player error | Earlier memory retention was fixed. The owner still saw playback errors on that engine. In a local feed the browser denied playback of a new unmuted video after a scroll even with data loaded | The new engine carries a media interaction to the next video in the same foreground document. This fixes the local repro, **not yet verified as the cause of those specific Reels** |
 
 To get them: quit Ichor completely, open it again.
 
@@ -159,7 +159,13 @@ From the owner:
 
 One small tested commit per point.
 
-## Flags first (owner request)
+## Video feeds (latest owner priority)
+
+- [x] Test unmuted playback after scrolling beyond the temporary activation time. Do not use a script evaluation to start the video in this test: WebKit gives that a gesture. Run `tests/engine/playlist.py` with the packaged driver under `tools/headless.sh tools/test-sound.sh`.
+- [ ] Measure mixed-codec feeds and split audio/video, including first-frame latency, stalls and drops.
+- [ ] Make a playback failure diagnosable on a signed-in page without exporting URLs, page contents, credentials or account data.
+
+## Flags
 
 - [x] Profile choices in Blood, including explicit Off and reset to the current engine's default. New or sensitive switches default to read-only.
 - [x] List the real features from the installed WebKit and apply reviewed overrides. `--no-flags` on a fresh process ignores saved choices without overwriting them.
@@ -285,11 +291,12 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 
 # Log
 
-Newest first. Times are from 31 December 2026.
+Newest first, in local time. Entries from 23:55 down are from 31 December 2026, newer entries from 1 January 2027.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:55 | this one | 557 entries here. Verified an idle tab sleeps at a controlled 18% only with early memory saver, and a 3 MB file uses one successful request with parallel loading off. `a6e8f10` reached main after 58 UI tests (names and parallel repeated) |
+| 00:03 | this one | Rebuilt WebKit. Wheel after a play click: NotAllowedError before, frames presented after. A fresh page, iframe, background tab and reload still cannot start sound. Rejected the broader inherited-gesture switch because it failed that first check |
+| 23:55 | `9ccb292` | 557 entries here. Verified an idle tab sleeps at a controlled 18% only with early memory saver, and a 3 MB file uses one successful request with parallel loading off. `a6e8f10` reached main after 58 UI tests (names and parallel repeated) |
 | 23:52 | `a6e8f10` | In a local 3 MB transfer, 21 requests (smallest 2 bytes) became 5 (smallest 319,064 bytes); 2.50 s to 1.85 s in one run. Actual contents verified. Added a range-size regression and a Blood test. |
 | 23:52 | `fbc9863` | Restored the slash menu’s wraparound to Settings after the full gate caught the ordering change. Both `todo` and `flags` passed after the fix. |
 | 23:50 | `a2106d1` | Native Flags page: 555 WebKit entries here, 223 editable, 24 reusable rows. New test `flags` uses the real controls to change a page, reload, restart, reset and open privately. 84 core tests and four targeted UI tests passed |
