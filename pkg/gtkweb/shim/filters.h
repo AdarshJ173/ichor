@@ -35,7 +35,7 @@ static gboolean configure_extension(void) {
     while ((name = g_dir_read_name(folder))) {
         if (strcmp(name, "ichor-page.so")) return FALSE;
     }
-    WebKitWebContext *context = webkit_web_context_get_default();
+    WebKitWebContext *context = pages();
     if (published) webkit_web_context_add_path_to_sandbox(context, published, TRUE);
     webkit_web_context_add_path_to_sandbox(context, dir, TRUE);
     webkit_web_context_set_web_process_extensions_directory(context, dir);

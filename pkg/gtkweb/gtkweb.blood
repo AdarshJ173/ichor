@@ -287,6 +287,7 @@ pub extern service Sys {
     fn list_status(mut out: [u8]) -> u64 = "ic_list_status"
     fn blocked(id: u32) -> i64 = "ic_blocked"
     fn renderer(id: u32) -> u32 = "ic_renderer"
+    fn page_limit(megabytes: u32) = "ic_page_limit"
     fn view(id: u32, jar: i32, like: u32, sibling: u32, url: [u8]) = "ic_view"
     fn adopt(id: u32, token: u32) -> i32 = "ic_adopt"
     fn refuse(token: u32) = "ic_refuse"

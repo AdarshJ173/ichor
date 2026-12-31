@@ -636,7 +636,7 @@ void ic_view(uint32_t id, int32_t jar, uint32_t like, uint32_t sibling, const ui
         first = FALSE;
         page_module = configure_extension();
         if (!page_module) g_printerr("ichor: basic blocking only, and no calls. Run tools/filters.sh for the rest.\n");
-        g_signal_connect(webkit_web_context_get_default(), "initialize-notification-permissions", G_CALLBACK(note_rules), NULL);
+        g_signal_connect(pages(), "initialize-notification-permissions", G_CALLBACK(note_rules), NULL);
     }
     WebKitWebView *other = VIEW(like);
     g_autoptr(WebKitNetworkSession) session = other ? g_object_ref(webkit_web_view_get_network_session(other)) : open_jar(jar);

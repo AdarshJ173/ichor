@@ -21,7 +21,7 @@ static void lists_done(GObject *obj, GAsyncResult *result, gpointer unused) {
     int status = exited ? g_subprocess_get_exit_status(proc) : 1;
     if (!status || status == 2) {
         read_reports(published);
-        if (page_module) webkit_web_context_send_message_to_all_extensions(webkit_web_context_get_default(),
+        if (page_module) webkit_web_context_send_message_to_all_extensions(pages(),
             webkit_user_message_new("ichor-refresh", NULL));
     }
     list_problem = !status ? NULL : status == 2 ? "Some lists couldn’t update. Previous rules are still active."

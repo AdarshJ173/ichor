@@ -164,7 +164,7 @@ void ic_trust(const uint8_t *calls, size_t calls_n, const uint8_t *yes, size_t y
     g_list_free_full(may_not_notify, (GDestroyNotify)webkit_security_origin_unref);
     may_notify = origins(yes, yes_n);
     may_not_notify = origins(no, no_n);
-    if (engine) note_rules(webkit_web_context_get_default(), NULL);
+    if (engine) note_rules(pages(), NULL);
 }
 
 // Whether the desktop tells programs where this computer is.

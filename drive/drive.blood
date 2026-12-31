@@ -120,6 +120,8 @@ priv fn obey(mut b: shell.Browser, mut asked: Vec<Asked>, marks: Marks, line: st
         return .Some("{\"ok\":true}")
     }
     // WebKit's own pretend camera, microphone and screen instead of this computer's.
+    // Pages may take only so many megabytes. Has to come before the first one.
+    if line.starts_with("limit ") { gtkweb.Sys.page_limit(std.json.decode<u32>(line[6..]) ?? 0); return .Some("{\"ok\":true}") }
     if line == "pretend" { gtkweb.Sys.pretend(); return .Some("{\"ok\":true}") }
     // Lets time pass for the tabs behind, in minutes.
     if line.starts_with("later ") {

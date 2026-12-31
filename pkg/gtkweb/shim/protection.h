@@ -119,6 +119,29 @@ static void feature(WebKitSettings *s, const char *name, gboolean on) {
     }
 }
 
+// WebKit lets a page grow until the whole computer stands still, and then the system ends all of Ichor. And above 1.5 GB it
+// throws away a page's compiled code twice a minute, even with plenty to spare. Both should depend on what there is.
+static guint page_limit;  // in megabytes; tests ask for a small one
+
+void ic_page_limit(uint32_t megabytes) { page_limit = megabytes; }
+
+// What all pages have in common. It is made with the first of them.
+static WebKitWebContext *pages(void) {
+    static WebKitWebContext *context;
+    if (context) return context;
+    guint all = (guint)((guint64)sysconf(_SC_PHYS_PAGES) * (guint64)sysconf(_SC_PAGESIZE) >> 20);
+    guint least = MIN(all, 3072);  // WebKit's own measure: caches go from a third of it, compiled code from half
+    guint base = page_limit ? page_limit : CLAMP(all / 5 * 2, least, 12288);
+    guint most = page_limit ? page_limit : CLAMP(all / 20 * 9, MIN(all / 10 * 9, 4096), 16384);
+    WebKitMemoryPressureSettings *memory = webkit_memory_pressure_settings_new();
+    webkit_memory_pressure_settings_set_memory_limit(memory, base);
+    webkit_memory_pressure_settings_set_kill_threshold(memory, (double)most / base);
+    webkit_memory_pressure_settings_set_poll_interval(memory, page_limit ? .5 : 10);
+    context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
+    webkit_memory_pressure_settings_free(memory);
+    return context;
+}
+
 // One set of settings for every view, so a change reaches all open pages at once.
 static WebKitSettings *engine_settings(void) {
     if (engine) return engine;
@@ -237,8 +260,8 @@ static WebKitUserContentManager *protected_content(void) {
 // A view needs its settings from birth: WebKit crashes when a page opens a window from one that got them later.
 static GtkWidget *protected_view(WebKitNetworkSession *session) {
     g_autoptr(WebKitUserContentManager) content = protected_content();
-    return configure_view(g_object_new(WEBKIT_TYPE_WEB_VIEW, "network-session", session, "user-content-manager", content,
-                                       "settings", engine_settings(), NULL));
+    return configure_view(g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", pages(), "network-session", session,
+                                       "user-content-manager", content, "settings", engine_settings(), NULL));
 }
 
 // A view for a page that another page opens. The two may talk to each other, so WebKit wants them related.
