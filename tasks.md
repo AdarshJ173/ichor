@@ -214,8 +214,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
   - How: `ic_view_keep` (`rest.h`) already packs the way back into bytes. Write them to a file for each tab at the end
 - [ ] Shortcuts people know: Alt+D, F6, Ctrl+K, Ctrl+F4, Ctrl+F5, Ctrl+Shift+Delete, Escape stops loading
 - [ ] A PDF, a picture or a text file gets its own name as the title
-- [ ] Medium-sized downloads ask for 5 bytes at a time, more than 1,500 requests for 3 MB
-  - How: in `plan()` of `parallel.blood` also set the speed the engine measured, and never cut a piece smaller than `LEAST / 16`
+- [x] Medium-sized downloads no longer ask for a few bytes at a time. The engine's speed estimate is used immediately, and splitting keeps at least 64 KiB on each side.
 - [ ] Spell checking. Also needs `hunspell` and a dictionary on the computer
 - [ ] "Open in another browser", for protected video and passkeys, which WebKitGTK doesn't have
 - [ ] Ads come back on very long pages: `cosmetic.js` stops for good after 2,048 class names or 30,000 elements
@@ -290,7 +289,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:52 | this one | Restored the slash menu’s wraparound to Settings after the full gate caught the ordering change. Both `todo` and `flags` passed after the fix. |
+| 23:52 | this one | In a local 3 MB transfer, 21 requests (smallest 2 bytes) became 5 (smallest 319,064 bytes); 2.50 s to 1.85 s in one run. Actual contents verified. Added a range-size regression and a Blood test. |
+| 23:52 | `fbc9863` | Restored the slash menu’s wraparound to Settings after the full gate caught the ordering change. Both `todo` and `flags` passed after the fix. |
 | 23:50 | `a2106d1` | Native Flags page: 555 WebKit entries here, 223 editable, 24 reusable rows. New test `flags` uses the real controls to change a page, reload, restart, reset and open privately. 84 core tests and four targeted UI tests passed |
 | 23:46 | `197c6fd` | Index each WebKit feature once by ID, title, description, group and maturity. Changed-only filter and exact ID priority tested in Blood (83 core tests green) |
 | 23:45 | `3a6571e` | Apply flags before restoring a tab, expose a live engine catalog, recover with `--no-flags`. New `experiments` test proves real JavaScript, idle callback and CSS behavior, and damaged-file recovery |

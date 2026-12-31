@@ -13,6 +13,8 @@ pub const MOST: u64 = 32
 priv const STINT: u64 = 4
 /// Asking for less than this is more asking than fetching.
 priv const LEAST: u64 = 1_048_576
+/// A slow lane may share its tail, but both halves must justify a new range request.
+priv const MIN_SPLIT: u64 = LEAST / 16
 /// One look at the speed takes this many milliseconds.
 priv const ROUND: u64 = 800
 /// After this many looks without a gain, the connections added last were too many.
@@ -83,7 +85,7 @@ pub struct Plan {
 
 /// `have` bytes are here already, brought by a single connection at `speed` bytes per second.
 pub fn plan(size: u64, have: u64, speed: u64, now: u64) -> Plan {
-    Plan { size, here: have, given: have, holes: [], parts: [], width: START, most: MOST, good: 1, best: speed, mark: have, marked: now, looked: now }
+    Plan { size, here: have, given: have, holes: [], parts: [], width: START, most: MOST, good: 1, best: speed, speed, mark: have, marked: now, looked: now }
 }
 
 /// Is it worth more than one connection? Only if there is still some time to win.
@@ -98,8 +100,11 @@ pub fn Plan.hand(mut p: Plan, now: u64) -> Vec<Order> {
         let .Some(i) = p.last() else { break }
         let slow = p.parts[i]
         let rest = slow.to - slow.at
-        let usual = max(p.speed / max(p.parts.len(), 1), 1)
-        let cut = slow.at + mul_div(rest, slow.speed, slow.speed + usual)
+        // Before the first round a zero estimate used to mean a new lane was
+        // worth one byte a second, so every completion asked for a few bytes.
+        let usual = p.speed / max(p.parts.len(), 1)
+        let share = if usual == 0 || slow.speed == 0 { rest / 2 } else { mul_div(rest, slow.speed, slow.speed + usual) }
+        let cut = slow.at + std.num.clamp(share, MIN_SPLIT, rest - MIN_SPLIT)
         p.parts[i].to = cut
         orders.push(.Cut { part: slow.id, to: cut })
         orders.push(p.ask(Span { from: cut, to: slow.to }, now))
@@ -225,7 +230,7 @@ priv fn Plan.last(p: Plan) -> Option<u64> {
     for i in 0..p.parts.len() {
         let rest = p.parts[i].to - p.parts[i].at
         // One that has not begun yet has no speed to judge.
-        if rest < LEAST / 16 || p.parts[i].at == p.parts[i].from { continue }
+        if rest < 2 * MIN_SPLIT || p.parts[i].at == p.parts[i].from { continue }
         let ms = mul_div(rest, 1000, max(p.parts[i].speed, 1))
         if ms > longest { longest = ms; found = .Some(i) }
     }

@@ -86,6 +86,19 @@ test "a server that gives each connection little gets more of them, and the file
     assert r.peak >= 24 && r.peak <= MOST
 }
 
+test "a slow medium download never splits into tiny or empty ranges" {
+    for speed in [0u64, 1u64, 800_000u64] {
+        let p = plan(3 * MB, 500_000, speed, 0)
+        assert p.speed == speed
+        let _began = p.hand(0)
+        for i in 0..p.parts.len() { p.saw(p.parts[i].id, p.parts[i].from + 180_000) }
+        let _look = p.look(300)
+        let split = p.hand(300)
+        assert !split.is_empty()
+        for part in p.parts { assert part.to - part.at >= 65_536 }
+    }
+}
+
 test "a line that one connection fills goes back to one" {
     let r = fetch(Net { line: 20 * MB, each: 1000 * MB }, 400 * MB, 20 * MB, 20 * MB)
     assert r.plan.over() && whole(r, 400 * MB)

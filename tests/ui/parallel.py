@@ -15,6 +15,7 @@ MB = 1_000_000
 FOLDER = Path(os.environ["HOME"]) / "Downloads"
 DONE, STOPPED = 2, 4
 OLD, NEW = random.Random(1).randbytes(14 * MB), random.Random(2).randbytes(14 * MB)
+MEDIUM = OLD[:3 * MB]
 
 
 class Server(BaseHTTPRequestHandler):
@@ -22,6 +23,7 @@ class Server(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     lock = threading.Lock()
     asked, now, peak, refused = {}, {}, {}, {}
+    ranges = []
 
     def log_message(self, *_):
         pass
@@ -62,9 +64,13 @@ class Server(BaseHTTPRequestHandler):
             return
         # This file is another one from the second request on.
         body, tag = (NEW, '"new"') if name == "changed.bin" and not first else (OLD, '"old"')
+        if name == "medium.bin":
+            body = MEDIUM
         if self.headers.get("If-Range", tag) != tag or name == "whole.bin":
             span = None
         start, end = (int(span[1]), int(span[2] or len(body) - 1)) if span else (0, len(body) - 1)
+        if name == "medium.bin" and span:
+            self.ranges.append(end + 1 - start)
         self.send_response(206 if span else 200)
         if span:
             self.send_header("Content-Range", f"bytes {start}-{end}/{len(body)}")
@@ -79,7 +85,8 @@ class Server(BaseHTTPRequestHandler):
             piece = body[at:min(at + 50_000, end + 1)]
             self.wfile.write(piece)
             at += len(piece)
-            time.sleep(max(0, began + (at - start) / (2 * MB) - time.monotonic()))
+            rate = 800_000 if name == "medium.bin" else 2 * MB
+            time.sleep(max(0, began + (at - start) / rate - time.monotonic()))
 
 
 @contextmanager
@@ -125,11 +132,16 @@ with serving() as url, Ichor(url + "/") as b:
         for name, f in files.items():
             path = FOLDER / name
             assert f["state"] == DONE, f
-            assert digest(path.read_bytes()) == digest(OLD), f"{name} arrived damaged: {f}"
+            assert digest(path.read_bytes()) == digest(MEDIUM if name == "medium.bin" else OLD), f"{name} arrived damaged: {f}"
             assert path.stat().st_mode & 0o777 == 0o600
             assert sorted(p.name for p in FOLDER.iterdir() if name in p.name) == [name], os.listdir(FOLDER)
             f["ours"] = name in ours
         return files, time.monotonic() - began
+
+    # A short tail used to be split into thousands of tiny requests on a slow connection.
+    files, elapsed = fetch("medium.bin")
+    print(f"3 MB in {elapsed:.2f} s, {Server.asked['medium.bin']} requests, smallest range {min(Server.ranges, default=0)} bytes", flush=True)
+    assert files["medium.bin"]["ours"] and len(Server.ranges) <= 12 and min(Server.ranges) >= 65536
 
     # 2 MB/s per connection: 7 seconds for one, much less for many.
     files, fast = fetch("big.bin")
