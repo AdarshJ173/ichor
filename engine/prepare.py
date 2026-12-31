@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Apply Ichor's local GTK port changes to a verified WebKitGTK 2.54.6 tree."""
+import hashlib
+from pathlib import Path
+import sys
+
+here = Path(__file__).resolve().parent
+source = Path(sys.argv[1]).resolve() / "Source"
+changes = {}
+
+
+def write(path, data):
+    if not path.exists() or path.read_bytes() != data:
+        path.write_bytes(data)
+
+
+def edit(name, digest, *edits):
+    path = source / name
+    backup = path.with_suffix(path.suffix + ".upstream")
+    original = (backup if backup.exists() else path).read_bytes()
+    if hashlib.sha256(original).hexdigest() != digest:
+        raise SystemExit(f"Unexpected source version in {name}")
+    text = original.decode()
+    for old, new in edits:
+        if text.count(old) != 1:
+            raise SystemExit(f"Ambiguous edit in {name}: {old!r}")
+        text = text.replace(old, new)
+    changes[backup] = original
+    changes[path] = text.encode()
+
+
+def include(name):
+    return f'#include "IchorPartitions.h"\n\nnamespace {name} {{'
+
+
+# Each redirect is a new SoupMessage. Keep the normal jar disconnected and
+# honor the request's credentials mode before attaching the partition.
+task = "WebKit/NetworkProcess/soup/NetworkDataTaskSoup.cpp"
+store = "WebCore/platform/network/soup/NetworkStorageSessionSoup.cpp"
+for unit in (task, store):
+    changes[(source / unit).with_name("IchorPartitions.h")] = (here / "partitions.h").read_bytes()
+
+edit(task, "25529bd6542ce878bbc0f17af5a7e3acdb1fe42d729d66ae4cf748c2e7b471b3",
+     ("namespace WebKit {", include("WebKit")),
+     ("    m_isBlockingCookies = shouldBlockCookies;", """    m_isBlockingCookies = shouldBlockCookies;
+    if (shouldBlockCookies && !isTopLevelNavigation() && m_currentRequest.allowCookies()
+        && m_storedCredentialsPolicy == StoredCredentialsPolicy::Use
+        && NetworkSession::isResourceFromKnownCrossSiteTracker(m_currentRequest.firstPartyForCookies(), m_currentRequest.url()) == IsKnownCrossSiteTracker::No) {
+        if (auto* storage = m_session->networkStorageSession())
+            IchorCookies::prepare(m_soupMessage.get(), storage->cookieStorage());
+    }"""))
+
+# Don't short-circuit secure embedded documents in the renderer. The
+# network process alone decides which jar, if any, the document may use.
+edit("WebKit/WebProcess/WebPage/WebCookieJar.cpp", "824333051e2e5a45083dc487bcf7c1646ff5d06087c73bc765c40c2adeafd6fe",
+     ("    return BlockCookies::Yes;", """    if (firstPartyForCookies.protocolIs("https"_s) && resourceURL.protocolIs("https"_s))
+        return BlockCookies::WillDecideInNetworkProcess;
+    return BlockCookies::Yes;"""))
+
+edit("WebCore/platform/network/NetworkStorageSession.cpp", "4902c89b7f76e59915e31ff53a75d574c7eaaadae1ae5ce112fb739cb70ca587",
+     ("    return thirdPartyCookieBlockingDecisionForRequest(firstParty, url, frameID, pageID, shouldRelaxThirdPartyCookieBlocking, isKnownCrossSiteTracker) !=",
+      """    if (firstParty.protocolIs("https"_s) && url.protocolIs("https"_s) && isKnownCrossSiteTracker == IsKnownCrossSiteTracker::No
+        && cookieAcceptPolicy() != HTTPCookieAcceptPolicy::Never)
+        return true;
+    return thirdPartyCookieBlockingDecisionForRequest(firstParty, url, frameID, pageID, shouldRelaxThirdPartyCookieBlocking, isKnownCrossSiteTracker) !="""))
+
+blocked = "    if (applyTrackingPrevention == ApplyTrackingPrevention::Yes && "
+check = "shouldBlockCookies(firstParty, url, frameID, pageID, "
+set_check = blocked + check + "relaxThirdPartyCookieBlocking, isKnownCrossSiteTracker))"
+get_check = blocked + "session." + check + "shouldRelaxThirdPartyCookieBlocking, isKnownCrossSiteTracker))"
+edit(store, "3949db6c55c7a5edfb48346edfb53a68e6903d168d572a924a1bc58fe172da4b",
+     ("namespace WebCore {", include("WebCore")),
+     (set_check + "\n        return;", set_check + """ {
+        if (isKnownCrossSiteTracker == IsKnownCrossSiteTracker::No)
+            IchorCookies::store(cookieStorage(), urlToSoupURI(firstParty).get(), urlToSoupURI(url).get(), value.utf8().data(), true);
+        return;
+    }"""),
+     (get_check + "\n        return nullptr;", get_check + """ {
+        if (includeSecureCookies == IncludeSecureCookies::No || isKnownCrossSiteTracker == IsKnownCrossSiteTracker::Yes)
+            return nullptr;
+        auto uri = urlToSoupURI(url);
+        auto* jar = IchorCookies::partition(session.cookieStorage(), urlToSoupURI(firstParty).get(), uri.get(), false);
+        if (!jar)
+            return nullptr;
+        CookieList isolated(soup_cookie_jar_get_cookie_list(jar, uri.get(), forHTTPHeader == ForHTTPHeader::Yes));
+        if (isolated && didAccessSecureCookies)
+            *didAccessSecureCookies = true;
+        return isolated;
+    }"""),
+     ("    CookieList cookies(soup_cookie_jar_all_cookies(cookieJar));\n    for (GSList*",
+      "    IchorCookies::clear(cookieJar);\n    CookieList cookies(soup_cookie_jar_all_cookies(cookieJar));\n    for (GSList*"),
+     ("        CString hostNameString = hostname.utf8();",
+      """        CString hostNameString = hostname.utf8();
+        IchorCookies::clearHost(cookieJar, hostNameString.data(), includeHttpOnlyCookies == IncludeHttpOnlyCookies::Yes);"""))
+
+# An open MediaSource keeps its callbacks alive forever on GTK, even after
+# its URL is revoked and the player has been removed and paused. Trace the
+# owning DOM tree as WebKit does for RemotePlayback. Retained nodes keep
+# their streams and listeners, including across moves between containers.
+media = "WebCore/Modules/mediasource/"
+for cls, header, idl in (
+    ("MediaSource", "d8e70af1b0e927aadaf557b1880fcb9ee730a83b9b83aeff86a463d7facd2895",
+     "a28874f0342164b5ad9c3561b01426df77170022b709b3272106d8cdac5c2bbc"),
+    ("SourceBuffer", "1741f703f08f1f9e0bce2c7d216709594ec6e5de8a4371301399b2fba68987d9",
+     "30be65c163e960918d911e8297bbca02900004f45fac0bfbeb97de5d514a41c7"),
+):
+    edit(media + cls + ".h", header,
+         ("namespace WebCore {", "namespace WebCore {\nclass Node;"),
+         ("    USING_CAN_MAKE_WEAKPTR(ActiveDOMObject);",
+          "    USING_CAN_MAKE_WEAKPTR(ActiveDOMObject);\n    Node* ownerNode() const;"))
+    extra = "    GenerateAddOpaqueRoot=ownerNode,\n" if cls == "MediaSource" else ""
+    edit(media + cls + ".idl", idl,
+         ("    ActiveDOMObject,", extra + "    GenerateIsReachable=ImplOwnerNodeRoot,\n    ActiveDOMObject,"))
+
+edit(media + "MediaSource.cpp", "f56e3fb455931028ff5ece3f33e3ce9786797394b27e3e30abc170532ac80612",
+     ("bool MediaSource::virtualHasPendingActivity() const", """Node* MediaSource::ownerNode() const
+{
+    return m_mediaElement.get();
+}
+
+bool MediaSource::virtualHasPendingActivity() const"""),
+     ("    return m_private || m_associatedRegistryCount;",
+      """    return m_associatedRegistryCount || (m_private && (!m_mediaElement || m_mediaElement->isConnected()
+        || !m_mediaElement->paused() || m_mediaElement->seeking()));"""))
+
+edit(media + "SourceBuffer.cpp", "7fa25101263f84a25342d6191b29e96b44bd4650289b6fae3af6650666041974",
+     ("bool SourceBuffer::virtualHasPendingActivity() const", """Node* SourceBuffer::ownerNode() const
+{
+    return m_source ? m_source->ownerNode() : nullptr;
+}
+
+bool SourceBuffer::virtualHasPendingActivity() const"""),
+     ("    return !!m_source;", "    return m_source && (m_updating || m_source->hasPendingActivity());"))
+
+# The detached element already reports this cost to JavaScriptCore. The
+# GTK MSE backend reported zero even while holding a decoded video frame.
+edit("WebCore/platform/graphics/gstreamer/mse/MediaPlayerPrivateGStreamerMSE.cpp",
+     "b3ab3741df5f1c944e14be00c768106a6ca5cece12f472f6e4d0f984fc3bca50",
+     ("size_t MediaPlayerPrivateGStreamerMSE::extraMemoryCost() const\n{\n    return 0;",
+      """size_t MediaPlayerPrivateGStreamerMSE::extraMemoryCost() const
+{
+    Locker lock { m_sampleMutex };
+    auto* buffer = m_sample ? gst_sample_get_buffer(m_sample.get()) : nullptr;
+    return buffer ? gst_buffer_get_size(buffer) : 0;"""))
+
+
+for path, data in changes.items():
+    write(path, data)
+

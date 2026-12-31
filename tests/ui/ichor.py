@@ -135,7 +135,8 @@ class Ichor:
         listener.settimeout(10)
         self.log = open(log or os.path.join(os.environ["ICHOR_ROOT"], "ichor.log"), "w+")
         self.started = time.monotonic()
-        self.process = subprocess.Popen([binary or os.path.join(ROOT, "build", "ichor-driven"), path, *addresses],
+        executable = binary or os.getenv("ICHOR_TEST_BINARY") or os.path.join(ROOT, "build", "ichor-driven")
+        self.process = subprocess.Popen([executable, path, *addresses],
                                         stdout=self.log, stderr=self.log)
         self.wire, _ = listener.accept()
         listener.close()
