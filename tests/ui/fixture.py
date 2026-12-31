@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 # First line of a program Ichor starts: it only runs when it got none of the browser's own settings for graphics drivers
 # and memory pages (42 is PR_GET_THP_DISABLE).
 CLEAN = """[ -z "$__EGL_VENDOR_LIBRARY_FILENAMES$VK_LOADER_DRIVERS_DISABLE$DRIRC_CONFIGDIR" ] || exit 1
+[ -z "$ICHOR_ENGINE_DIR" ] || exit 1
 python3 -c 'import ctypes; raise SystemExit(ctypes.CDLL(None).prctl(42, 0, 0, 0, 0))' || exit 1
 """
 
