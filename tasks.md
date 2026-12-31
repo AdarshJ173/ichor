@@ -14,7 +14,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | Being worked on | **Links clicked in another program**, the first open point under [To do, 2](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december) |
 | Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1`. Same content as `main` |
 | `main` on GitHub | `68c9629`: 55 of 55 click tests and 80 of 80 logic tests passed (`names` needed a second try). Later commits that touch only this file are not tested again |
-| Installed on this computer | Built from `5cb18e5` with the repaired engine, at 23:20: the fixes for artifacts and Reels, and all safety fixes. It needs a full restart of Ichor. The crash fixes after it (`1f7a74a` to `68c9629`) are **not** installed yet |
+| Installed on this computer | Built from `de99ba7` with the repaired engine, at 23:29: the fixes for artifacts and Reels, all safety fixes and all seven crash fixes. It needs a full restart of Ichor |
 | Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
 
 **The two problems that started this**
@@ -282,7 +282,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:29 | this one | Ctrl+P and a page's own print button both write a PDF with the page's words in it. That is part of the test `sturdy` now. The driver's `shot` also shows a window that lies over Ichor |
+| 23:29 | this one | **`de99ba7` installed.** The installed copy, sign-ins of embedded sites, 48 videos in a row, `whole` and `sturdy` all passed with the repaired engine |
+| 23:29 | `de99ba7` | Ctrl+P and a page's own print button both write a PDF with the page's words in it. That is part of the test `sturdy` now. The driver's `shot` also shows a window that lies over Ichor |
 | 23:27 | `ff92285` | All seven crash fixes are on `main`: 55 of 55 click tests passed, `names` on its second try |
 | 23:25 | `68c9629` | One click on a page asks for another app once, not hundreds of times. A page can't hold Ichor up with print(), and Ctrl+P no longer stops the rest. New test: `sturdy` |
 | 23:25 | `dd93a6d` | The bars are back when a page that fills the screen is closed, closes itself, breaks down or goes behind another tab. New test: `whole` |
