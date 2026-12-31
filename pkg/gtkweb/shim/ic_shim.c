@@ -76,6 +76,7 @@ enum {
     EV_REFRESHED = 46,
     EV_LOGIN = 47,
     EV_SHORT = 48,
+    EV_STARTED = 49,
 };
 
 static GArray *g_events;
@@ -140,6 +141,7 @@ static void put(uint32_t id, gpointer object) {
 #include "known.h"
 #include "filters.h"
 #include "card.h"
+#include "start.h"
 
 int32_t ic_init(void) {
     if (g_objects) return 1;
@@ -161,9 +163,7 @@ int32_t ic_init(void) {
     int dpi = -1;
     g_object_get(gtk_settings, "gtk-xft-dpi", &dpi, NULL);
     if (dpi <= 0) g_object_set(gtk_settings, "gtk-xft-dpi", 96 * 1024, NULL);
-    data_dir = g_build_filename(g_get_user_data_dir(), "ichor", NULL);
-    cache_dir = g_build_filename(g_get_user_cache_dir(), "ichor", NULL);
-    if (g_mkdir_with_parents(data_dir, 0700) || g_mkdir_with_parents(cache_dir, 0700)) {
+    if (!make_dirs()) {
         g_printerr("ichor: cannot create profile directories\n");
         return 0;
     }
@@ -177,6 +177,7 @@ int32_t ic_init(void) {
     g_text = g_byte_array_new();
     g_objects = g_hash_table_new_full(NULL, NULL, NULL, g_object_unref);
     g_watches = g_hash_table_new(NULL, NULL);
+    hear_knocks();
     return 1;
 }
 

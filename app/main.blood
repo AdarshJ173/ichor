@@ -3,6 +3,7 @@ namespace ichor
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
     provide { gtkweb.Sys } {
+        if shell.handed_over(args, 0) is .Some(result) { return result }
         if gtkweb.Sys.init() == 0 {
             std.sys.Stdio.eprintln("ichor: initialization failed")
             return 1

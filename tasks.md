@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:29.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 31 December 2026, 23:33.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Links clicked in another program**, the first open point under [To do, 2](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december) |
+| Being worked on | Nothing half done in the code. **Next:** the window should come to the front after a link from another program (last point of [To do, 2](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december)), then the refused searches there. The hand-over of links is **not installed** yet |
 | Where | Branch `claude/nifty-jepsen-47d2e1`, worktree `.claude/worktrees/nifty-jepsen-47d2e1`. Same content as `main` |
 | `main` on GitHub | `68c9629`: 55 of 55 click tests and 80 of 80 logic tests passed (`names` needed a second try). Later commits that touch only this file are not tested again |
 | Installed on this computer | Built from `de99ba7` with the repaired engine, at 23:29: the fixes for artifacts and Reels, all safety fixes and all seven crash fixes. It needs a full restart of Ichor |
@@ -183,8 +183,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 
 ## 2. What gets in the way every day (from the audit of 31 December)
 
-- [ ] **Links clicked in another program are lost while Ichor is open.** The second start ends with "profile in use", and often crashes. The first one should get the address, open it and come to the front
-  - How: `ic_lock_profile` in `profile.h` fails for the second start. Take that lock before `start_driver_meanwhile` in `ic_init` (`ic_shim.c`), which also ends the crash: `main` returns while that thread still uses the display. The first Ichor owns the bus name `io.github.AdarshJ173.Ichor` and answers `org.freedesktop.Application.Open`. The second sends its addresses and `XDG_ACTIVATION_TOKEN` there and ends with 0. The first gets a new event, opens each with `Browser.open(url, true)` after `core.address.parse`, never one of Ichor's own pages, and calls `window_present`. `--private` stays a program of its own
+- [x] **Links clicked in another program are lost while Ichor is open.** The second start ends with "profile in use", and often crashes. The first one should get the address, open it and come to the front
   - Test: start `ICHOR_TEST_BINARY` a second time with an address, look for the tab, and for exit code 0 ten times in a row
 - [ ] **Many normal searches are refused:** anything with a colon after the first word, a backslash or a slash in front. Pasting an error message is the most common case
   - How: in `parse()` of `address.blood`, text with a blank whose first word isn't `scheme://…` is a search. The refusals for `\` and a leading `/` then only count without a blank. Text without any blank keeps today's rule, so that addresses with secrets never reach a search service
@@ -214,6 +213,8 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [ ] "Open in another browser", for protected video and passkeys, which WebKitGTK doesn't have
 - [ ] Ads come back on very long pages: `cosmetic.js` stops for good after 2,048 class names or 30,000 elements
   - How: send only the names that are new since the last time, collect the rules that come back, and make 2,048 a limit for one round and not for the page's life. No `observer.disconnect()`. Test: 800 comments with an ad below them
+- [ ] **After such a link the window doesn't come to the front in the hidden test desktop.** Not tried on a real desktop
+  - How: `ic_window_call` in `start.h` gets the desktop's token and calls `gtk_window_set_startup_id` and `gtk_window_present`. The token arrived, but ended in `_TIME0` when the question was answered by keyboard. With a mouse click it still didn't work, and the token of that run was not looked at. Put `s["awake"]` back into `second.py` once it works
 
 ## 3. Features still missing
 
@@ -282,7 +283,8 @@ Newest first. Times are from 31 December 2026.
 
 | Time | Commit | What |
 |---|---|---|
-| 23:29 | this one | **`de99ba7` installed.** The installed copy, sign-ins of embedded sites, 48 videos in a row, `whole` and `sturdy` all passed with the repaired engine |
+| 23:33 | this one | Links clicked in another program open in the Ichor that runs, and a second start no longer crashes. New: `pkg/gtkweb/shim/start.h`, test `second` |
+| 23:29 | `9b709e2` | **`de99ba7` installed.** The installed copy, sign-ins of embedded sites, 48 videos in a row, `whole` and `sturdy` all passed with the repaired engine |
 | 23:29 | `de99ba7` | Ctrl+P and a page's own print button both write a PDF with the page's words in it. That is part of the test `sturdy` now. The driver's `shot` also shows a window that lies over Ichor |
 | 23:27 | `ff92285` | All seven crash fixes are on `main`: 55 of 55 click tests passed, `names` on its second try |
 | 23:25 | `68c9629` | One click on a page asks for another app once, not hundreds of times. A page can't hold Ichor up with print(), and Ctrl+P no longer stops the rest. New test: `sturdy` |

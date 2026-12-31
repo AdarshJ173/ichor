@@ -50,6 +50,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
         return 64
     }
     provide { gtkweb.Sys, std.sys.Unix.Live, std.sys.Net.Live } {
+        if shell.handed_over(args, 1) is .Some(result) { return result }
         if gtkweb.Sys.init() == 0 {
             std.sys.Stdio.eprintln("ichor-driven: initialization failed")
             return 1

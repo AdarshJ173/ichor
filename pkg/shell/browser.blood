@@ -333,6 +333,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_WANT => b.wanted(ev, text)
         gtkweb.EV_LOGIN => b.login_heard(ev, text)
         gtkweb.EV_SHORT => b.short_of_memory()
+        gtkweb.EV_STARTED => b.started(text)
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
         gtkweb.EV_CLOSED => { b.closed_window(ev.id) }
         gtkweb.EV_TOGGLE => {

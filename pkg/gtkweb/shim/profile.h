@@ -9,19 +9,26 @@ static char *profile_file(uint32_t which) {
 }
 
 // One writer per profile, for both session.json and the engine's website store.
-int32_t ic_lock_profile(void) {
+// 0 when another Ichor has it, -1 when it can't be opened at all.
+static int take_lock(void) {
     static int locked = -1;
     if (locked >= 0) return 1;
     g_autofree char *path = g_build_filename(data_dir, ".lock", NULL);
     int fd = open(path, O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_RDWR, 0600);
     if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        int why = errno;
         if (fd >= 0) close(fd);
-        g_printerr("ichor: profile in use or inaccessible\n");
-        return 0;
+        return why == EWOULDBLOCK ? 0 : -1;
     }
     locked = fd;
     sweep_jars();
     return 1;
+}
+
+int32_t ic_lock_profile(void) {
+    if (take_lock() == 1) return 1;
+    g_printerr("ichor: profile in use or inaccessible\n");
+    return 0;
 }
 
 // Treat an unreadable, oversized or empty file differently from a first visit.

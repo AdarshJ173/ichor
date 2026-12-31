@@ -14,6 +14,36 @@ pub fn read_profile(which: u32) -> str needs { gtkweb.Sys } {
     std.text.from_utf8_slice(bytes.view_of()[0..n]) ?? ""
 }
 
+/// Whether this start is over before it began, and with which result: an Ichor that runs already has taken the addresses.
+/// A private window is a program of its own.
+pub fn handed_over(args: Vec<str>, skip: u64) -> Option<u8> needs { gtkweb.Sys } {
+    if args.len() > skip && args[skip] == "--private" { return .None }
+    let asked: Vec<str> = []
+    for i in skip..args.len() { if !args[i].starts_with("--") && !args[i].contains("\n") { asked.push(args[i].clone()) } }
+    match gtkweb.Sys.first(std.text.join(asked, "\n")) {
+        1 => .None
+        0 => .Some(0)
+        _ => .Some(1)
+    }
+}
+
+/// Somebody started Ichor again. What they brought opens above the other tabs, as open as any new tab: never with the
+/// sign-ins of a private one that happens to be in front.
+pub fn Browser.started(mut b: Browser, text: str) needs { gtkweb.Sys } {
+    let lines = text.split("\n")
+    let first = true
+    let place = b.fresh_place()
+    for i in 1..lines.len() {
+        if core.address.parse(lines[i]) is .Open(url) {
+            if b.is_full() { break }
+            let at = b.add(url, url, place, b.private_window)
+            if first { b.show(at); first = false }
+            if place < core.session.LIMIT { place += 1 }
+        }
+    }
+    gtkweb.Sys.window_call(shell.ids.WINDOW, lines[0])
+}
+
 /// Pages from the command line open below what was there. Only the tab in front gets a view.
 pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { gtkweb.Sys } {
     b.private_window = args.len() > skip && args[skip] == "--private"

@@ -7,6 +7,7 @@ Icon=io.github.AdarshJ173.Ichor
 Exec="@BINARY@" %U
 Terminal=false
 StartupNotify=true
+SingleMainWindow=true
 StartupWMClass=io.github.AdarshJ173.Ichor
 Categories=Network;WebBrowser;
 MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;

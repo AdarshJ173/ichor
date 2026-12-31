@@ -77,6 +77,9 @@ pub const EV_REFRESHED: u32 = 46
 pub const EV_LOGIN: u32 = 47
 /// The computer runs out of memory.
 pub const EV_SHORT: u32 = 48
+/// Somebody started Ichor once more, by its icon or a link in another program. The first line of the text is for
+/// `window_call`, the others are addresses.
+pub const EV_STARTED: u32 = 49
 /// The person left the field.
 pub const LOGIN_AWAY: i64 = 0
 /// They are in a field Ichor knows something for: on the first line where it is over the page and how big that is, then
@@ -169,6 +172,7 @@ pub extern service Sys {
     fn voice_insert(serial: u32, text: [u8]) = "ic_voice_insert"
     fn voice_state() -> i32 = "ic_voice_state"
     fn init() -> i32 = "ic_init"
+    fn first(addresses: [u8]) -> i32 = "ic_first"
     fn lock_profile() -> i32 = "ic_lock_profile"
     fn profile_exists(which: u32) -> i32 = "ic_profile_exists"
     fn read_profile(which: u32, mut out: [u8]) -> u64 = "ic_read_profile"
@@ -233,6 +237,7 @@ pub extern service Sys {
     fn window(id: u32, width: i32, height: i32) = "ic_window"
     fn window_chord(key: u32, mods: u32, on: i32) = "ic_window_chord"
     fn window_present(id: u32) = "ic_window_present"
+    fn window_call(id: u32, token: [u8]) = "ic_window_call"
     fn window_active(id: u32) -> i32 = "ic_window_active"
     fn window_watch_frame(id: u32) = "ic_window_watch_frame"
     fn window_title(id: u32, title: [u8]) = "ic_window_title"
