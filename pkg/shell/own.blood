@@ -40,3 +40,11 @@ pub fn Browser.open_todo(mut b: Browser) needs { gtkweb.Sys } {
 }
 
 pub fn Browser.settings(mut b: Browser) needs { gtkweb.Sys } { b.open_own(core.address.SETTINGS) }
+
+/// The settings that have to do with some words.
+pub fn Browser.settings_for(mut b: Browser, words: str) needs { gtkweb.Sys } {
+    b.settings()
+    gtkweb.Sys.text(shell.ids.SET_FIND, words)
+    b.settings_typing(shell.ids.SET_FIND, words)
+    b.claim_escape()
+}

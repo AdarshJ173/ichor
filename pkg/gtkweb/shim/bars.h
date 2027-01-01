@@ -347,6 +347,11 @@ static void on_page_press(GtkGestureClick *g, int count, double x, double y, gpo
     GtkWidget *place = page_place(hit);
     if (two_pages && place && place != UI("peek_page")) push(EV_TURNED, 0, place == UI("pages_side"), 0, NULL);
     if (floats(&side_bar) && is_out(&side_bar) && !side_bar.visiting) put_out(&side_bar, FALSE);
+    // The two buttons at the thumb. Some mice send them as 10 and 11.
+    guint button = gtk_gesture_single_get_current_button(GTK_GESTURE_SINGLE(g));
+    if (button < 8 || button > 11) return;
+    gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+    push(EV_KEY, 0, button == 8 || button == 11 ? GDK_KEY_Left : GDK_KEY_Right, GDK_ALT_MASK, NULL);
 }
 
 static void relay(gpointer object, GParamSpec *spec, gpointer data) {

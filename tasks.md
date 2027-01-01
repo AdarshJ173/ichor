@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:13 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:16 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -12,7 +12,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | | |
 |---|---|
 | Resume here | Install the version with the new keys, then the first open point of [To do](#to-do). Claude artifacts while signed in still need the owner's look |
-| Installed | `8531039`, since 15:12 on 1 January, with both Instagram repairs. Quit Ichor completely and open it again after an install |
+| Installed | `8531039`, since 15:12 on 1 January, with both Instagram repairs. The next install brings the keys. Quit Ichor completely and open it again after an install |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/nifty-jepsen-47d2e1` is at work now. `.claude/worktrees/wayland-stability` is finished: its drafts were taken over and are on `main`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
@@ -231,13 +231,12 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
   - How: `load-failed-with-tls-errors`, then `webkit_network_session_allow_tls_certificate_for_host`. The check for local addresses is in `no_https`
 - [ ] Zoom belongs to the site and lasts, Ctrl and the wheel zoom
   - How: a small map from host to percent in the preferences, set in `page_action`, read in `zoom_of`, applied when a page arrives
-- [ ] The mouse's back and forward buttons
-  - How: buttons 8 and 9 in `on_page_press` (`bars.h`)
+- [x] The mouse's back and forward buttons
 - [ ] Developer tools: F12 and "Inspect". Today Ctrl+Shift+I opens GTK's own debugger
   - How: `enable_developer_extras` in `protection.h`, claim F12 and Ctrl+Shift+I, `webkit_web_inspector_show`
 - [ ] After a restart: the way back, closed tabs, the window's size
   - How: `ic_view_keep` (`rest.h`) already packs the way back into bytes. Write them to a file for each tab at the end
-- [ ] Shortcuts people know: Alt+D, F6, Ctrl+K, Ctrl+F4, Ctrl+F5, Ctrl+Shift+Delete, Escape stops loading
+- [x] Shortcuts people know: Alt+D, F6, Ctrl+K, Ctrl+F4, Ctrl+F5, Ctrl+Shift+Delete, Escape stops loading
 - [ ] A PDF, a picture or a text file gets its own name as the title
 - [x] Medium-sized downloads no longer ask for a few bytes at a time. The engine's speed estimate is used immediately, and splitting keeps at least 64 KiB on each side.
 - [ ] Spell checking. Also needs `hunspell` and a dictionary on the computer
@@ -319,7 +318,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 18:13 | *this one* | Instagram Reels work for the owner. The test sign-in is deleted. `parallel.py`: each test starts from an empty profile, so GStreamer made its list of plugins at the first file (0.3 s, 0.9 s with six tests at once), and by then too little was left to split. 72 of 72 split now, 66 of 72 before. The keys had nothing to do with it. Seven test files also waited 5 s because they plugged in the keyboard late |
+| 18:16 | *this one* | Alt+D, F6, Ctrl+K, Ctrl+N, Ctrl+F4, Ctrl+F5 and Ctrl+Shift+Delete do what people know, Escape stops loading, and the mouse goes back and forward |
+| 18:13 | `2e711dd` | Instagram Reels work for the owner. The test sign-in is deleted. `parallel.py`: each test starts from an empty profile, so GStreamer made its list of plugins at the first file (0.3 s, 0.9 s with six tests at once), and by then too little was left to split. 72 of 72 split now, 66 of 72 before. The keys had nothing to do with it. Seven test files also waited 5 s because they plugged in the keyboard late |
 | 15:26 | `92c0350` | Reload stays with Ichor: a page that waits for an answer can't hold up F5 |
 | 15:17 | `492446c` | Keys: the page hears them first, `on_spare_key` takes what it leaves. Tabs, windows, back, forward and reload stay with Ichor, the engine itself swallows Alt+arrows. A page that hangs loses only the first key, for 3 s. Before that, `8531039` was installed: 20 of 20 signed-in Reels played |
 | 15:07 | `8531039` | Ichor leaves the limit on open files alone again: pages already have room for 4,096, and programs it opens shouldn't inherit more |

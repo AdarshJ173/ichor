@@ -13,12 +13,15 @@ PAGES = {
     "/write": "<title>write</title>" + LISTEN + "<textarea id=e autofocus rows=20 cols=80>words</textarea>",
     "/edit": "<title>edit</title>" + LISTEN + "<div contenteditable id=e style='font-size:40px'>words</div>",
     "/hang": "<title>hang</title><p>text",
+    "/slow": lambda _: (time.sleep(6), (200, {}, b"late"))[1],
 }
 FIRST = {"ctrl+b": "KeyB", "ctrl+s": "KeyS", "ctrl+m": "KeyM", "ctrl+f": "KeyF", "ctrl+d": "KeyD", "ctrl+h": "KeyH", "ctrl+j": "KeyJ", "ctrl+g": "KeyG",
          "ctrl+p": "KeyP", "ctrl+l": "KeyL", "ctrl+shift+c": "KeyC shift", "ctrl+shift+k": "KeyK shift", "ctrl+shift+o": "KeyO shift",
-         "ctrl+shift+d": "KeyD shift", "ctrl+shift+l": "KeyL shift", "ctrl+shift+e": "KeyE shift", "ctrl+=": "Equal", "ctrl+-": "Minus", "f2": "F2", "f3": "F3", "f10": "F10"}
+         "ctrl+shift+d": "KeyD shift", "ctrl+shift+l": "KeyL shift", "ctrl+shift+e": "KeyE shift", "ctrl+=": "Equal", "ctrl+-": "Minus", "f2": "F2", "f3": "F3", "f10": "F10",
+         "ctrl+k": "KeyK", "alt+d": "KeyD", "f6": "F6"}
 # What these do can be seen in the state or the log.
-SEEN = ["ctrl+s", "ctrl+m", "ctrl+d", "ctrl+h", "ctrl+j", "ctrl+b", "ctrl+shift+o", "ctrl+l", "ctrl+r", "ctrl+f", "ctrl+=", "ctrl+-", "ctrl+shift+d", "ctrl+shift+l", "ctrl+shift+e", "f5"]
+SEEN = ["ctrl+s", "ctrl+m", "ctrl+d", "ctrl+h", "ctrl+j", "ctrl+b", "ctrl+shift+o", "ctrl+l", "ctrl+r", "ctrl+f", "ctrl+=", "ctrl+-", "ctrl+shift+d", "ctrl+shift+l", "ctrl+shift+e", "f5",
+        "ctrl+k", "alt+d", "f6", "ctrl+f5", "shift+f5", "ctrl+n", "ctrl+f4", "ctrl+shift+delete"]
 
 if __name__ == "__main__":
     seat = Seat()
@@ -64,6 +67,30 @@ if __name__ == "__main__":
                     seat.press(chord)
                 b.ask(f"show {b.state['active']}")
         assert not lost, lost
+        # What is left of a sign-in and of the past is one key away.
+        visit("/", "plain")
+        seat.press("ctrl+shift+delete")
+        b.until("settings", lambda s: s["tabs"][s["active"]]["url"] == "ichor:settings")
+        b.until("only what can be cleared", lambda s: s["searched"] == "clear")
+        said = b.words()
+        assert "Cached files" in said and "Cookies and site data" in said and "Page zoom" not in said, said
+        seat.press("esc")
+        # The two buttons at the thumb go back and forward, over a page that uses every key and over one that doesn't.
+        for path, title in (("/app", "app"), ("/", "plain")):
+            visit("/write", "write")
+            b.eval(f"location.href = '{path}'")
+            b.until(title, lambda s: s["tabs"][s["active"]]["title"] == title)
+            for button, there in ((0x113, "write"), (0x114, title), (0x116, "write"), (0x115, title)):
+                seat.click(900, 500, button)
+                b.until(f"{there} after button {button:x}", lambda s: s["tabs"][s["active"]]["title"] == there)
+                b.loaded()
+        # Escape ends a load that takes too long.
+        b.ask(f"open {url}/slow")
+        b.until("it loads", lambda s: s["tabs"][s["active"]]["loading"])
+        time.sleep(.2)
+        seat.click(900, 500)
+        seat.press("esc")
+        b.until("it stopped", lambda s: not s["tabs"][s["active"]]["loading"], 2)
         for path, title in (("/", "plain"), ("/write", "write")):
             visit(path, title)
             seat.click(900 if path == "/" else 500, 500 if path == "/" else 300)

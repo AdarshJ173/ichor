@@ -13,9 +13,14 @@ pub const PAGE_DOWN: u32 = 0xFF56
 pub const ENTER: u32 = 0xFF0D
 pub const F2: u32 = 0xFFBF
 pub const F3: u32 = 0xFFC0
+pub const F4: u32 = 0xFFC1
 pub const F5: u32 = 0xFFC2
+pub const F6: u32 = 0xFFC3
 pub const F10: u32 = 0xFFC7
 pub const F11: u32 = 0xFFC8
+pub const DELETE: u32 = 0xFFFF
+/// The page hears a key like this before Ichor does.
+pub const PAGE_FIRST: i32 = 2
 
 pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.window(shell.ids.WINDOW, 1280, 820)
@@ -96,22 +101,25 @@ pub fn build() needs { gtkweb.Sys } {
     let both = gtkweb.CTRL | gtkweb.SHIFT
     // Tabs, windows, back, forward, reload and Ichor itself stay with the person, a page that stands still must not hold them up. Every other key goes to the page first, because web apps use them too:
     // bold, save, find in a document. Ichor acts when the page has no use for it.
-    let page_first = 2
-    for c in "twqr 123456789".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
-    for c in "lspjfghmdb,0=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, page_first) }
+    for c in "tnwqr 123456789".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
+    for c in "lkspjfghmdb,0=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, PAGE_FIRST) }
     for c in "tnr".chars() { gtkweb.Sys.window_chord(c, both, 1) }
-    for c in "elcs+dkgo".chars() { gtkweb.Sys.window_chord(c, both, page_first) }
+    for c in "elcs+dkgo".chars() { gtkweb.Sys.window_chord(c, both, PAGE_FIRST) }
     for c in "zvr".chars() { gtkweb.Sys.window_chord(c, gtkweb.CTRL | gtkweb.ALT, 1) }
     for c in "123456789".chars() { gtkweb.Sys.window_chord(c, gtkweb.ALT, 1) }
     // GNOME keeps Ctrl+Alt+arrows for its own workspaces, so the page keys do the same here.
     for c in [LEFT, RIGHT, PAGE_UP, PAGE_DOWN] { gtkweb.Sys.window_chord(c, gtkweb.CTRL | gtkweb.ALT, 1) }
     for c in [PAGE_UP, PAGE_DOWN] { gtkweb.Sys.window_chord(c, ctrl, 1) }
-    gtkweb.Sys.window_chord(F2, 0, page_first)
-    for shift in [0u32, gtkweb.SHIFT] { gtkweb.Sys.window_chord(F3, shift, page_first) }
+    gtkweb.Sys.window_chord(F2, 0, PAGE_FIRST)
+    for shift in [0u32, gtkweb.SHIFT] { gtkweb.Sys.window_chord(F3, shift, PAGE_FIRST) }
     gtkweb.Sys.window_chord(TAB, ctrl, 1)
     gtkweb.Sys.window_chord(BACKTAB, both, 1)
-    gtkweb.Sys.window_chord(F5, 0, 1)
-    gtkweb.Sys.window_chord(F10, 0, page_first)
+    for mods in [0u32, ctrl, gtkweb.SHIFT] { gtkweb.Sys.window_chord(F5, mods, 1) }
+    gtkweb.Sys.window_chord(F4, ctrl, 1)
+    gtkweb.Sys.window_chord(F6, 0, PAGE_FIRST)
+    gtkweb.Sys.window_chord('d', gtkweb.ALT, PAGE_FIRST)
+    gtkweb.Sys.window_chord(DELETE, both, 1)
+    gtkweb.Sys.window_chord(F10, 0, PAGE_FIRST)
     gtkweb.Sys.window_chord(F11, 0, 1)
     gtkweb.Sys.window_chord(LEFT, gtkweb.ALT, 1)
     gtkweb.Sys.window_chord(RIGHT, gtkweb.ALT, 1)
