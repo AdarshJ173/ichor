@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 19:32 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 19:41 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Dragging a finished file out of the downloads list |
+| Resume here | Faster links: look the address up on hover, connect on press |
 | Installed | `22d83ff`, 1 January 2027, 18:58, with the repaired engine. `installed.py` passed |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -246,7 +246,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **Bring things over from other browsers:** bookmarks and passwords, only when you click it. The safe merging of bookmarks exists (`Library.merge`), the button does not
 - [x] **Passwords, part 2:** suggest strong passwords, import from a CSV file
 - [x] **To-do:** Delete key on a task, Ctrl+Z to undo
-- [ ] **Downloads:** drag a finished file out of the list
+- [x] **Downloads:** drag a finished file out of the list
 - [x] **Offline host coverage** with the shield on and off and independent neutral controls. See [numbers](#last-measured-numbers).
 - [ ] Full ad-block tests including paths, scripts, cosmetics and breakage on real sites. Also "turn off your ad blocker" walls and harmless stand-ins for blocked scripts (`$redirect` rules)
 - [ ] **YouTube:** the video sometimes starts 4 to 9 seconds late because the server holds it back. Shorten it, or say so in the player
@@ -311,7 +311,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 19:32 | *this one* | WebKitGTK leaves undo and redo to the browser, so `on_spare_key` now gives Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y and Ctrl+Shift+V (plain paste) to the engine after the page had its turn. To-do keeps 100 steps (`Shape.was`, `Shape.back`), Delete removes the task under the keyboard and goes on to the next. Chord kind `SPARE = 3`: only what neither page nor field used. Known: a double-click less than 0.4 s after a click elsewhere selects nothing (GTK counts it as a third) |
+| 19:41 | *this one* | `ic_drag_file` in `drag.h`. The list closes once the file is in the hand: an open popover keeps the pointer to itself, so the page never heard of the file. Tried by hand with a small GTK program too, 1,400 of 1,400 bytes. Pages get the file only with the repaired engine, the system's hides it |
+| 19:32 | `40238b7` | WebKitGTK leaves undo and redo to the browser, so `on_spare_key` now gives Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y and Ctrl+Shift+V (plain paste) to the engine after the page had its turn. To-do keeps 100 steps (`Shape.was`, `Shape.back`), Delete removes the task under the keyboard and goes on to the next. Chord kind `SPARE = 3`: only what neither page nor field used. Known: a double-click less than 0.4 s after a click elsewhere selects nothing (GTK counts it as a third) |
 | 19:22 | `23ad919` | `fresh()` in `ui/logins.js` decides where a new password is wanted, `make_word` in `logins.h` makes one (three groups of six, about 100 bits, shorter when the field takes less). Kept as soon as it is sent, because nobody has seen it; over an older one of the same name only after a question. Not offered in private tabs. `options.py` scrolls to a setting when its section is longer than the window. `LOGIN_NEW = 3` |
 | 19:18 | `98abdcc` | `bring.h`, `pkg/shell/bring.blood`, `pkg/core/bring.blood`. Only on a click. A running Firefox locks its file, so it and its `-wal` are copied and only the copy is opened (`libsqlite3`, which WebKit loads anyway; building needs its headers). Ichor opens no other browser's password store, on purpose: passwords come from a CSV, go straight into the keyring and never to Blood, and the file can be deleted afterwards. Driver commands `click ID` and `chosen ID PATH`. Not tried with the owner's real profiles. `EV_BROUGHT = 54` |
 | 19:10 | `e080449` | `pkg/shell/pause.blood`, `pull.h` (`ic_pull_again`, `ic_pull_rest`, `ic_pull_settle`), state `PAUSED = 6`. The engine asks for the file again, so sign-ins and redirects work; only the same size and the same strong version go on. The list learns what is here only after `fdatasync`, every 3 s. The engine deletes its own file when Ichor dies, so small ones start again. Timer `GO_ON = 23`, row part `FILE_HOLD = 10` |

@@ -68,6 +68,49 @@ void ic_drag(uint32_t id, uint32_t kind) {
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(s));
 }
 
+// A file, for other programs and for pages that take one. It is offered as a copy, so nobody moves it away.
+static GdkContentProvider *on_grab_file(GtkDragSource *s, double x, double y, gpointer unused) {
+    (void)unused;
+    grip_x = x;
+    grip_y = y;
+    const char *path = g_object_get_data(G_OBJECT(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(s))), "ic-file");
+    if (!path || !g_file_test(path, G_FILE_TEST_IS_REGULAR)) return NULL;
+    g_autoptr(GFile) file = g_file_new_for_path(path);
+    GSList one = { file, NULL };
+    return gdk_content_provider_new_typed(GDK_TYPE_FILE_LIST, &one);
+}
+
+static gboolean shut_list_once(gpointer list) {
+    gtk_popover_popdown(GTK_POPOVER(list));
+    return G_SOURCE_REMOVE;
+}
+
+static void on_file_lifted(GtkDragSource *s, GdkDrag *drag, gpointer unused) {
+    (void)drag; (void)unused;
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(s)), *list = gtk_widget_get_ancestor(w, GTK_TYPE_POPOVER);
+    g_autoptr(GdkPaintable) live = gtk_widget_paintable_new(w);
+    g_autoptr(GdkPaintable) picture = gdk_paintable_get_current_image(live);
+    gtk_drag_source_set_icon(s, picture, (int)grip_x, (int)grip_y);
+    // An open list keeps the pointer to itself, so the page would never hear of the file. It is also in the way.
+    if (list) g_idle_add_full(G_PRIORITY_DEFAULT, G_SOURCE_FUNC(shut_list_once), g_object_ref(list), g_object_unref);
+}
+
+// Lets that file be dragged out by this widget, or with no path nothing.
+void ic_drag_file(uint32_t id, const uint8_t *path, size_t n) {
+    GtkWidget *w = WIDGET(id);
+    if (!w) return;
+    if (n && !g_object_get_data(G_OBJECT(w), "ic-file")) {
+        GtkDragSource *s = gtk_drag_source_new();
+        gtk_drag_source_set_actions(s, GDK_ACTION_COPY);
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(s), GTK_PHASE_CAPTURE);
+        g_signal_connect(s, "prepare", G_CALLBACK(on_grab_file), NULL);
+        g_signal_connect(s, "drag-begin", G_CALLBACK(on_file_lifted), NULL);
+        gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(s));
+    }
+    // An empty one stays, because the widget can be picked up already.
+    if (n || g_object_get_data(G_OBJECT(w), "ic-file")) g_object_set_data_full(G_OBJECT(w), "ic-file", DUP(path, n), g_free);
+}
+
 // The same for tiles in rows, which are read like words.
 static int32_t place_in_grid(GtkWidget *grid, double x, double y, gboolean show) {
     GtkWidget *moving = WIDGET(held), *next = NULL, *last = NULL;

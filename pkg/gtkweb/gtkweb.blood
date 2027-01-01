@@ -296,6 +296,8 @@ pub extern service Sys {
     fn align(id: u32, h: i32, v: i32) = "ic_align"
     fn size(id: u32, width: i32, height: i32) = "ic_size"
     fn focus(id: u32) = "ic_focus"
+    /// Lets the widget be dragged into other programs and pages as this file. Without a path it can't.
+    fn drag_file(id: u32, path: [u8]) = "ic_drag_file"
     /// Ctrl+Z in that entry no longer means what was typed in it so far.
     fn typing_done(id: u32) = "ic_typing_done"
     /// The numbered thing that has the keyboard, or the one around it. 0 for none.

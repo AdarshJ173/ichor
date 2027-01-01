@@ -61,6 +61,7 @@ pub fn draw(d: shell.Download) needs { gtkweb.Sys } {
     let over = s == core.downloads.FAILED || s == core.downloads.STOPPED
     let gone = s == core.downloads.DONE && !d.there
     gtkweb.Sys.icon(n + shell.ids.FILE_ICON, core.downloads.icon(d.file.name))
+    gtkweb.Sys.drag_file(n, if s == core.downloads.DONE && d.there { d.file.path.clone() } else { "" })
     gtkweb.Sys.text(n + shell.ids.FILE_NAME, d.file.name)
     gtkweb.Sys.hint(n + shell.ids.FILE_FACE, if s == core.downloads.DONE && d.there { "Open  ·  ${d.file.name}" } else { d.file.name })
     gtkweb.Sys.text(n + shell.ids.FILE_NOTE, d.note())
