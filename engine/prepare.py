@@ -272,5 +272,40 @@ edit(ui + "WebPageProxy.cpp", "15b346cf9d816536fd59392d4d97ae40bd244b4c09c2a6d26
 edit("WebCore/platform/generic/ScrollbarsControllerGeneric.cpp", "d3a2b6bcb215bed692a616ea73df8447ad2a8ed6db1d2a8b96bdb7d8193cbd70",
      (" + overflowScrollbarsAnimationDuration + overflowScrollbarsAnimationHideDelay;", " + overflowScrollbarsAnimationDuration;"))
 
+# A page may connect to another site while the button goes down on a link. At the click the engine connected once more, and
+# the next page took that one, although the first was ready sooner.
+network = "WebKit/NetworkProcess/"
+changes[source / network / "IchorPreconnect.h"] = (here / "preconnect.h").read_bytes()
+edit(network + "NetworkConnectionToWebProcess.cpp", "acde7944bcffd3c098f1094dbeb54964be61c045eb6658721c05e3d826cb92a0",
+     ('#include "NetworkConnectionToWebProcess.h"\n', '#include "NetworkConnectionToWebProcess.h"\n#include "IchorPreconnect.h"\n'),
+     ("""    CheckedPtr session = networkSession();
+    if (session && session->allowsServerPreconnect()) {
+        NetworkLoadParameters parameters;
+        parameters.webPageProxyID = preconnectRequest""", """    CheckedPtr session = networkSession();
+    if (session && session->allowsServerPreconnect()) {
+        if (IchorPreconnect::underWay(m_sessionID, preconnectRequest.request)) {
+            completionHandler({ });
+            return;
+        }
+        NetworkLoadParameters parameters;
+        parameters.webPageProxyID = preconnectRequest"""))
+edit(network + "NetworkProcess.cpp", "82c5ea8627ed8128df2dc73c193a0f3de57c4fad2e4e91b5afbaf50cd09e3b54",
+     ('#include "NetworkProcess.h"\n', '#include "NetworkProcess.h"\n#include "IchorPreconnect.h"\n'),
+     ("""    CheckedPtr session = networkSession(sessionID);
+    if (!session)
+        return;
+
+    NetworkLoadParameters parameters;
+    parameters.request = WTF::move(request);""", """    CheckedPtr session = networkSession(sessionID);
+    if (!session || IchorPreconnect::underWay(sessionID, request))
+        return;
+
+    NetworkLoadParameters parameters;
+    parameters.request = WTF::move(request);"""))
+
+# A process for the next site is kept ready, but only after the first change of site, which was twice as slow as all others.
+edit("WebKit/UIProcess/API/APIProcessPoolConfiguration.h", "70e920c39f52860cd28491252e643f86a6e1e8ce638844bdd90c4e9356138cad",
+     ("bool m_clientWouldBenefitFromAutomaticProcessPrewarming { false };", "bool m_clientWouldBenefitFromAutomaticProcessPrewarming { true };"))
+
 for path, data in changes.items():
     write(path, data)

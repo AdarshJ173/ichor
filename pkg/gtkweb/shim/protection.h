@@ -247,7 +247,7 @@ static void sweep_jars(void) {
 // Ichor's own scripts share one world in a page, which the page itself can't see.
 #define PAGE_WORLD "io.ichor.cosmetic"
 
-static WebKitUserContentManager *protected_content(void) {
+static WebKitUserContentManager *protected_content(WebKitNetworkSession *session) {
     WebKitUserContentManager *content = webkit_user_content_manager_new();
     webkit_user_content_manager_add_filter(content, base_filter);
     webkit_user_content_manager_register_script_message_handler(content, "logins", PAGE_WORLD);
@@ -275,8 +275,14 @@ static WebKitUserContentManager *protected_content(void) {
 #embed "ui/wheel.js" suffix(,)
         0
     };
-    const char *const all[] = { cosmetic, logins, held, watching, wheel };
-    for (guint i = 0; i < G_N_ELEMENTS(all); i++) {
+    static const char sooner[] = {
+#embed "ui/sooner.js" suffix(,)
+        0
+    };
+    const char *const all[] = { cosmetic, logins, held, watching, wheel, sooner };
+    // A private tab tells a site nothing before the link is really followed.
+    guint count = G_N_ELEMENTS(all) - (webkit_network_session_is_ephemeral(session) ? 1 : 0);
+    for (guint i = 0; i < count; i++) {
         WebKitUserScript *script = webkit_user_script_new_for_world(all[i],
             // The pointer may be over a frame, and the page around it hears nothing of its wheel.
             all[i] == wheel ? WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES : WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
@@ -289,14 +295,14 @@ static WebKitUserContentManager *protected_content(void) {
 
 // A view needs its settings from birth: WebKit crashes when a page opens a window from one that got them later.
 static GtkWidget *protected_view(WebKitNetworkSession *session) {
-    g_autoptr(WebKitUserContentManager) content = protected_content();
+    g_autoptr(WebKitUserContentManager) content = protected_content(session);
     return configure_view(g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", pages(), "network-session", session,
                                        "user-content-manager", content, "settings", engine_settings(), NULL));
 }
 
 // A view for a page that another page opens. The two may talk to each other, so WebKit wants them related.
 static GtkWidget *opened_view(WebKitWebView *opener) {
-    g_autoptr(WebKitUserContentManager) content = protected_content();
+    g_autoptr(WebKitUserContentManager) content = protected_content(webkit_web_view_get_network_session(opener));
     return configure_view(g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager", content,
                                        "settings", engine_settings(), NULL));
 }
