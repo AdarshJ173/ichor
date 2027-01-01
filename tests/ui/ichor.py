@@ -42,6 +42,7 @@ class Seat:
     """A keyboard and mouse plugged into the hidden display."""
 
     BUS = "org.gnome.Mutter.RemoteDesktop"
+    plugged = None
 
     def __init__(self):
         root = os.environ.get("ICHOR_ROOT")
@@ -54,6 +55,7 @@ class Seat:
         # Mutter creates its virtual keyboard and mouse on first use. Prime both before an app has to notice them.
         self.press("shift")
         self.move(640, 790)
+        Seat.plugged = self
 
     def _call(self, path, iface, method, args=None):
         return self.bus.call_sync(self.BUS, path, iface, method, args, None, Gio.DBusCallFlags.NONE, 5000).unpack()
@@ -128,6 +130,8 @@ class Seat:
 
 class Ichor:
     def __init__(self, *addresses, binary=None, log=None):
+        # A display without a keyboard never brings a window to the front, and then every start waits 5 s for that.
+        Seat.plugged or Seat()
         path = os.path.join(os.environ["XDG_RUNTIME_DIR"], f"drive-{os.getpid()}-{time.monotonic_ns()}")
         listener = socket.socket(socket.AF_UNIX)
         listener.bind(path)

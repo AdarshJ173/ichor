@@ -15,6 +15,10 @@ trap 'rm -rf -- "$root"' EXIT
 mkdir -m 700 "$root/run"
 home=${ICHOR_HOME:-$root/home}
 mkdir -p "$home"
+# A new home has no list of the video plugins, and making one costs 0.3 to 1 s in the first page that needs it. Nobody
+# who uses this computer waits for that, so the list it already has comes along.
+plugins=${XDG_CACHE_HOME:-$HOME/.cache}/gstreamer-1.0
+if [[ -d "$plugins" && ! -e "$home/.cache/gstreamer-1.0" ]]; then mkdir -p "$home/.cache"; cp -r "$plugins" "$home/.cache/"; fi
 
 cat >"$root/bus.conf" <<XML
 <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"

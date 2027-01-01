@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 15:26 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:13 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | The owner tries Instagram Reels and Claude artifacts in the installed version. If Reels work, delete `~/.cache/ichor-instagram-test`, it holds their sign-in. Then the first open point of [To do](#to-do) |
+| Resume here | Install the version with the new keys, then the first open point of [To do](#to-do). Claude artifacts while signed in still need the owner's look |
 | Installed | `8531039`, since 15:12 on 1 January, with both Instagram repairs. Quit Ichor completely and open it again after an install |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -22,7 +22,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | Problem | Cause | State |
 |---|---|---|
 | Claude artifacts don't show on the Claude website | The artifact's frame never got its sign-in cookie, because the engine blocks all cookies of embedded sites | Fixed in our repaired engine: embedded sites get their own cookies, separate for each site they are embedded in. Works on test pages. **Not yet tried with a real sign-in** |
-| Instagram Reels lag and some show a player error | **Two faults, both in the engine, both measured on the owner's signed-in feed.** 1. *The page froze for good.* Instagram builds up to 15 players at once and jumps in each while it still loads. For a jump, WebKit's main thread empties the pipeline and waits for GStreamer's queue thread. That one was parked inside `playsink`, which holds the first track until the second is there, and the second only comes through the main thread. 2. *Videos died.* The graphics chip refuses a picture now and then, mostly the first one after a jump (`frame_num 2, poc 4`), and WebKit ended the video at the first refusal | **Repaired**, in `engine/flush.h` and in the `max-errors` edit of `engine/prepare.py`. Open files are not a cause: the feed used up to 1,083, and a page may have 4,096. Signed-in feed, hidden window: 15 of 15, 22 of 22 and, with exactly the installed engine, 20 of 20 Reels played, 23 to 30 pictures per second, slowest answer of the page 184 ms. Before: about 8 of 22 failed, or the page froze. `tests/engine/crowd.py` does the same offline and froze the old engine every time. **Not yet confirmed by the owner in the installed version.** Why the chip refuses those pictures is unknown, they are skipped |
+| Instagram Reels lag and some show a player error | **Two faults, both in the engine, both measured on the owner's signed-in feed.** 1. *The page froze for good.* Instagram builds up to 15 players at once and jumps in each while it still loads. For a jump, WebKit's main thread empties the pipeline and waits for GStreamer's queue thread. That one was parked inside `playsink`, which holds the first track until the second is there, and the second only comes through the main thread. 2. *Videos died.* The graphics chip refuses a picture now and then, mostly the first one after a jump (`frame_num 2, poc 4`), and WebKit ended the video at the first refusal | **Repaired**, in `engine/flush.h` and in the `max-errors` edit of `engine/prepare.py`. Open files are not a cause: the feed used up to 1,083, and a page may have 4,096. Signed-in feed, hidden window: 15 of 15, 22 of 22 and, with exactly the installed engine, 20 of 20 Reels played, 23 to 30 pictures per second, slowest answer of the page 184 ms. Before: about 8 of 22 failed, or the page froze. `tests/engine/crowd.py` does the same offline and froze the old engine every time. **Confirmed by the owner on 1 January, 18:00: "works great, smooth, no problem at all"** |
 
 After an install: quit Ichor completely, open it again.
 
@@ -295,14 +295,14 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 ## 7. Built, but never tested for real
 
 - [ ] Claude artifacts while signed in, with the installed version
-- [ ] Instagram Reels in the installed version, by the owner. The same engine was measured on the signed-in feed in a hidden window
+- [x] Instagram Reels in the installed version, by the owner. The same engine was measured on the signed-in feed in a hidden window
 - [ ] A real video call with camera, microphone and screen
 - [ ] YouTube while signed in
 - [ ] Saving passwords on real public sites, and with a locked keyring
 - [ ] Link preview on real public sites
 - [ ] Start time on the real desktop. All start times come from the hidden test screen
 - [ ] Why the AMD graphics chip refuses some pictures right after a jump (`vaEndPicture: operation failed`). They are skipped now, which costs a few pictures. Not reproduced offline
-- [ ] `tests/ui/parallel.py` fails now and then (3 of about 20 runs on 1 January, 0 of 16 with the version before the keys changed). Twice at the first file, which then came over one connection, once where a download is stopped. Ctrl+J and stopping repeated 42 times: no failure. Cause unknown
+- [x] `tests/ui/parallel.py` fails now and then (3 of about 20 runs on 1 January, 0 of 16 with the version before the keys changed). Twice at the first file, which then came over one connection, once where a download is stopped. Ctrl+J and stopping repeated 42 times: no failure. Cause unknown
 
 ## 8. Only if you want them
 
@@ -319,7 +319,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 15:26 | *this one* | Reload stays with Ichor: a page that waits for an answer can't hold up F5 |
+| 18:13 | *this one* | Instagram Reels work for the owner. The test sign-in is deleted. `parallel.py`: each test starts from an empty profile, so GStreamer made its list of plugins at the first file (0.3 s, 0.9 s with six tests at once), and by then too little was left to split. 72 of 72 split now, 66 of 72 before. The keys had nothing to do with it. Seven test files also waited 5 s because they plugged in the keyboard late |
+| 15:26 | `92c0350` | Reload stays with Ichor: a page that waits for an answer can't hold up F5 |
 | 15:17 | `492446c` | Keys: the page hears them first, `on_spare_key` takes what it leaves. Tabs, windows, back, forward and reload stay with Ichor, the engine itself swallows Alt+arrows. A page that hangs loses only the first key, for 3 s. Before that, `8531039` was installed: 20 of 20 signed-in Reels played |
 | 15:07 | `8531039` | Ichor leaves the limit on open files alone again: pages already have room for 4,096, and programs it opens shouldn't inherit more |
 | 15:06 | `0feea53` | Instagram Reels play: a jump in a video that still loads no longer freezes the page, and one refused picture no longer ends a video |
