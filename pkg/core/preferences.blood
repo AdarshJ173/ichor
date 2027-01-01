@@ -5,6 +5,13 @@ namespace core.preferences
 @derive(std.Json)
 pub struct Size { pub site: str = "", pub percent: i32 = 100 }
 
+/// A device nearby that shows a certificate of its own, and the SHA-256 of the one the person accepted.
+@derive(std.Json)
+pub struct Device { pub site: str = "", pub print: str = "" }
+
+/// So many devices are remembered, the ones accepted last.
+const DEVICES: u64 = 100
+
 /// The sizes of so many sites are kept, the ones set last.
 priv const SIZES: u64 = 300
 
@@ -38,6 +45,7 @@ pub struct Settings {
     /// Percent, for every page that has none of its own.
     pub zoom: u32 = 100
     pub sizes: Vec<Size> = []
+    pub devices: Vec<Device> = []
     /// Pixels: text without a size, and what no page may go below.
     pub text: u32 = 16
     pub smallest: u32 = 0
@@ -76,6 +84,7 @@ pub fn decode(json: str) -> Settings {
     s.open = [host.clone() for host in s.open if core.address.host_of(host) == host && host != "*" && !host.contains("\n")]
     s.sites = core.permits.sound(s.sites)
     s.sizes = [z.clone() for z in s.sizes if z.percent >= 30 && z.percent <= 500 && !z.site.is_empty() && core.address.site_of("https://${z.site}") == z.site]
+    s.devices = [d.clone() for d in s.devices if is_print(d.print) && core.address.is_local(d.site) && core.address.site_of("https://${d.site}") == d.site]
     if !s.folder.starts_with("/") { s.folder = "" }
     if !valid_custom(s.custom) { s.custom = "" }
     if s.engine == 5 && s.custom.is_empty() { s.engine = 0 }
@@ -156,7 +165,29 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
     }
 }
 
-/// The placeholder belongs in a path or query, never in the origin.
+/// Only something nearby may vouch for itself: nobody else gives a router or a printer a certificate. A site on the
+/// internet can always get a real one.
+pub fn may_vouch(url: str, print: str) -> bool { url.starts_with("https://") && is_print(print) && core.address.is_local(core.address.site_of(url)) }
+
+/// From now on this certificate will do for this device, and no other one.
+pub fn Settings.accept(mut s: Settings, url: str, print: str) {
+    if !may_vouch(url, print) { return }
+    let site = core.address.site_of(url)
+    s.devices = [d.clone() for d in s.devices if d.site != site]
+    s.devices.push(Device { site, print: print.clone() })
+    if s.devices.len() > DEVICES { s.devices = [s.devices[i].clone() for i in s.devices.len() - DEVICES..s.devices.len()] }
+}
+
+/// A line for each: the host with its port, a space and the certificate.
+pub fn Settings.device_lines(s: Settings) -> str { std.text.join(["${d.site} ${d.print}" for d in s.devices], "\n") }
+
+priv fn is_print(text: str) -> bool {
+    let b: [u8] = text
+    if b.len() != 64 { return false }
+    for c in b { if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false } }
+    true
+}
+
 /// How big the pages of an address are shown, in percent.
 pub fn Settings.size_of(s: Settings, url: str) -> i32 {
     let site = core.address.site_of(url)
@@ -171,6 +202,7 @@ pub fn Settings.resize(mut s: Settings, site: str, percent: i32) {
     if s.sizes.len() > SIZES { s.sizes = [s.sizes[i].clone() for i in s.sizes.len() - SIZES..s.sizes.len()] }
 }
 
+/// The placeholder belongs in a path or query, never in the origin.
 pub fn valid_custom(url: str) -> bool {
     if url.len() > 2048 || !core.session.restorable(url) { return false }
     let https = url.starts_with("https://")
@@ -243,4 +275,24 @@ test "search stays local until Enter and accepts HTTPS templates with one substi
     for bad in ["https://%s.com/", "http://example.org/?q=%s", "https://a.org/?q=%s&s=%s", "https://x.org", "https://user@host.org/%s", "javascript:%s"] {
         assert !valid_custom(bad)
     }
+}
+
+test "only a device nearby may show a certificate of its own, and only the one that was accepted" {
+    let one = "a".repeat(64)
+    let two = "b".repeat(64)
+    let s = Settings {}
+    for near in ["https://192.168.1.1/login", "https://nas.local:5001/", "https://[fe80::1]/", "https://[fd12:3456::1]:8443/"] { assert may_vouch(near, one) }
+    for far in ["https://bank.example/", "https://8.8.8.8/", "https://192.168.1.1.example/", "https://localhost.example/", "http://192.168.1.1/", "https://192.168.1.1@bank.example/", "https://[fc::1]/", "https://[::ffff:7f00:1]/"] {
+        assert !may_vouch(far, one)
+        s.accept(far, one)
+    }
+    assert !may_vouch("https://192.168.1.1/", "") && !may_vouch("https://192.168.1.1/", "A".repeat(64))
+    assert s.devices.is_empty()
+    s.accept("https://192.168.1.1/login", one)
+    s.accept("https://192.168.1.1:8443/", one)
+    let back = decode(std.json.encode(s))
+    back.accept("https://192.168.1.1/", two)
+    assert back.device_lines() == "192.168.1.1:8443 $one\n192.168.1.1 $two"
+    // What somebody wrote into the file by hand can't let a site on the internet in.
+    assert decode("{\"devices\":[{\"site\":\"bank.example\",\"print\":\"$one\"},{\"site\":\"192.168.1.1\",\"print\":\"x\"}]}").devices.is_empty()
 }

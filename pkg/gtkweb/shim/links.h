@@ -82,6 +82,17 @@ static gboolean sends_again(WebKitWebView *v, WebKitPolicyDecision *d, WebKitNav
     return TRUE;
 }
 
+// A page that didn't come is tried again. Its sorry often sits in the process of the site before it, and a reload that has
+// to change the process counts as a new visit: every try would be one more step in the way back. A page that replaces
+// itself is none.
+static gboolean tries_again(WebKitWebView *v, WebKitPolicyDecision *d, WebKitNavigationAction *a, const char *uri) {
+    if (webkit_navigation_action_get_navigation_type(a) != WEBKIT_NAVIGATION_TYPE_RELOAD || g_object_get_data(G_OBJECT(v), "ic-trouble") != DATA(1) ||
+        !uri || g_strcmp0(uri, webkit_web_view_get_uri(v)) || !g_strcmp0(webkit_uri_request_get_http_method(webkit_navigation_action_get_request(a)), "POST")) return FALSE;
+    webkit_policy_decision_ignore(d);
+    webkit_web_view_call_async_javascript_function(v, "location.replace(to)", -1, g_variant_new_parsed("{'to': <%s>}", uri), PAGE_WORLD, NULL, NULL, NULL, NULL);
+    return TRUE;
+}
+
 static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolicyDecisionType type, gpointer id) {
     if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) return on_response(v, d);
     WebKitNavigationAction *a = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(d));
@@ -98,6 +109,7 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolic
         return TRUE;
     }
     if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
+        if (tries_again(v, d, a, uri)) return TRUE;
         note_form(v, a);
         if (sends_again(v, d, a)) return TRUE;
         // A named popup can load a new page without a new create signal.

@@ -14,7 +14,7 @@ python3 -c 'import ctypes; raise SystemExit(ctypes.CDLL(None).prctl(42, 0, 0, 0,
 
 
 @contextmanager
-def site(pages=None, host="127.0.0.1"):
+def site(pages=None, host="127.0.0.1", tls=None):
     pages = pages or {}
     log = []
 
@@ -50,10 +50,13 @@ def site(pages=None, host="127.0.0.1"):
                 pass
 
     with ThreadingHTTPServer((host, 0), Handler) as server:
+        if tls:
+            server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+            server.handle_error = lambda *_: None  # A browser that doesn't like the certificate hangs up.
         thread = threading.Thread(target=server.serve_forever, args=(.05,), daemon=True)
         thread.start()
         try:
-            yield f"http://{host}:{server.server_port}", log
+            yield f"http{'s' if tls else ''}://{host}:{server.server_port}", log
         finally:
             server.shutdown()
             thread.join()

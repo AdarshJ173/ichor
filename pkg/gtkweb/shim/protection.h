@@ -254,6 +254,7 @@ static WebKitUserContentManager *protected_content(void) {
     webkit_user_content_manager_register_script_message_handler(content, "held", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "watching", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "wheel", PAGE_WORLD);
+    webkit_user_content_manager_register_script_message_handler(content, "anyway", PAGE_WORLD);
     static const char cosmetic[] = {
 #embed "ui/cosmetic.js" suffix(,)
         0

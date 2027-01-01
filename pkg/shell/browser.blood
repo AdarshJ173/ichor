@@ -561,6 +561,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         }
         gtkweb.EV_OUTSIDE => { b.outside(at, text) }
         gtkweb.EV_WHEEL => { b.grow(at, ev.a != 0) }
+        gtkweb.EV_CERT => { b.welcome(at, text) }
         gtkweb.EV_RESULT => { if ev.a == ARTICLE || ev.a == READING { b.read_heard(at, ev.a, text) } else if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a < SEEN { b.ai_saw((SEEN - ev.a).to_u32(), ev.b != 0, text) } }
         gtkweb.EV_CRASHED => {
             b.tabs[at].crashed = true

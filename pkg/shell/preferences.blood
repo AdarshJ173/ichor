@@ -8,7 +8,7 @@ pub fn Browser.preference(mut b: Browser, key: core.options.Key, value: u32) nee
     b.save_settings()
 }
 
-priv fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys } {
+pub fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys } {
     match key {
         .Theme => gtkweb.Sys.theme(b.prefs.theme.to_i32())
         .Sidebar | .Side | .Tools | .Reveal => b.apply_sidebar()
@@ -25,6 +25,7 @@ priv fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys 
         .Smallest => gtkweb.Sys.engine(gtkweb.ENGINE_SMALLEST, b.prefs.smallest.to_i32())
         .Logins => gtkweb.Sys.engine(gtkweb.ENGINE_NO_LOGINS, if b.prefs.logins { 0 } else { 1 })
         .Shield | .LetThrough => b.apply_shield()
+        .Devices => gtkweb.Sys.devices(b.prefs.device_lines())
         .Updates => gtkweb.Sys.list_updates(if b.prefs.updates && !b.private_window { 1 } else { 0 })
         .Cookies => gtkweb.Sys.cookies(if b.prefs.cookies { 1 } else { 0 })
         _ => ()
@@ -33,7 +34,7 @@ priv fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys 
 
 /// Everything at once: at the start, and when all settings go back.
 pub fn Browser.apply_settings(mut b: Browser) needs { gtkweb.Sys } {
-    let keys: Vec<core.options.Key> = [.Theme, .Dense, .Calm, .Zoom, .Text, .Smallest, .Logins, .Shield, .Cookies, .Updates]
+    let keys: Vec<core.options.Key> = [.Theme, .Dense, .Calm, .Zoom, .Text, .Smallest, .Logins, .Shield, .Devices, .Cookies, .Updates]
     for key in keys { b.apply(key) }
     b.apply_sidebar()
 }

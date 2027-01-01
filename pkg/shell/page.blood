@@ -39,3 +39,19 @@ pub fn copy_link(url: str) needs { gtkweb.Sys } {
     gtkweb.Sys.copy(clean)
     gtkweb.Sys.toast(if url == clean { "Link copied" } else { "Clean link copied" })
 }
+
+/// The person wants a device opened that only vouches for itself. `said` is the fingerprint of its certificate and the
+/// address. A private tab opens it and remembers nothing.
+pub fn Browser.welcome(mut b: Browser, at: u64, said: str) needs { gtkweb.Sys } {
+    let cut = said.find(" ") ?? said.len()
+    if cut == said.len() { return }
+    let (print, url) = (said[0..cut].clone(), said[cut + 1..].clone())
+    if !core.preferences.may_vouch(url, print) { return }
+    if !b.tabs[at].ephemeral {
+        b.prefs.accept(url, print)
+        b.apply(.Devices)
+        b.show_setting(.Devices)
+        b.save_settings()
+    }
+    gtkweb.Sys.welcome(b.tabs[at].view())
+}

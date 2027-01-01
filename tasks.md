@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:28 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:37 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -12,7 +12,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | | |
 |---|---|
 | Resume here | Install the version with the new keys, then the first open point of [To do](#to-do). Claude artifacts while signed in still need the owner's look |
-| Installed | `8531039`, since 15:12 on 1 January, with both Instagram repairs. The next install brings the keys. Quit Ichor completely and open it again after an install |
+| Installed | `94a11c3`, since 18:31 on 1 January: keys, mouse buttons, size per site, developer tools, PDF, and both Instagram repairs. Quit Ichor completely and open it again after an install |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/nifty-jepsen-47d2e1` is at work now. `.claude/worktrees/wayland-stability` is finished: its drafts were taken over and are on `main`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
@@ -226,8 +226,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **Closing a tab or quitting throws typed text away** without asking, even when the page asks to be asked
 - [x] **Ichor takes keys that web apps need:** Ctrl+B, Ctrl+S, Ctrl+M, F2 and more. The page should get them first
 - [x] **PDF:** Ctrl+P prints one cut-off picture, Ctrl+F doesn't find words on pages that are not drawn yet
-- [ ] **Devices at home** with their own certificate (router, NAS, printer) can't be opened. "Open anyway", only for local addresses
-  - How: `load-failed-with-tls-errors`, then `webkit_network_session_allow_tls_certificate_for_host`. The check for local addresses is in `no_https`
+- [x] **Devices at home** with their own certificate (router, NAS, printer) can't be opened. "Open anyway", only for local addresses
 - [x] Zoom belongs to the site and lasts, Ctrl and the wheel zoom
 - [x] The mouse's back and forward buttons
 - [x] Developer tools: F12 and "Inspect". Today Ctrl+Shift+I opens GTK's own debugger
@@ -315,7 +314,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 18:28 | *this one* | `pdf.h` and `viewer` in `blocker/extension.c` (run `tools/filters.sh` after a change there). Ichor's find bar asks the engine's PDF viewer, the printer gets the bytes that came: the test compares them |
+| 18:37 | *this one* | `on_certificate` in `trouble.h` decides inside the engine's callback (later would add a step to the way back), `core.preferences.may_vouch` has the last word. Pinned by host, port and SHA-256. `tries_again` in `links.h`: a reload that changes the process counted as a new visit, for every failed page on another site |
+| 18:28 | `94a11c3` | `pdf.h` and `viewer` in `blocker/extension.c` (run `tools/filters.sh` after a change there). Ichor's find bar asks the engine's PDF viewer, the printer gets the bytes that came: the test compares them |
 | 18:23 | `4e296c5` | The engine's own tools, below the page. Switched on at the first use only, so no page pays for them before. Checked with the repaired engine as well |
 | 18:21 | `0c7bc9f` | Zoom per site (`sizes` in the preferences, `ui/wheel.js`), private tabs leave nothing. Shortcuts of `6fa596b` are in. Two tests were races on a busy computer and had nothing to do with the changes: `parallel.py` clicked on a file that was already done, `names.py` pressed Escape before the load had begun (3 of 6 failed with the version before, too) |
 | 18:16 | `6fa596b` | Alt+D, F6, Ctrl+K, Ctrl+N, Ctrl+F4, Ctrl+F5 and Ctrl+Shift+Delete do what people know, Escape stops loading, and the mouse goes back and forward |

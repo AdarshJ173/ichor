@@ -35,6 +35,7 @@ pub enum Key {
     LetThrough
     Rights
     Sizes
+    Devices
     Logins
     LoginList
     History
@@ -218,6 +219,7 @@ pub fn all() -> Vec<Item> {
 
         Item { section: PRIVACY, group: "Ads and trackers", key: .Shield, kind: .Switch, title: "Block ads and trackers", note: "To let one site through, use the shield next to its address.", also: "adblock ad blocker adblocker protection shields easylist" },
         Item { section: PRIVACY, group: "Ads and trackers", key: .LetThrough, kind: .Act, title: "Sites you let through", names: ["Block there too"], lasting: true },
+        Item { section: PRIVACY, group: "Ads and trackers", key: .Devices, kind: .Act, title: "Devices opened with a certificate of their own", also: "router printer nas local https certificate", names: ["Forget"], lasting: true },
         Item { section: PRIVACY, group: "What sites may use", key: .Rights, kind: .Act, title: "You have decided for these", also: "camera microphone location notifications clipboard permission allow block website", names: ["Ask again"], lasting: true },
         Item { section: PRIVACY, group: "Passwords", key: .Logins, kind: .Switch, title: "Offer to save passwords", note: "They go into your system’s keyring. Nothing is filled in until you click it, and private tabs save nothing.", also: "password manager login sign in autofill credentials keyring", lasting: true },
         Item { section: PRIVACY, group: "Passwords", key: .LoginList, kind: .Rows, title: "Saved passwords", also: "password manager login sign in credentials show copy delete", lasting: true },

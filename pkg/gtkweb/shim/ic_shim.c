@@ -80,6 +80,7 @@ enum {
     EV_REUSE = 50,
     EV_REFUSED = 51,
     EV_WHEEL = 52,
+    EV_CERT = 53,
 };
 
 static GArray *g_events;
@@ -559,6 +560,8 @@ static void login_moved_on(WebKitWebView *v, uint32_t id);
 #include "memory.h"
 #include "awake.h"
 
+static void hear_anyway(WebKitWebView *v);
+
 static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
     if (e == WEBKIT_LOAD_STARTED) {
         guint turn = ID(g_object_steal_data(G_OBJECT(v), "ic-reuse-turn"));
@@ -572,8 +575,10 @@ static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
     // told as well, and then the view is on its way already.
     const char *asked = g_object_get_data(G_OBJECT(v), "ic-asked");
     if (asked && (e == WEBKIT_LOAD_COMMITTED || (e != WEBKIT_LOAD_REDIRECTED && g_strcmp0(asked, webkit_web_view_get_uri(v))))) asked_for(v, NULL);
+    if (e == WEBKIT_LOAD_FINISHED) hear_anyway(v);
     if (e == WEBKIT_LOAD_COMMITTED) {
         if (whereabouts.id == ID(id)) clear_playback();
+        if (g_object_get_data(G_OBJECT(v), "ic-trouble") != DATA(2)) g_object_set_data(G_OBJECT(v), "ic-cert", NULL);
         if (g_object_get_data(G_OBJECT(v), "ic-trouble") != DATA(2)) g_object_set_data(G_OBJECT(v), "ic-retry", NULL);
         g_object_set_data(G_OBJECT(v), "ic-acted", NULL);
         g_object_set_data_full(G_OBJECT(v), "ic-here", g_strdup(webkit_web_view_get_uri(v)), g_free);
@@ -600,10 +605,7 @@ static gboolean no_https(WebKitWebView *v, const char *uri, GError *err) {
     g_autoptr(GUri) parsed = g_uri_parse(uri, G_URI_FLAGS_ENCODED, NULL);
     const char *host = parsed ? g_uri_get_host(parsed) : NULL;
     if (!host || g_uri_get_userinfo(parsed)) return FALSE;
-    g_autoptr(GInetAddress) address = g_inet_address_new_from_string(host);
-    return !strcmp(host, "localhost") || g_str_has_suffix(host, ".local") ||
-           (address && (g_inet_address_get_is_loopback(address) || g_inet_address_get_is_site_local(address) ||
-                        g_inet_address_get_is_link_local(address)));
+    return nearby(host);
 }
 
 static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent e, const char *uri, GError *err, gpointer unused) {
@@ -663,6 +665,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::held", G_CALLBACK(on_held), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::watching", G_CALLBACK(on_watching), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::wheel", G_CALLBACK(on_wheel), DATA(id));
+    g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::anyway", G_CALLBACK(on_anyway), DATA(id));
     g_signal_connect(v, "create", G_CALLBACK(on_create), DATA(id));
     g_signal_connect(v, "close", G_CALLBACK(on_page_done), DATA(id));
     g_signal_connect(v, "script-dialog", G_CALLBACK(on_script_dialog), DATA(id));
@@ -672,6 +675,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_signal_connect(v, "user-message-received", G_CALLBACK(on_filter_message), DATA(id));
     g_signal_connect(v, "load-changed", G_CALLBACK(on_load), DATA(id));
     g_signal_connect(v, "load-failed", G_CALLBACK(on_failed), DATA(id));
+    g_signal_connect(v, "load-failed-with-tls-errors", G_CALLBACK(on_certificate), DATA(id));
     g_signal_connect(v, "notify::title", G_CALLBACK(on_title), DATA(id));
     g_signal_connect(v, "notify::uri", G_CALLBACK(on_uri), DATA(id));
     g_signal_connect(v, "notify::estimated-load-progress", G_CALLBACK(on_progress), DATA(id));
@@ -744,7 +748,7 @@ void ic_view_load(uint32_t id, const uint8_t *url, size_t n) {
     if (reported_site(s)) {
         show_trouble(v, s, "Suspected phishing site",
                      "This address appears on the Phishing Army list. Ichor blocked it before sending a request.",
-                     "Check the spelling or open a trusted bookmark instead.");
+                     "Check the spelling or open a trusted bookmark instead.", FALSE);
         return;
     }
     guard(v, s);
