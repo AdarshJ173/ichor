@@ -112,7 +112,7 @@ pub fn Browser.places_for(mut b: Browser, text: str) -> Vec<Hit> needs { gtkweb.
     out
 }
 
-priv fn Browser.engine_name(b: Browser) -> str {
+pub fn Browser.engine_name(b: Browser) -> str {
     for it in core.options.all() { if it.key == .Engine { return if b.prefs.engine == 5 { "Search" } else { it.name(b.prefs.engine) } } }
     ""
 }

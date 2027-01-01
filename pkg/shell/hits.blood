@@ -69,7 +69,7 @@ pub fn Browser.complete(mut b: Browser) needs { gtkweb.Sys } {
 }
 
 priv fn Browser.hits_for(b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys } {
-    let (_name, rest) = core.commands.split(text)
+    let (name, rest) = core.commands.split(text)
     let out: Vec<Hit> = []
     for c in core.commands.matching(text) {
         let line = "/${c.name}"
@@ -91,6 +91,10 @@ priv fn Browser.hits_for(b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys }
         } else {
             out.push(Hit { icon: c.icon.clone(), title: line.clone(), more: if rest.is_empty() { c.takes.clone() } else { rest.clone() }, note: c.says.clone(), line: if rest.is_empty() { line } else { "$line $rest" }, open: c.what == .Space })
         }
+    }
+    // A question about a folder, never a command with a slip in its name.
+    if out.is_empty() && name.contains("/") && core.address.parse(text) is .Search(words) {
+        out.push(Hit { icon: "search", title: words.clone(), note: b.engine_name(), line: words.clone(), place: words })
     }
     while out.len() > shell.ids.HIT_ROWS.to_u64() { let _last = out.pop() catch { NotFound { .. } => { break } } }
     out

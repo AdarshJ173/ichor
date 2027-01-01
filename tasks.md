@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:19 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:21 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | [What gets in the way every day](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december), from the top: refused searches, dropped files, lost typed text, keys that pages need. Then [Linux portability](#linux-portability-and-release-work) |
+| Resume here | Files dropped on a page (section 2), then lost typed text and the keys that pages need |
 | Installed | `e9232ab`, since 01:07. Quit Ichor completely and open it again after an install |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -219,8 +219,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 
 - [x] **Links clicked in another program are lost while Ichor is open.** The second start ends with "profile in use", and often crashes. The first one should get the address, open it and come to the front
   - Test: start `ICHOR_TEST_BINARY` a second time with an address, look for the tab, and for exit code 0 ten times in a row
-- [ ] **Many normal searches are refused:** anything with a colon after the first word, a backslash or a slash in front. Pasting an error message is the most common case
-  - How: in `parse()` of `address.blood`, text with a blank whose first word isn't `scheme://…` is a search. The refusals for `\` and a leading `/` then only count without a blank. Text without any blank keeps today's rule, so that addresses with secrets never reach a search service
+- [x] **Many normal searches are refused:** anything with a colon after the first word, a backslash or a slash in front. Pasting an error message is the most common case
 - [ ] **Files dropped on a page never arrive** (mail attachments, chats). Also Ctrl+V of a copied file. The fault is in WebKitGTK
   - How: a `GtkDropTarget` for `GdkFileList` on the view reads the files, then a script builds `File` objects in a `DataTransfer` and sends dragenter, dragover and drop at that point. Tried by hand: the page can read such a file. Or repair it in `engine/prepare.py`
 - [ ] **Closing a tab or quitting throws typed text away** without asking, even when the page asks to be asked
@@ -317,7 +316,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 14:19 | *this one* | Took over the five drafts of `wayland-stability`. The old guard crashes on X11 with Mesa picked by hand, the new one passes with both engines. `page` failed at first because it shared a home with the install check: it has its own now. New: `tools/ship.py` keeps this file current with every commit |
+| 14:21 | *this one* | `TypeError: undefined is not a function`, `std::vector`, `/etc/fstab noauto` and a pasted error of several lines are searches now. File names, script addresses and other programs' addresses still never reach a search service, also with a blank in them |
+| 14:19 | `8b84b9b` | Took over the five drafts of `wayland-stability`. The old guard crashes on X11 with Mesa picked by hand, the new one passes with both engines. `page` failed at first because it shared a home with the install check: it has its own now. New: `tools/ship.py` keeps this file current with every commit |
 | 14:12 | docs | Rechecked remote branches, installed binary, library pair, ABI and gate log. Recorded the five unfinished files and incomplete benchmark. No draft code shipped with this update |
 | 01:07 | `e9232ab` | Packaged checks and 61 UI tests passed in 215 s, including a retry of `calls`. Installed and verified the desktop entry under an isolated home. X11 with a manual Mesa override still emitted a GDK critical, tracked above |
 | 01:06 | local tests | Both engine modes passed isolated Wayland and Xwayland desktop launch tests. Non-systemd sessions reported unavailable reminders without aborting installation |

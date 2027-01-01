@@ -23,15 +23,45 @@ pub fn is_own(url: str) -> bool { url == TODO || url == SETTINGS || url == HISTO
 pub fn parse(typed: str) -> Intent {
     let text = clean(typed)
     if text.is_empty() { return .Nothing }
+    if is_sentence(text) { return .Search(text) }
     if scheme_of(text) is .Some(scheme) { return with_scheme(text, scheme) }
-    if text.starts_with("/") || text.starts_with("~/") || text.starts_with("./") || text.contains("\\") { return .Nothing }
-    if has_space(text) { return .Search(text) }
+    if is_path(text) || text.contains("\\") || has_space(text) { return .Nothing }
     if has_user_info(text) { return .Nothing }
     let host = host_of(text)
     if is_local(host) { return .Open("http://$text") }
     let name = name_of(host)
     if looks_like_host(host) || ipv4(name).is_some() || (name.starts_with("[") && name.ends_with("]") && name.contains(":")) { return .Open("https://$text") }
     .Search(text)
+}
+
+/// Words, with whatever signs are in them: an error message, a line of code, a question about a folder. Only what has no
+/// blank in it, or still reads as an address or a file with one, can hold something a search service must not see.
+priv fn is_sentence(text: str) -> bool {
+    if text.contains("::") && !text.contains("/") && !text.contains("@") && !text.starts_with("[") { return true }
+    if !has_space(text) { return false }
+    if scheme_of(text) is .Some(scheme) {
+        let rest = text[scheme.len() + 1..]
+        if rest.starts_with("//") { return false }
+        // "error: no such file" has a blank where an address never has one.
+        if !rest.starts_with(" ") && KINDS.contains(" $scheme ") { return false }
+    }
+    !is_path(text)
+}
+
+/// Addresses that carry something private or do something, and the ones a page can be opened with.
+const KINDS: str = " http https file about ichor javascript data blob vbscript view-source mailto tel sms facetime otpauth magnet bitcoin geo ssh sftp ftp ws wss chrome urn "
+
+/// A file on this computer. Its name can have blanks: `/home/me/My letters/one.txt`, but not `/etc/fstab noauto`.
+priv fn is_path(text: str) -> bool {
+    let b: [u8] = text
+    let drive = b.len() > 2 && b[1] == ':' && b[2] == '\\'
+    if !drive && !text.starts_with("/") && !text.starts_with("~/") && !text.starts_with("./") && !text.starts_with("\\\\") { return false }
+    let word: u64 = 0
+    for i in 1..b.len() {
+        if b[i] == ' ' { word = i + 1 }
+        if word > 0 && i > word && b[word] != '/' && (b[i] == '/' || b[i] == '\\') { return true }
+    }
+    word == 0
 }
 
 /// The address a search engine wants: `%s` in its template becomes the words, encoded.
@@ -42,11 +72,16 @@ pub fn search_url(template: str, words: str) -> str {
 }
 
 /// Drops what a paste brings along: outer blanks, line breaks inside a long address, invisible characters
-/// that make one address look like another.
+/// that make one address look like another. Between words a line break is a blank.
 pub fn clean(typed: str) -> str {
     let out = ""
+    let words = has_space(typed.trim())
+    let broken = false
     for c in typed.chars() {
-        if c == 0x0A || c == 0x0D || c == 0x09 { continue }
+        if c == 0x0A || c == 0x0D || c == 0x09 { broken = words; continue }
+        if broken && c == ' ' { continue }
+        if broken && !out.ends_with(" ") { out.push(" ") }
+        broken = false
         if c < 0x20 || c == 0x7F || is_invisible(c) { continue }
         std.text.push_scalar(mut out, c)
     }

@@ -43,6 +43,23 @@ test "words are a search" {
     assert opens("C++") == "search:C++"
 }
 
+test "error messages, code and questions are a search, whatever signs are in them" {
+    for words in ["TypeError: undefined is not a function", "error: could not find `x` in this scope", "note: see https://example.org/a for more",
+                  "std::vector push back", "std::vector", "a:hover css not working", "fatal: not a git repository", "C:\\Windows\\temp\\x.log cannot be opened",
+                  "what does \\n mean", "/etc/fstab noauto", "/etc/passwd and /etc/shadow", "https: what is it", "10:30 pm in tokyo", "javascript: how to sort", "re: your letter"] {
+        assert opens(words) == "search:$words"
+    }
+    assert opens("error: one\n  two\tthree") == "search:error: one two three"
+    assert opens("https://example.org/a\nbc") == "https://example.org/abc"
+}
+
+test "files and addresses with a blank in them stay here" {
+    for input in ["/home/me/My letters/one.txt", "~/My letters/one.txt", "C:\\Users\\me\\My letters\\one.txt", "\\\\server\\My share\\one.txt", "mailto:a@b.org?subject=two words",
+                  "data:text/html,<a b>", "javascript:alert(1) + 2", "JavaScript:alert(1) + 2", "app://open?token=a b", "otpauth:x y", "tel:12 34", "C:\\one.txt", "a\\b"] {
+        assert opens(input) == "nothing"
+    }
+}
+
 test "script addresses never run" {
     assert opens("javascript:alert(1)") == "nothing"
     assert opens("JavaScript:alert(1)") == "nothing"
