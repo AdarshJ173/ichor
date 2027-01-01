@@ -9,11 +9,15 @@ export PULSE_SOURCE=ichor_test.monitor PULSE_SINK=ichor_test
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true; wait || true' EXIT
 pipewire >"$ICHOR_ROOT/pw" 2>&1 & pids+=("$!")
-wireplumber -p policy >"$ICHOR_ROOT/wp" 2>&1 & pids+=("$!")
+# Its manager gives up at once when the server isn't there yet. Without a manager nobody lets a page in its sandbox use
+# sound, and the page waits for that for good.
+for _ in $(seq 100); do pw-cli info 0 >/dev/null 2>&1 && break; sleep .03; done
+wireplumber -p policy >"$ICHOR_ROOT/wp" 2>&1 & manager=$!; pids+=("$manager")
 pipewire-pulse >"$ICHOR_ROOT/pulse" 2>&1 & pids+=("$!")
 for _ in $(seq 100); do pactl info >/dev/null 2>&1 && break; sleep .03; done
 pactl load-module module-null-sink sink_name=ichor_test >/dev/null
 [[ "$(pactl list short sources | cut -f2)" == "ichor_test.monitor" ]]
+kill -0 "$manager" || { echo "the sound server has no manager"; exit 70; }
 if [[ $1 == --live ]]; then
     # Read a key on stdin only into the test bus's nonpersistent session collection.
     shift

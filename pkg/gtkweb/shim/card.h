@@ -126,6 +126,7 @@ static GAppLaunchContext *other_app(void) {
     small_pages(FALSE);
     GAppLaunchContext *app = G_APP_LAUNCH_CONTEXT(gdk_display_get_app_launch_context(gdk_display_get_default()));
     for (guint i = 0; i < card_choices; i++) g_app_launch_context_unsetenv(app, card_words[i]);
+    g_app_launch_context_unsetenv(app, "WEBKIT_GST_ENABLE_HLS_SUPPORT");
     const char *local = g_getenv("ICHOR_ENGINE_DIR");
     if (local && !g_strcmp0(local, g_getenv("LD_LIBRARY_PATH"))) {
         g_app_launch_context_unsetenv(app, "LD_LIBRARY_PATH");
