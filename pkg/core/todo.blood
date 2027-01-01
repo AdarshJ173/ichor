@@ -14,7 +14,7 @@ pub const OPEN: u32 = 0
 pub const DOING: u32 = 1
 pub const DONE: u32 = 2
 
-@derive(std.Json)
+@derive(std.Json, Eq)
 pub struct Task {
     pub id: u32
     pub text: str
@@ -74,6 +74,52 @@ pub fn Shape.add(mut s: Shape, d: Draft, now: i64) -> u32 {
     s.next += 1
     s.tasks.insert(0, Task { id, text: d.text.clone(), alarm: d.alarm, ticket: d.ticket, due: d.due, important: d.important, urgent: d.urgent, made: now }) catch { NotFound { .. } => { return 0 } }
     id
+}
+
+/// How one task was before something happened to it, and its place. Without a task, it wasn't there yet.
+@derive(Eq)
+pub struct Was { pub id: u32, pub at: u64, pub task: Option<Task> }
+
+pub fn Shape.was(s: Shape, ids: [u32]) -> Vec<Was> {
+    let all: Vec<Was> = []
+    for id in ids {
+        if s.find(id) is .Some(at) { all.push(Was { id, at, task: .Some(s.tasks[at].clone()) }) } else { all.push(Was { id, at: 0, task: .None }) }
+    }
+    all
+}
+
+/// Makes these tasks what they were. Returns what it takes to do the change again.
+pub fn Shape.back(mut s: Shape, then: [Was]) -> Vec<Was> {
+    let now = s.was([w.id for w in then])
+    for w in then { if s.find(w.id) is .Some(at) { let _ = s.tasks.remove(at) catch { NotFound { .. } => { continue } } } }
+    let order: Vec<(u64, u64)> = []
+    for i in 0..then.len() { order.push((then[i].at, i)) }
+    order.sort_by_key(|x| x.0)
+    for (at, i) in order { if then[i].task is .Some(t) { s.tasks.insert(std.num.min(at, s.tasks.len()), t.clone()) catch { NotFound { .. } => { continue } } } }
+    now
+}
+
+priv fn in_order(s: Shape) -> str { std.text.join(["${t.text}${t.stage}" for t in s.tasks], "") }
+
+test "what was done to tasks can be undone and done again" {
+    let s = Shape { tasks: [Task { id: 16, text: "a" }, Task { id: 17, text: "b" }, Task { id: 18, text: "c" }, Task { id: 19, text: "d" }], next: 20 }
+    // Two go at once, and come back to where they were.
+    let gone = s.was([19, 17])
+    for id in [17u32, 19] { if s.find(id) is .Some(at) { let _ = s.tasks.remove(at) catch { NotFound { .. } => { continue } } } }
+    assert in_order(s) == "a0c0"
+    let again = s.back(gone)
+    assert in_order(s) == "a0b0c0d0"
+    let _ = s.back(again)
+    assert in_order(s) == "a0c0"
+    // One that is new goes again, and a changed one is as it was.
+    let id = s.add(Draft { text: "e" }, 5)
+    let added = [Was { id, at: 0, task: .None }]
+    let ticked = s.was([16])
+    s.tasks[1].advance(DONE, 9)
+    assert in_order(s) == "e0a2c0"
+    let _ = s.back(ticked)
+    let _ = s.back(added)
+    assert in_order(s) == "a0c0" && s.tasks[0].done == 0
 }
 
 /// How many places a view has. List: today, upcoming, any time, done. Board: to do, doing, done. Matrix: its corners.

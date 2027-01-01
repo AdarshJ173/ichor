@@ -10,8 +10,8 @@ pub const TODO_SETTLE: u32 = 16
 pub const TODO_DAY: u32 = 17
 priv const DAY_MS: u32 = 300_000
 
-/// A deleted task and the place it had.
-pub struct Gone { pub task: core.todo.Task, pub at: u64 }
+/// How many steps back Ctrl+Z goes.
+priv const UNDO_STEPS: u64 = 100
 
 /// Builds the page when it is first looked at.
 pub fn Browser.todo_wake(mut b: Browser) needs { gtkweb.Sys } {
@@ -82,6 +82,7 @@ pub fn Browser.write_task(mut b: Browser, typed: str, into: i64, picked: i64) ->
     if d.alarm > 0 { d.ticket = gtkweb.Sys.ticket() }
     let number = b.todo.add(d, now)
     if number == 0 { return .None }
+    b.todo_step([core.todo.Was { id: number, at: 0, task: .None }])
     if into >= 0 { b.todo.put(number, b.todo.view, into.to_u64(), 0, today, now) }
     b.todo_redraw(number)
     if d.alarm > 0 { b.todo_flush() }
@@ -127,6 +128,8 @@ pub fn Browser.todo_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
 /// The circle in front of a task.
 pub fn Browser.todo_tick(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys } {
     let .Some(i) = b.todo.find(shell.ids.task_of(id)) else { return }
+    if on == (b.todo.tasks[i].stage == core.todo.DONE) { return }
+    b.todo_step(b.todo.was([b.todo.tasks[i].id]))
     b.todo.tasks[i].advance(if on { core.todo.DONE } else { core.todo.OPEN }, gtkweb.Sys.now())
     shell.tasks.draw(b.todo.tasks[i], b.todo.view, gtkweb.Sys.today())
     b.todo_changed()
@@ -176,6 +179,7 @@ priv fn Browser.rewritten(mut b: Browser, number: u32, text: str, entered: bool)
     let .Some(i) = b.todo.find(number) else { return }
     let d = draft(text, gtkweb.Sys.today(), -1)
     if d.alarm < 0 { gtkweb.Sys.toast("Choose a future time. The task hasn’t changed."); return }
+    b.todo_step(b.todo.was([number]))
     if d.alarm > 0 && b.todo.tasks[i].stage != core.todo.DONE {
         b.todo.tasks[i].ticket = gtkweb.Sys.ticket()
         b.todo.tasks[i].alarm = d.alarm
@@ -207,49 +211,96 @@ pub fn Browser.todo_drop(mut b: Browser, box_id: u32, thing: u32, at: i64) needs
     if !shell.ids.is_place(box_id, shell.ids.PLACE) || at < 0 { return }
     let number = shell.ids.task_of(thing)
     let spot = box_id - shell.ids.PLACE
+    b.todo_step(b.todo.was([number]))
     b.todo.put(number, spot / 4, (spot % 4).to_u64(), at.to_u64(), gtkweb.Sys.today(), gtkweb.Sys.now())
     b.todo_redraw(number)
 }
 
 priv fn Browser.delete_task(mut b: Browser, number: u32) needs { gtkweb.Sys } {
     let .Some(at) = b.todo.find(number) else { return }
-    let task = b.todo.tasks.remove(at) catch { NotFound { .. } => { return } }
-    shell.tasks.remove(number)
-    let what = core.session.short(task.text, 40)
-    b.todo_gone = [Gone { task: move task, at }]
-    gtkweb.Sys.focus(shell.ids.TODO_ADD)
-    b.todo_draw(false)
-    b.todo_changed()
-    gtkweb.Sys.offer(shell.ids.TODO_UNDO, "Deleted “$what”", "Undo")
+    let what = core.session.short(b.todo.tasks[at].text, 40)
+    b.take_out([number], "Deleted “$what”")
 }
 
 /// Takes everything that is done out of the list.
 priv fn Browser.clear_done(mut b: Browser) needs { gtkweb.Sys } {
-    b.todo_gone = []
-    let i = b.todo.tasks.len()
-    while i > 0 {
-        i -= 1
-        if b.todo.tasks[i].stage != core.todo.DONE { continue }
-        let task = b.todo.tasks.remove(i) catch { NotFound { .. } => { break } }
-        shell.tasks.remove(task.id)
-        b.todo_gone.push(Gone { task: move task, at: i })
+    let done = [t.id for t in b.todo.tasks if t.stage == core.todo.DONE]
+    if done.is_empty() { return }
+    b.take_out(done, if done.len() == 1 { "Cleared 1 task" } else { "Cleared ${done.len()} tasks" })
+}
+
+priv fn Browser.take_out(mut b: Browser, ids: Vec<u32>, says: str) needs { gtkweb.Sys } {
+    let gone = b.todo.was(ids)
+    b.todo_gone = gone.clone()
+    b.todo_step(gone)
+    for id in ids {
+        if b.todo.find(id) is .Some(at) { let _ = b.todo.tasks.remove(at) catch { NotFound { .. } => { continue } } }
+        shell.tasks.remove(id)
     }
-    let n = b.todo_gone.len()
-    if n == 0 { return }
     gtkweb.Sys.focus(shell.ids.TODO_ADD)
     b.todo_draw(false)
     b.todo_changed()
-    gtkweb.Sys.offer(shell.ids.TODO_UNDO, if n == 1 { "Cleared 1 task" } else { "Cleared $n tasks" }, "Undo")
+    gtkweb.Sys.offer(shell.ids.TODO_UNDO, says, "Undo")
 }
 
 /// Brings back what was deleted last, each where it was.
 priv fn Browser.undelete(mut b: Browser) needs { gtkweb.Sys } {
-    while !b.todo_gone.is_empty() {
-        let last = b.todo_gone.pop() catch { NotFound { .. } => { break } }
-        b.todo.tasks.insert(std.num.min(last.at, b.todo.tasks.len()), move last.task) catch { NotFound { .. } => { continue } }
-    }
+    let gone = std.mem.take(mut b.todo_gone)
+    // Something else may have been done since, and that stays.
+    let at = b.todo_past.len()
+    while at > 0 && b.todo_past[at - 1] != gone { at -= 1 }
+    if at == 0 { return }
+    let _ = b.todo_past.remove(at - 1) catch { NotFound { .. } => { return } }
+    let _ = b.todo_turn(gone)
+}
+
+/// Remembers how things were, right before they change.
+pub fn Browser.todo_step(mut b: Browser, move before: Vec<core.todo.Was>) needs { gtkweb.Sys } {
+    // Ctrl+Z means what was done last, so the line for new tasks forgets what was typed in it before.
+    gtkweb.Sys.typing_done(shell.ids.TODO_ADD)
+    b.todo_past.push(move before)
+    if b.todo_past.len() > UNDO_STEPS { let _ = b.todo_past.remove(0) catch { NotFound { .. } => { return } } }
+    b.todo_ahead = []
+}
+
+/// Makes some tasks what they were, and returns how they are now.
+priv fn Browser.todo_turn(mut b: Browser, then: Vec<core.todo.Was>) -> Vec<core.todo.Was> needs { gtkweb.Sys } {
+    if b.editing != 0 { b.stop_rewriting() }
+    let now = b.todo.back(then)
+    for w in then { if w.task.is_none() { shell.tasks.remove(w.id) } }
     b.todo_draw(true)
     b.todo_changed()
+    for w in then { if w.task.is_some() { gtkweb.Sys.focus(shell.ids.task(w.id, shell.ids.TASK_FACE)); break } }
+    now
+}
+
+/// One step back, or forward again.
+pub fn Browser.todo_undo(mut b: Browser, again: bool) needs { gtkweb.Sys } {
+    while true {
+        let step = (if again { b.todo_ahead.pop() ?? [] } else { b.todo_past.pop() ?? [] })
+        if step.is_empty() { return }
+        // A card that was put down where it came from is no step.
+        if b.todo.was([w.id for w in step]) == step { continue }
+        let now = b.todo_turn(step)
+        if again { b.todo_past.push(now) } else { b.todo_ahead.push(now) }
+        return
+    }
+}
+
+/// Delete on a task. The keyboard goes on to the next one.
+pub fn Browser.todo_delete(mut b: Browser) needs { gtkweb.Sys } {
+    let id = gtkweb.Sys.focused()
+    if !shell.ids.is_todo(id) { return }
+    let number = shell.ids.task_of(id)
+    if number < core.todo.FIRST || b.editing == number { return }
+    let today = gtkweb.Sys.today()
+    let next: u32 = 0
+    for g in 0..core.todo.groups(b.todo.view) {
+        let ids = b.todo.members(b.todo.view, g, today)
+        for at in 0..ids.len() { if ids[at] == number { next = if at + 1 < ids.len() { ids[at + 1] } else if at > 0 { ids[at - 1] } else { 0 } } }
+    }
+    b.delete_task(number)
+    if next != 0 { gtkweb.Sys.focus(shell.ids.task(next, shell.ids.TASK_FACE)) }
 }
 
 pub fn Browser.task_menu(b: Browser, id: u32, x: i32, y: i32) needs { gtkweb.Sys } {
@@ -282,6 +333,7 @@ priv fn day_for(action: u32, today: i64) -> i64 {
 pub fn Browser.task_choice(mut b: Browser, anchor: u32, action: u32) needs { gtkweb.Sys } {
     let number = shell.ids.task_of(anchor)
     let .Some(i) = b.todo.find(number) else { return }
+    let before = b.todo.was([number])
     if action >= shell.menus.TASK_TODAY && action <= shell.menus.TASK_NO_DAY { b.todo.tasks[i].due = day_for(action, gtkweb.Sys.today()) }
     else if action == shell.menus.TASK_IMPORTANT { b.todo.tasks[i].important = !b.todo.tasks[i].important }
     else if action == shell.menus.TASK_URGENT { b.todo.tasks[i].urgent = !b.todo.tasks[i].urgent }
@@ -290,5 +342,6 @@ pub fn Browser.task_choice(mut b: Browser, anchor: u32, action: u32) needs { gtk
     else if action == shell.menus.TASK_COPY { gtkweb.Sys.copy(b.todo.tasks[i].text); gtkweb.Sys.toast("Copied"); return }
     else if action == shell.menus.TASK_LINK { b.open(core.links.first(b.todo.tasks[i].text), true); return }
     else if action == shell.menus.TASK_DELETE { b.delete_task(number); return }
+    b.todo_step(before)
     b.todo_redraw(number)
 }

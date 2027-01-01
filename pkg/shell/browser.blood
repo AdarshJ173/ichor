@@ -103,7 +103,10 @@ pub struct Browser {
     pub picked: i64 = -1
     pub composing: str = ""
     /// What was deleted last, for Undo.
-    pub todo_gone: Vec<Gone> = []
+    /// What was deleted last, for the button that says so, and every step before this one and after it.
+    pub todo_gone: Vec<core.todo.Was> = []
+    pub todo_past: Vec<Vec<core.todo.Was>> = []
+    pub todo_ahead: Vec<Vec<core.todo.Was>> = []
     /// The task whose words are being changed.
     pub editing: u32 = 0
     /// What the address field suggests, and which one Enter takes.
@@ -302,6 +305,10 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if alt && key == shell.chrome.RIGHT { b.act(gtkweb.DO_FORWARD) }
     else if ctrl && key == 's' { b.toggle_sidebar(shift) }
     else if ctrl && key == 'q' { b.leave() }
+    else if b.front() is .Some(i) && b.tabs[i].url == core.address.TODO && !b.field_open {
+        if ctrl && (key == 'z' || key == 'y') { b.todo_undo(shift || key == 'y') }
+        else if mods == 0 && key == shell.chrome.DELETE { b.todo_delete() }
+    }
 }
 
 priv fn Browser.front_loads(b: Browser) -> bool { if b.front() is .Some(i) { b.tabs[i].loading } else { false } }

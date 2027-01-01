@@ -22,6 +22,8 @@ pub const F12: u32 = 0xFFC9
 pub const DELETE: u32 = 0xFFFF
 /// The page hears a key like this before Ichor does.
 pub const PAGE_FIRST: i32 = 2
+/// Only what neither the page nor the field under the keyboard had a use for.
+pub const SPARE: i32 = 3
 
 pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.window(shell.ids.WINDOW, 1280, 820)
@@ -121,6 +123,10 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.window_chord(F6, 0, PAGE_FIRST)
     gtkweb.Sys.window_chord('d', gtkweb.ALT, PAGE_FIRST)
     gtkweb.Sys.window_chord(DELETE, both, 1)
+    gtkweb.Sys.window_chord(DELETE, 0, SPARE)
+    gtkweb.Sys.window_chord('z', ctrl, SPARE)
+    gtkweb.Sys.window_chord('z', both, SPARE)
+    gtkweb.Sys.window_chord('y', ctrl, SPARE)
     gtkweb.Sys.window_chord(F10, 0, PAGE_FIRST)
     gtkweb.Sys.window_chord(F11, 0, 1)
     gtkweb.Sys.window_chord(F12, 0, 1)

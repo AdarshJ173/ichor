@@ -237,7 +237,7 @@ static gboolean on_close(GtkWindow *w, gpointer id) {
 
 static void person_acted(GtkWidget *where);
 static GHashTable *chords;  // what the shell claims, and how; everything else belongs to the page
-enum { MINE = 1, PAGE_FIRST = 2 };
+enum { MINE = 1, PAGE_FIRST = 2, SPARE = 3 };
 static GtkWidget *just_shut;  // the menu this shortcut has just closed
 static gboolean cinema;  // see bars.h
 static void leave_cinema(WebKitWebView *v);
@@ -257,11 +257,28 @@ static gboolean page_hears(GtkWidget *w) {
     return WEBKIT_IS_WEB_VIEW(focus) && webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(focus));
 }
 
+// GTK's entries keep Ctrl+Z to themselves, even when there is nothing typed that it could take back.
+static gboolean untouched(GtkWidget *w) {
+    GtkWidget *focus = GTK_IS_WINDOW(w) ? gtk_window_get_focus(GTK_WINDOW(w)) : NULL, *entry = focus ? gtk_widget_get_ancestor(focus, GTK_TYPE_ENTRY) : NULL;
+    return entry && !g_object_get_data(G_OBJECT(entry), "ic-typed");
+}
+
 static gboolean on_spare_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
     (void)code;
     mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
     guint lower = gdk_keyval_to_lower(key);
-    if (GPOINTER_TO_INT(g_hash_table_lookup(chords, CHORD(lower, mods))) != PAGE_FIRST) return FALSE;
+    // The engine leaves taking back and doing again to the browser. A page that has its own has used the key already.
+    GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(c))));
+    if (WEBKIT_IS_WEB_VIEW(focus)) {
+        const char *edit = (mods == GDK_CONTROL_MASK && lower == GDK_KEY_z) ? WEBKIT_EDITING_COMMAND_UNDO
+            : (mods == GDK_CONTROL_MASK && lower == GDK_KEY_y) || (mods == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) && lower == GDK_KEY_z) ? WEBKIT_EDITING_COMMAND_REDO
+            : mods == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) && lower == GDK_KEY_v ? WEBKIT_EDITING_COMMAND_PASTE_AS_PLAIN_TEXT : NULL;
+        if (edit) {
+            webkit_web_view_execute_editing_command(WEBKIT_WEB_VIEW(focus), edit);
+            return TRUE;
+        }
+    }
+    if (GPOINTER_TO_INT(g_hash_table_lookup(chords, CHORD(lower, mods))) < PAGE_FIRST) return FALSE;
     chord_at = gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(c));
     push(EV_KEY, ID(id), lower, mods, NULL);
     return TRUE;
@@ -278,7 +295,7 @@ static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModif
     // A video that fills the screen gets Escape first.
     if (lower == GDK_KEY_Escape && cinema) return FALSE;
     int claim = GPOINTER_TO_INT(g_hash_table_lookup(chords, CHORD(lower, mods)));
-    if (!claim || (claim == PAGE_FIRST && page_hears(w))) return FALSE;
+    if (!claim || (claim == SPARE && !((mods & GDK_CONTROL_MASK) && untouched(w))) || (claim == PAGE_FIRST && page_hears(w))) return FALSE;
     chord_at = gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(c));
     if (GTK_IS_POPOVER(w)) {
         just_shut = w;
@@ -338,7 +355,7 @@ void ic_window(uint32_t id, int32_t width, int32_t height) {
     put(id, w);
 }
 
-// Claims a chord for the shell (1), lets a page use it first (2), or gives it back to the page (0).
+// Claims a chord for the shell (1), lets a page use it first (2), or anything that has the keyboard (3), or gives it back (0).
 void ic_window_chord(uint32_t key, uint32_t mods, int32_t on) {
     if (on) g_hash_table_insert(chords, CHORD(key, mods), GINT_TO_POINTER(on));
     else g_hash_table_remove(chords, CHORD(key, mods));
@@ -416,7 +433,10 @@ void ic_button(uint32_t id) {
     put(id, w);
 }
 
-static void on_text(GtkEditable *e, gpointer id) { push(EV_TEXT, ID(id), 0, 0, gtk_editable_get_text(e)); }
+static void on_text(GtkEditable *e, gpointer id) {
+    g_object_set_data(G_OBJECT(e), "ic-typed", DATA(1));
+    push(EV_TEXT, ID(id), 0, 0, gtk_editable_get_text(e));
+}
 
 static void on_enter(GtkEntry *e, gpointer id) { push(EV_ENTER, ID(id), 0, 0, gtk_editable_get_text(GTK_EDITABLE(e))); }
 
@@ -437,7 +457,17 @@ void ic_text(uint32_t id, const uint8_t *s, size_t n) {
         g_signal_handlers_block_by_func(w, on_text, DATA(id));
         gtk_editable_set_text(GTK_EDITABLE(w), t);
         g_signal_handlers_unblock_by_func(w, on_text, DATA(id));
+        g_object_set_data(G_OBJECT(w), "ic-typed", NULL);
     }
+}
+
+// What was typed in an entry so far is no longer what Ctrl+Z is about.
+void ic_typing_done(uint32_t id) {
+    GtkWidget *w = WIDGET(id);
+    if (!w || !GTK_IS_EDITABLE(w)) return;
+    gtk_editable_set_enable_undo(GTK_EDITABLE(w), FALSE);
+    gtk_editable_set_enable_undo(GTK_EDITABLE(w), TRUE);
+    g_object_set_data(G_OBJECT(w), "ic-typed", NULL);
 }
 
 void ic_hint(uint32_t id, const uint8_t *s, size_t n) {
@@ -520,6 +550,15 @@ void ic_focus(uint32_t id) {
     if (!w || (d && !gtk_widget_is_ancestor(w, GTK_WIDGET(d)))) return;
     gtk_widget_grab_focus(w);
     if (GTK_IS_EDITABLE(w)) gtk_editable_select_region(GTK_EDITABLE(w), 0, -1);
+}
+
+uint32_t ic_focused(void) {
+    for (GtkWidget *w = gtk_window_get_focus(GTK_WINDOW(UI("window"))); w; w = gtk_widget_get_parent(w)) {
+        const char *name = gtk_buildable_get_buildable_id(GTK_BUILDABLE(w));
+        uint32_t id = name && *name == 'n' ? (uint32_t)g_ascii_strtoull(name + 1, NULL, 10) : 0;
+        if (id && WIDGET(id) == w) return id;
+    }
+    return 0;
 }
 
 // Goes on typing at the end of an entry.

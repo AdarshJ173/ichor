@@ -83,6 +83,7 @@ pub fn Browser.remind_at(mut b: Browser, number: u32, stamp: i64) needs { gtkweb
     }
     let .Some(i) = b.todo.find(number) else { return }
     if b.todo.tasks[i].stage == core.todo.DONE { return }
+    b.todo_step(b.todo.was([number]))
     let old = b.todo.tasks[i].alarm
     if stamp > 0 && (b.todo.tasks[i].due == 0 || b.todo.tasks[i].due == gtkweb.Sys.local_minutes(old) / 1440) {
         b.todo.tasks[i].due = gtkweb.Sys.local_minutes(stamp) / 1440

@@ -296,6 +296,10 @@ pub extern service Sys {
     fn align(id: u32, h: i32, v: i32) = "ic_align"
     fn size(id: u32, width: i32, height: i32) = "ic_size"
     fn focus(id: u32) = "ic_focus"
+    /// Ctrl+Z in that entry no longer means what was typed in it so far.
+    fn typing_done(id: u32) = "ic_typing_done"
+    /// The numbered thing that has the keyboard, or the one around it. 0 for none.
+    fn focused() -> u32 = "ic_focused"
     fn caret(id: u32) = "ic_caret"
 
     fn shield(id: u32) = "ic_shield"
