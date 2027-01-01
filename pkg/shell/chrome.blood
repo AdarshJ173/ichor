@@ -94,13 +94,13 @@ pub fn build() needs { gtkweb.Sys } {
 
     let ctrl = gtkweb.CTRL
     let both = gtkweb.CTRL | gtkweb.SHIFT
-    // Tabs, windows, back, forward and Ichor itself stay with the person. Every other key goes to the page first, because web apps use them too:
+    // Tabs, windows, back, forward, reload and Ichor itself stay with the person, a page that stands still must not hold them up. Every other key goes to the page first, because web apps use them too:
     // bold, save, find in a document. Ichor acts when the page has no use for it.
     let page_first = 2
-    for c in "twq 123456789".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
-    for c in "lrspjfghmdb,0=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, page_first) }
-    for c in "tn".chars() { gtkweb.Sys.window_chord(c, both, 1) }
-    for c in "relcs+dkgo".chars() { gtkweb.Sys.window_chord(c, both, page_first) }
+    for c in "twqr 123456789".chars() { gtkweb.Sys.window_chord(c, ctrl, 1) }
+    for c in "lspjfghmdb,0=-+".chars() { gtkweb.Sys.window_chord(c, ctrl, page_first) }
+    for c in "tnr".chars() { gtkweb.Sys.window_chord(c, both, 1) }
+    for c in "elcs+dkgo".chars() { gtkweb.Sys.window_chord(c, both, page_first) }
     for c in "zvr".chars() { gtkweb.Sys.window_chord(c, gtkweb.CTRL | gtkweb.ALT, 1) }
     for c in "123456789".chars() { gtkweb.Sys.window_chord(c, gtkweb.ALT, 1) }
     // GNOME keeps Ctrl+Alt+arrows for its own workspaces, so the page keys do the same here.
@@ -110,7 +110,7 @@ pub fn build() needs { gtkweb.Sys } {
     for shift in [0u32, gtkweb.SHIFT] { gtkweb.Sys.window_chord(F3, shift, page_first) }
     gtkweb.Sys.window_chord(TAB, ctrl, 1)
     gtkweb.Sys.window_chord(BACKTAB, both, 1)
-    gtkweb.Sys.window_chord(F5, 0, page_first)
+    gtkweb.Sys.window_chord(F5, 0, 1)
     gtkweb.Sys.window_chord(F10, 0, page_first)
     gtkweb.Sys.window_chord(F11, 0, 1)
     gtkweb.Sys.window_chord(LEFT, gtkweb.ALT, 1)

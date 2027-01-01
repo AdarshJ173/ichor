@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 15:17 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 15:26 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -302,6 +302,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [ ] Link preview on real public sites
 - [ ] Start time on the real desktop. All start times come from the hidden test screen
 - [ ] Why the AMD graphics chip refuses some pictures right after a jump (`vaEndPicture: operation failed`). They are skipped now, which costs a few pictures. Not reproduced offline
+- [ ] `tests/ui/parallel.py` fails now and then (3 of about 20 runs on 1 January, 0 of 16 with the version before the keys changed). Twice at the first file, which then came over one connection, once where a download is stopped. Ctrl+J and stopping repeated 42 times: no failure. Cause unknown
 
 ## 8. Only if you want them
 
@@ -318,7 +319,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 15:17 | *this one* | Keys: the page hears them first, `on_spare_key` takes what it leaves. Tabs, windows, back and forward stay with Ichor, the engine itself swallows Alt+arrows. A page that hangs loses only the first key, for 3 s. Before that, `8531039` was installed: 20 of 20 signed-in Reels played |
+| 15:26 | *this one* | Reload stays with Ichor: a page that waits for an answer can't hold up F5 |
+| 15:17 | `492446c` | Keys: the page hears them first, `on_spare_key` takes what it leaves. Tabs, windows, back, forward and reload stay with Ichor, the engine itself swallows Alt+arrows. A page that hangs loses only the first key, for 3 s. Before that, `8531039` was installed: 20 of 20 signed-in Reels played |
 | 15:07 | `8531039` | Ichor leaves the limit on open files alone again: pages already have room for 4,096, and programs it opens shouldn't inherit more |
 | 15:06 | `0feea53` | Instagram Reels play: a jump in a video that still loads no longer freezes the page, and one refused picture no longer ends a video |
 | 14:42 | `049da8b` | Installed `a5217fa`. Instagram Reels still fail for the owner when signed in. Five possible causes ruled out by measurement, see the table at the top. New test `tests/engine/reels.py` has the shape real Reels have |

@@ -1,5 +1,5 @@
 """Keys that web apps need go to the page first. Ichor acts on them when the page has no use for them, or has stopped answering.
-Tab and window keys always stay with the person."""
+Keys for tabs, windows, back, forward and reload always stay with the person."""
 import json
 import time
 
@@ -15,8 +15,8 @@ PAGES = {
     "/hang": "<title>hang</title><p>text",
 }
 FIRST = {"ctrl+b": "KeyB", "ctrl+s": "KeyS", "ctrl+m": "KeyM", "ctrl+f": "KeyF", "ctrl+d": "KeyD", "ctrl+h": "KeyH", "ctrl+j": "KeyJ", "ctrl+g": "KeyG",
-         "ctrl+p": "KeyP", "ctrl+r": "KeyR", "ctrl+l": "KeyL", "ctrl+shift+c": "KeyC shift", "ctrl+shift+k": "KeyK shift", "ctrl+shift+o": "KeyO shift",
-         "ctrl+shift+d": "KeyD shift", "ctrl+shift+l": "KeyL shift", "ctrl+shift+e": "KeyE shift", "ctrl+=": "Equal", "ctrl+-": "Minus", "f2": "F2", "f3": "F3", "f5": "F5", "f10": "F10"}
+         "ctrl+p": "KeyP", "ctrl+l": "KeyL", "ctrl+shift+c": "KeyC shift", "ctrl+shift+k": "KeyK shift", "ctrl+shift+o": "KeyO shift",
+         "ctrl+shift+d": "KeyD shift", "ctrl+shift+l": "KeyL shift", "ctrl+shift+e": "KeyE shift", "ctrl+=": "Equal", "ctrl+-": "Minus", "f2": "F2", "f3": "F3", "f10": "F10"}
 # What these do can be seen in the state or the log.
 SEEN = ["ctrl+s", "ctrl+m", "ctrl+d", "ctrl+h", "ctrl+j", "ctrl+b", "ctrl+shift+o", "ctrl+l", "ctrl+r", "ctrl+f", "ctrl+=", "ctrl+-", "ctrl+shift+d", "ctrl+shift+l", "ctrl+shift+e", "f5"]
 
