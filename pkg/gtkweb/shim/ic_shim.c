@@ -815,6 +815,7 @@ void ic_view_load(uint32_t id, const uint8_t *url, size_t n) {
     guard(v, s);
     g_object_set_data(G_OBJECT(v), "ic-guess", NULL);
     g_object_set_data(G_OBJECT(v), "ic-login", NULL);
+    g_object_set_data(G_OBJECT(v), "ic-went", v);
     asked_for(v, s);
     webkit_web_view_load_uri(v, s);
     // The way WebKit spells it, to know that load again.

@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 21:06 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 21:13 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Installing, then why a YouTube link from another site stays paused |
+| Resume here | Speed and memory against Chrome, section 4 |
 | Installed | `4915214`, 1 January 2027, 20:16, with the repaired engine. `installed.py` passed |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -256,6 +256,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - Tasks that remember their page: "Bring back on Friday" closes the tab and opens it again then, at the same place
 - Translation under each paragraph in the reading view
 - [x] **What was typed on a page comes back with its tab** after Ctrl+Shift+T and after a restart. Today the fields are empty, also where the page doesn't ask before it goes. Idea: `held.js` already knows the fields a person changed. Never passwords, never private tabs, and not on disk without a limit
+- [ ] A video address typed into a brand-new tab (Ctrl+T) mostly stays paused: the engine asks before the new tab is on the screen, and waiting 40 ms wasn't enough
 
 ## 4. Speed: the goals not reached yet
 
@@ -314,7 +315,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 21:06 | *this one* | YouTube's video server keeps every video but the first back for as long as its ads would have run. `blocker/src/tube.js` adds two numbered fields (`eAFgAQ`) to the page's own request, and has the player ask for itself where the first page came with ads. Signed out, real site: a page has its video after 1.8 to 3.3 s (before up to 12.5), a click inside after 0.9 to 2.1 s (before 5.3 to over 14), mobile 2.7 to 3.7 (before 4.1 to over 11). A link with a start time still takes about 4 s (before 5.4 to over 12). Premium is left alone, and a video refused that way is asked for again the page's own way. Not tested signed in |
+| 21:13 | *this one* | `may_play` in `links.h`: an address that is one video may start with sound when somebody clicked or typed it in the tab in front; not behind, not after a restart, not when a page goes there on its own. Real YouTube: a clicked link moves after 1.7 to 2.1 s, a typed one after 2.6 to 2.8 s |
+| 21:06 | `652080d` | YouTube's video server keeps every video but the first back for as long as its ads would have run. `blocker/src/tube.js` adds two numbered fields (`eAFgAQ`) to the page's own request, and has the player ask for itself where the first page came with ads. Signed out, real site: a page has its video after 1.8 to 3.3 s (before up to 12.5), a click inside after 0.9 to 2.1 s (before 5.3 to over 14), mobile 2.7 to 3.7 (before 4.1 to over 11). A link with a start time still takes about 4 s (before 5.4 to over 12). Premium is left alone, and a video refused that way is asked for again the page's own way. Not tested signed in |
 | 20:46 | `b4c21c1` | `blocker/src/scripts.js`: ads cut out of fetched data, of XML schedules and of stream lists, BlockAdBlock and PopAds answered, self-reloading pages, WebRTC, cookies, links with the real address inside. 274 more rules of the lists apply; 788 of 17,001 are still unknown, nearly all of them ask for trust and stay out on purpose. 28 well-known sites opened: no wall that asks to turn the blocker off |
 | 20:40 | `a7704cc` | The engine can play HLS but leaves it switched off. `ic_init` sets `WEBKIT_GST_ENABLE_HLS_SUPPORT=asked`: the engine plays what it is handed and pages aren't told, so those with a player of their own keep it. NDTV's live page failed before and plays now. `tests/ui/live.py`: plain, fMP4, encrypted and live lists, jumps, 24 changes in a row, slow servers, lists that name files of this computer. `tools/test-sound.sh` started the sound manager before its server was there, and about 1 in 8 fresh starts then hung |
 | 20:23 | `38fe168` | `blocker/src/standins.js`, given out by `before_send` in `extension.c` as a data: address. About 2,000 rules of the lists ask for one; until now all of them were only blocked. Google's video ads, ad tags, analytics, Amazon's bids, empty pictures, films, sound and data. Seven script addresses pass WebKit's own small list (`search/shield.json`) and are blocked by `own.txt` instead |

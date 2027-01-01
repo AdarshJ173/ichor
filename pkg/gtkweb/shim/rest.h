@@ -32,6 +32,7 @@ int32_t ic_view_resume(uint32_t id, uint64_t trail, const uint8_t *url, size_t n
     WebKitWebViewSessionState *state = bytes ? webkit_web_view_session_state_new(bytes) : NULL;
     const char *typed = kept_typed ? g_hash_table_lookup(kept_typed, DATA(id)) : NULL;
     typed_back(v, typed ? g_strdup(typed) : fresh ? NULL : read_typed(trail));
+    if (v) g_object_set_data(G_OBJECT(v), "ic-woken", v);
     ic_view_forget(id);
     if (!state) return 0;
     webkit_web_view_restore_session_state(v, state);
