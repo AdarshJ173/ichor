@@ -104,7 +104,13 @@ static gboolean before_send(WebKitWebPage *page, WebKitURIRequest *req, WebKitUR
     if (!strcmp(kind, "document")) return FALSE;
     const char *method = webkit_uri_request_get_http_method(req);
     Decision d = rust_content_blocker_check(engine, span(url), span(top), span(kind), span(method));
-    // Do not let subscriptions replace scripts or redirect to arbitrary URLs.
+    // Do not let subscriptions bring scripts or redirect to arbitrary URLs. What they can name are our own stand-ins for
+    // something blocked, which come as data:, see src/standins.js.
+    gboolean stands_in = d.blocked && d.redirect.len > 5 && !memcmp(d.redirect.ptr, "data:", 5);
+    if (stands_in) {
+        g_autofree char *ours = g_strndup((const char *)d.redirect.ptr, d.redirect.len);
+        webkit_uri_request_set_uri(req, ours);
+    }
     // Only apply query removals from the engine on GET requests to the same path.
     if (!d.blocked && d.rewrite.len && method && !strcmp(method, "GET")) {
         g_autofree char *changed = g_strndup((const char *)d.rewrite.ptr, d.rewrite.len);
@@ -121,7 +127,7 @@ static gboolean before_send(WebKitWebPage *page, WebKitURIRequest *req, WebKitUR
         g_object_set_data(G_OBJECT(page), "ichor-queued", GUINT_TO_POINTER(1));
         g_timeout_add_full(G_PRIORITY_DEFAULT, 125, report_count, g_object_ref(page), g_object_unref);
     }
-    return TRUE;
+    return !stands_in;
 }
 
 // Sites that may use the camera or microphone, as "https://host".

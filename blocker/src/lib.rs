@@ -61,6 +61,38 @@ fn scripts() -> impl Iterator<Item = Resource> {
     })
 }
 
+/// What a page gets in place of something blocked that it waits for. In standins.js each follows a line with its names.
+fn standins() -> impl Iterator<Item = Resource> {
+    use base64::Engine as _;
+    let make = |names: &str, kind: MimeType, content: &[u8]| {
+        let mut names = names.split(' ').map(str::to_owned);
+        Resource {
+            name: names.next().unwrap_or_default(),
+            aliases: names.collect(),
+            kind: ResourceType::Mime(kind),
+            dependencies: vec![],
+            content: base64::prelude::BASE64_STANDARD.encode(content),
+            permission: Default::default(),
+        }
+    };
+    let scripts = include_str!("standins.js").split("\n//! ").skip(1).map(move |part| {
+        let (names, code) = part.split_once('\n').unwrap_or((part, ""));
+        make(names, MimeType::ApplicationJavascript, code.as_bytes())
+    });
+    let files: [(&str, MimeType, &[u8]); 9] = [
+        ("2x2.png 2x2-transparent.png", MimeType::ImagePng, include_bytes!("standins/2x2.png")),
+        ("3x2.png 3x2-transparent.png", MimeType::ImagePng, include_bytes!("standins/3x2.png")),
+        ("32x32.png 32x32-transparent.png", MimeType::ImagePng, include_bytes!("standins/32x32.png")),
+        ("noop-0.1s.mp3 noopmp3-0.1s abp-resource:blank-mp3", MimeType::AudioMp3, include_bytes!("standins/silence.mp3")),
+        ("noop-1s.mp4 noopmp4-1s abp-resource:blank-mp4", MimeType::VideoMp4, include_bytes!("standins/black.mp4")),
+        ("noop.json noopjson", MimeType::ApplicationJson, b"{}"),
+        ("noop-vast2.xml noop-vmap1.0.xml noopvast-2.0", MimeType::TextXml, br#"<VAST version="2.0"></VAST>"#),
+        ("noop-vast3.xml noopvast-3.0", MimeType::TextXml, br#"<VAST version="3.0"></VAST>"#),
+        ("noop-vast4.xml noopvast-4.0", MimeType::TextXml, br#"<VAST version="4.0"></VAST>"#),
+    ];
+    scripts.chain(files.map(|(names, kind, content)| make(names, kind, content)))
+}
+
 /// Adds them to upstream's empty stand-ins.
 ///
 /// # Safety
@@ -68,7 +100,7 @@ fn scripts() -> impl Iterator<Item = Resource> {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ichor_load_scripts(engine: *mut ContentBlockerEngine) {
     if let Some(engine) = unsafe { engine.as_mut() } {
-        engine.engine.use_resources(redirect_resources().into_iter().chain(scripts()));
+        engine.engine.use_resources(redirect_resources().into_iter().chain(scripts()).chain(standins()));
     }
 }
 

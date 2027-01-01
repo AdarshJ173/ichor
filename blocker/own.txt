@@ -2,6 +2,26 @@
 ! A sign-in or consent prompt is not an ad. Don't hide the choice from its owner.
 ! For tests/ui/scripts.py
 ichor.example##+js(set-constant, proof, true)
+! For tests/ui/standins.py
+||standins.ichor.example^*a.gif$image,redirect=2x2.png
+||standins.ichor.example^*a.css$stylesheet,redirect=noop.css
+||standins.ichor.example^*a.json$xmlhttprequest,redirect=noop.json
+||standins.ichor.example^*a.html$subdocument,redirect=noop.html
+||standins.ichor.example^*a.mp4$media,redirect=noop-1s.mp4
+||standins.ichor.example^*a.mp3$media,redirect=noop-0.1s.mp3
+||standins.ichor.example^*unknown.js$script,redirect=nobody-has-this.js
+! A page that waits for one of these goes on with our stand-in for it, see src/standins.js. WebKit's own rules let these
+! addresses through to here (search/shield.json), so they are blocked whatever another list says.
+||googletagservices.com^*gpt.js$script,third-party,important,redirect=googletagservices_gpt.js
+||doubleclick.net^*/gpt.js$script,third-party,important,redirect=googletagservices_gpt.js
+||googlesyndication.com^*/adsbygoogle.js$script,third-party,important,redirect=googlesyndication_adsbygoogle.js
+||amazon-adsystem.com^*/apstag.js$script,third-party,important,redirect=amazon_apstag.js
+||google-analytics.com^*analytics.js$script,third-party,important,redirect=google-analytics_analytics.js
+||google-analytics.com^*ga.js$script,third-party,important,redirect=google-analytics_ga.js
+||googletagmanager.com^*gtm.js$script,third-party,important,redirect=googletagmanager_gtm.js
+! Only where a list blocks it: some players need the real one for the film itself.
+||imasdk.googleapis.com^*/ima3.js$script,redirect-rule=google-ima.js
+||imasdk.googleapis.com^*/ima3_dai.js$script,redirect-rule=google-ima.js
 ! Promotional carousels and paid widgets. Keep ordinary course articles and fund tables.
 timesofindia.indiatimes.com##.slick_UI:has(a[href*="/toi/"][href*="-masterclass"])
 moneycontrol.com###mutual_fund_widget:has(.sponsored)

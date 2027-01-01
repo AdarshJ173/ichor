@@ -2,25 +2,12 @@
 site the filter lists block, and not in a private tab. The page that comes next uses that same connection."""
 import os
 import socket
-import sys
 import threading
 import time
 from pathlib import Path
 
-from fixture import site
+from fixture import sealed, site
 from ichor import LEFT, Ichor, Seat
-
-HOSTS = "127.0.0.1 localhost\n127.0.0.2 friend.example doubleclick.net\n"
-
-
-def sealed():
-    """Starts again where the two names lead to this computer, and nobody outside is asked for them."""
-    root = Path(os.environ["ICHOR_ROOT"])
-    (root / "hosts").write_text(HOSTS)
-    (root / "nsswitch.conf").write_text("passwd: files\ngroup: files\nhosts: files\n")
-    os.execvp("bwrap", ["bwrap", "--dev-bind", "/", "/", "--ro-bind", str(root / "hosts"), "/etc/hosts",
-                        "--ro-bind", str(root / "nsswitch.conf"), os.path.realpath("/etc/nsswitch.conf"),
-                        "env", "SEALED=1", sys.executable, *sys.argv])
 
 
 def listen(met):
@@ -45,8 +32,7 @@ def listen(met):
 
 
 if __name__ == "__main__":
-    if "SEALED" not in os.environ:
-        sealed()
+    sealed("friend.example", "doubleclick.net")
     met = []
     server, port = listen(met)
     link = "<a href='http://%s:{}/' style='position:absolute;left:0;top:%dpx;width:300px;height:80px;background:#ddd'>%s</a>".format(port)

@@ -2,6 +2,8 @@
 
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+import sys
 import threading
 from urllib.parse import urlsplit
 
@@ -60,3 +62,16 @@ def site(pages=None, host="127.0.0.1", tls=None):
         finally:
             server.shutdown()
             thread.join()
+
+
+def sealed(*names, to="127.0.0.2"):
+    """Starts the test again where these names lead to this computer, and nobody outside is asked for any."""
+    if "SEALED" in os.environ:
+        return
+    root = os.environ["ICHOR_ROOT"]
+    for name, text in (("hosts", f"127.0.0.1 localhost\n{to} {' '.join(names)}\n"), ("nsswitch.conf", "passwd: files\ngroup: files\nhosts: files\n")):
+        with open(f"{root}/{name}", "w") as file:
+            file.write(text)
+    os.execvp("bwrap", ["bwrap", "--dev-bind", "/", "/", "--ro-bind", f"{root}/hosts", "/etc/hosts",
+                        "--ro-bind", f"{root}/nsswitch.conf", os.path.realpath("/etc/nsswitch.conf"),
+                        "env", "SEALED=1", sys.executable, *sys.argv])
