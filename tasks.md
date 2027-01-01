@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:32 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:42 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Keys that web apps need (section 2), then PDF, zoom per site, mouse buttons, developer tools |
+| Resume here | Find why Instagram Reels fail when signed in. The owner signs in to a separate test profile, then the real feed can be measured |
 | Installed | `e9232ab`, since 01:07. Quit Ichor completely and open it again after an install |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -22,7 +22,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | Problem | Cause | State |
 |---|---|---|
 | Claude artifacts don't show on the Claude website | The artifact's frame never got its sign-in cookie, because the engine blocks all cookies of embedded sites | Fixed in our repaired engine: embedded sites get their own cookies, separate for each site they are embedded in. Works on test pages. **Not yet tried with a real sign-in** |
-| Instagram Reels lag and some show a player error | Earlier memory retention was fixed. The owner still saw playback errors on that engine. In a local feed the browser denied playback of a new unmuted video after a scroll even with data loaded | The new engine carries a media interaction to the next video in the same foreground document. This fixes the local repro, **not yet verified as the cause of those specific Reels** |
+| Instagram Reels lag and some show a player error | **Not found yet. The owner saw it again on 1 January, 14:31, signed in, with `e9232ab`:** "Sorry, we're having trouble with playing this video", the page stuck, fans at full speed. The page's process still hung 8 s after Ichor was closed | **Open, comes first.** Ruled out by measurement: NVIDIA decoding (the AMD chip does it), a busy graphics chip (five feeds at once are fine), the switch from 360p to 720p and HE-AAC sound (`tests/engine/reels.py`), single public Reels without a sign-in (play fine), the memory limit per page (3 GB, Ichor had 1.3). Left: whatever only happens signed in. `SourceBuffer.changeType` is off in WebKitGTK and on in Chrome, not proven to matter |
 
 After an install: quit Ichor completely, open it again.
 
@@ -316,7 +316,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 14:32 | *this one* | WebKitGTK hides dropped and copied files from every page, because a page could name a file itself. The repaired engine lets through only files of another program, grants exactly these, and waits for the grant. Eight hostile tries (own drag, own clipboard, marks of Chrome, Firefox and WebKit) got nothing. After one mouse move on a long page the window drew for over 5 s, now for 1 s. New: `engine/files.h`, `engine/again.sh`, test `dropped` |
+| 14:42 | *this one* | Installed `a5217fa`. Instagram Reels still fail for the owner when signed in. Five possible causes ruled out by measurement, see the table at the top. New test `tests/engine/reels.py` has the shape real Reels have |
+| 14:32 | `a5217fa` | WebKitGTK hides dropped and copied files from every page, because a page could name a file itself. The repaired engine lets through only files of another program, grants exactly these, and waits for the grant. Eight hostile tries (own drag, own clipboard, marks of Chrome, Firefox and WebKit) got nothing. After one mouse move on a long page the window drew for over 5 s, now for 1 s. New: `engine/files.h`, `engine/again.sh`, test `dropped` |
 | 14:32 | `608227f` | Closing a tab, closing all, quitting and the AI ask first when a page says that something isn't saved. Every other page still closes at once (31 ms), one that hangs after 52 ms, or after a question when something was typed in it. New: `parting.blood`, `part.h`, test `parting` |
 | 14:21 | `21aef0d` | `TypeError: undefined is not a function`, `std::vector`, `/etc/fstab noauto` and a pasted error of several lines are searches now. File names, script addresses and other programs' addresses still never reach a search service, also with a blank in them |
 | 14:19 | `8b84b9b` | Took over the five drafts of `wayland-stability`. The old guard crashes on X11 with Mesa picked by hand, the new one passes with both engines. `page` failed at first because it shared a home with the install check: it has its own now. New: `tools/ship.py` keeps this file current with every commit |

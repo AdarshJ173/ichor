@@ -21,4 +21,5 @@ for test in playlist formats streams feed; do
     timeout 120 tools/headless.sh tools/test-sound.sh python3 "tests/engine/$test.py"
 done
 STAGGER=1 CLIPS=15 timeout 90 tools/headless.sh tools/test-sound.sh python3 tests/engine/feed.py
+CLIPS=12 timeout 90 tools/headless.sh tools/test-sound.sh python3 tests/engine/reels.py
 echo "Bundled engine checks passed"
