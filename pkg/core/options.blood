@@ -34,6 +34,7 @@ pub enum Key {
     UpdateNow
     LetThrough
     Rights
+    Sizes
     Logins
     LoginList
     History
@@ -186,7 +187,8 @@ priv fn keys(group: str, title: str, chord: str) -> Item {
 pub fn all() -> Vec<Item> {
     [
         Item { section: LOOK, key: .Theme, kind: .Look, title: "Theme", note: "Automatic follows your computer. OLED black is black all the way.", also: "dark light night mode oled amoled black appearance color", names: ["Automatic", "Light", "Dark", "OLED black"] },
-        Item { section: LOOK, group: "Pages", key: .Zoom, kind: .Step, title: "Page zoom", note: "For every page. Ctrl and + or − changes only the page in front.", also: "bigger smaller size scale percent", names: ["50%", "67%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%", "250%", "300%"], values: [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] },
+        Item { section: LOOK, group: "Pages", key: .Zoom, kind: .Step, title: "Page zoom", note: "For every page. Ctrl and + or −, or Ctrl and the wheel, changes one site, and it stays that way.", also: "bigger smaller size scale percent", names: ["50%", "67%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%", "250%", "300%"], values: [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] },
+        Item { section: LOOK, group: "Pages", key: .Sizes, kind: .Act, title: "Sites with a size of their own", also: "page zoom bigger smaller reset percent", names: ["Put back"], lasting: true },
         Item { section: LOOK, group: "Pages", key: .Text, kind: .Step, title: "Text size", note: "For text that a page leaves as it is.", also: "font bigger reading", names: ["12", "13", "14", "15", "16", "17", "18", "20", "22", "24", "28", "32"], values: [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32] },
         Item { section: LOOK, group: "Pages", key: .Smallest, kind: .Step, title: "Smallest text", note: "No page can make its text smaller than this.", also: "font minimum tiny readable", names: ["Any", "8", "9", "10", "11", "12", "13", "14", "16", "18", "20", "24"], values: [0, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24] },
         Item { section: LOOK, group: "Movement", key: .Calm, kind: .Switch, title: "Fewer animations", note: "Ichor stops sliding and fading, and asks pages to do the same.", also: "reduce motion accessibility speed" },

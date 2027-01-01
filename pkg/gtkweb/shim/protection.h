@@ -253,6 +253,7 @@ static WebKitUserContentManager *protected_content(void) {
     webkit_user_content_manager_register_script_message_handler(content, "logins", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "held", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "watching", PAGE_WORLD);
+    webkit_user_content_manager_register_script_message_handler(content, "wheel", PAGE_WORLD);
     static const char cosmetic[] = {
 #embed "ui/cosmetic.js" suffix(,)
         0
@@ -269,9 +270,15 @@ static WebKitUserContentManager *protected_content(void) {
 #embed "ui/watching.js" suffix(,)
         0
     };
-    const char *const all[] = { cosmetic, logins, held, watching };
+    static const char wheel[] = {
+#embed "ui/wheel.js" suffix(,)
+        0
+    };
+    const char *const all[] = { cosmetic, logins, held, watching, wheel };
     for (guint i = 0; i < G_N_ELEMENTS(all); i++) {
-        WebKitUserScript *script = webkit_user_script_new_for_world(all[i], WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+        WebKitUserScript *script = webkit_user_script_new_for_world(all[i],
+            // The pointer may be over a frame, and the page around it hears nothing of its wheel.
+            all[i] == wheel ? WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES : WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
             WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, PAGE_WORLD, NULL, NULL);
         webkit_user_content_manager_add_script(content, script);
         webkit_user_script_unref(script);

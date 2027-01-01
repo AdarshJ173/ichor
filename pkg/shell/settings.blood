@@ -61,6 +61,7 @@ priv fn Browser.applies(b: Browser, it: core.options.Item) -> bool {
     if it.key == .Custom { return b.pane.asking || b.prefs.engine == 5 }
     if it.key == .LetThrough { return !b.prefs.open.is_empty() }
     if it.key == .Rights { return !b.prefs.sites.is_empty() }
+    if it.key == .Sizes { return !b.prefs.sizes.is_empty() }
     if it.key == .LoginList { return !b.keys.is_empty() }
     true
 }
@@ -101,6 +102,7 @@ priv fn Browser.show_option(b: Browser, at: u64) needs { gtkweb.Sys } {
     let main = shell.ids.option(at.to_u32(), shell.ids.OPTION_MAIN)
     if it.key == .Custom { if !b.pane.asking { gtkweb.Sys.text(main, b.prefs.custom) } }
     else if it.key == .LetThrough { b.option_note(.LetThrough, std.text.join(b.prefs.open, ", "), false) }
+    else if it.key == .Sizes { b.option_note(.Sizes, std.text.join(["${z.site} ${z.percent}%" for z in b.prefs.sizes], ", "), false) }
     else if it.key == .Rights { b.option_note(.Rights, core.permits.listing(b.prefs.sites), false) }
     else if it.key == .LoginList { login_rows(b.keys, main) }
     else if it.key == .Folder { b.option_note(.Folder, b.folder(), false) }
@@ -218,6 +220,7 @@ priv fn Browser.settings_act(mut b: Browser, key: core.options.Key) needs { gtkw
         .Reset => gtkweb.Sys.confirm(shell.ids.SET_RESET, "Put every setting back?", "Everything on this page will be as it was when Ichor was new. Your tabs, spaces, tasks and downloads stay.", "Reset", 1)
         .LetThrough => { b.prefs.open = []; b.preference(key, 0); b.arrange_settings() }
         .Rights => { b.prefs.sites = []; b.rights_changed(); b.arrange_settings() }
+        .Sizes => { b.prefs.sizes = []; b.preference(.Zoom, b.prefs.zoom); b.arrange_settings() }
         .Cached => b.clear_data(0)
         .Signed => gtkweb.Sys.confirm(shell.ids.SET_CLEAR, "Clear cookies and site data?", "You will be signed out of every site, in all spaces.", "Clear", 1)
         .Forget => b.ask_forget()

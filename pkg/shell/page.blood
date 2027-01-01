@@ -8,17 +8,28 @@ pub fn Browser.page_action(mut b: Browser, action: u32) needs { gtkweb.Sys } {
     if action == shell.ids.PRINT { gtkweb.Sys.print_page(view) }
     else if action == shell.ids.COPY { copy_link(b.tabs[at].url) }
     else if action == shell.ids.ZOOM_IN || action == shell.ids.ZOOM_OUT || action == shell.ids.ZOOM_RESET {
-        let prior = b.zoom_of(at)
-        let next: i32 = 0
-        if action != shell.ids.ZOOM_RESET {
-            let growing = action == shell.ids.ZOOM_IN
-            let step: i32 = if (growing && prior >= 150) || (!growing && prior > 150) { 25 } else { 10 }
-            next = std.num.clamp(if growing { prior + step } else { prior - step }, 30, 500)
-        }
-        b.tabs[at].zoom = next
-        gtkweb.Sys.zoom(view, b.zoom_of(at))
-        gtkweb.Sys.zoomed(b.zoom_of(at))
+        if action == shell.ids.ZOOM_RESET { b.resize(at, b.prefs.zoom.to_i32()) } else { b.grow(at, action == shell.ids.ZOOM_IN) }
     }
+}
+
+/// One step bigger or smaller.
+pub fn Browser.grow(mut b: Browser, at: u64, bigger: bool) needs { gtkweb.Sys } {
+    let prior = b.zoom_of(at)
+    let step: i32 = if (bigger && prior >= 150) || (!bigger && prior > 150) { 25 } else { 10 }
+    b.resize(at, std.num.clamp(if bigger { prior + step } else { prior - step }, 30, 500))
+}
+
+/// The size belongs to the site, in every tab and for good. What a private tab does leaves nothing behind.
+priv fn Browser.resize(mut b: Browser, at: u64, percent: i32) needs { gtkweb.Sys } {
+    let site = core.address.site_of(b.tabs[at].url)
+    if site.is_empty() || b.tabs[at].ephemeral { b.tabs[at].zoom = percent; b.size_up(at) }
+    else {
+        b.prefs.resize(site, percent)
+        for i in 0..b.tabs.len() { if core.address.site_of(b.tabs[i].url) == site { b.size_up(i) } }
+        b.show_setting(.Sizes)
+        b.save_settings()
+    }
+    gtkweb.Sys.zoomed(b.zoom_of(at))
 }
 
 /// Copies an address without the parts that only track who shared it.

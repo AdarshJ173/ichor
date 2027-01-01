@@ -1,6 +1,13 @@
 /// Validate custom search engines before opening them or restoring preferences.
 namespace core.preferences
 
+/// A site whose pages are shown bigger or smaller than the others. `site` is its host and port.
+@derive(std.Json)
+pub struct Size { pub site: str = "", pub percent: i32 = 100 }
+
+/// The sizes of so many sites are kept, the ones set last.
+priv const SIZES: u64 = 300
+
 @derive(std.Json)
 pub struct Settings {
     pub theme: u32 = 0
@@ -30,6 +37,7 @@ pub struct Settings {
     pub dense: bool = false
     /// Percent, for every page that has none of its own.
     pub zoom: u32 = 100
+    pub sizes: Vec<Size> = []
     /// Pixels: text without a size, and what no page may go below.
     pub text: u32 = 16
     pub smallest: u32 = 0
@@ -67,6 +75,7 @@ pub fn decode(json: str) -> Settings {
     if s.night != 3 { s.night = 2 }
     s.open = [host.clone() for host in s.open if core.address.host_of(host) == host && host != "*" && !host.contains("\n")]
     s.sites = core.permits.sound(s.sites)
+    s.sizes = [z.clone() for z in s.sizes if z.percent >= 30 && z.percent <= 500 && !z.site.is_empty() && core.address.site_of("https://${z.site}") == z.site]
     if !s.folder.starts_with("/") { s.folder = "" }
     if !valid_custom(s.custom) { s.custom = "" }
     if s.engine == 5 && s.custom.is_empty() { s.engine = 0 }
@@ -148,6 +157,20 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
 }
 
 /// The placeholder belongs in a path or query, never in the origin.
+/// How big the pages of an address are shown, in percent.
+pub fn Settings.size_of(s: Settings, url: str) -> i32 {
+    let site = core.address.site_of(url)
+    if !site.is_empty() { for z in s.sizes { if z.site == site { return z.percent } } }
+    s.zoom.to_i32()
+}
+
+/// Remembers a size for a site, or with the usual one that it has none of its own.
+pub fn Settings.resize(mut s: Settings, site: str, percent: i32) {
+    s.sizes = [z.clone() for z in s.sizes if z.site != site]
+    if percent != s.zoom.to_i32() { s.sizes.push(Size { site: site.clone(), percent }) }
+    if s.sizes.len() > SIZES { s.sizes = [s.sizes[i].clone() for i in s.sizes.len() - SIZES..s.sizes.len()] }
+}
+
 pub fn valid_custom(url: str) -> bool {
     if url.len() > 2048 || !core.session.restorable(url) { return false }
     let https = url.starts_with("https://")
@@ -194,6 +217,22 @@ test "settings fall back safely and distinguish normal dark from OLED" {
     assert decode(std.json.encode(s)).theme == 3
     assert decode(r#"{"theme":1000,"engine":23}"#).theme == 0
     assert decode(r#"{"width":5}"#).width == 190 && decode("{}").width == 0
+}
+
+test "a site keeps its size, and only its own" {
+    let s = Settings { zoom: 110 }
+    s.resize("news.example", 150)
+    s.resize("localhost:3000", 80)
+    assert s.size_of("https://news.example/a?b") == 150 && s.size_of("http://localhost:3000/") == 80
+    assert s.size_of("https://www.news.example/") == 110 && s.size_of("file:///home/a.html") == 110
+    let back = decode(std.json.encode(s))
+    assert back.size_of("https://news.example/") == 150 && back.sizes.len() == 2
+    s.resize("news.example", 110)
+    assert s.sizes.len() == 1 && s.size_of("https://news.example/") == 110
+    for i in 0..400 { s.resize("a$i.example", 200) }
+    assert s.sizes.len() == 300 && s.size_of("https://a399.example/") == 200 && s.size_of("https://a5.example/") == 110
+    let odd = decode(r#"{"sizes":[{"site":"a.example","percent":9000},{"site":"b.example/x","percent":120},{"site":"c.example","percent":120}]}"#)
+    assert odd.sizes.len() == 1 && odd.size_of("https://c.example/") == 120
 }
 
 test "search stays local until Enter and accepts HTTPS templates with one substitution" {

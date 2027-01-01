@@ -28,6 +28,7 @@ pub struct Tab {
     pub uses: u32 = 0
     pub paused: bool = false
     /// Percent, or 0 for the usual size.
+    /// The size of a private tab or a file, in percent, or 0. All others belong to the site, see `core.preferences.Size`.
     pub zoom: i32 = 0
     /// Monotonic milliseconds when it left the front. The test driver can move this before boot.
     pub left: i64 = 0
@@ -243,11 +244,15 @@ pub fn Browser.wake(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 }
 
 /// How big the page of a tab is shown, in percent.
-pub fn Browser.zoom_of(b: Browser, at: u64) -> i32 { if b.tabs[at].zoom == 0 { b.prefs.zoom.to_i32() } else { b.tabs[at].zoom } }
+pub fn Browser.zoom_of(b: Browser, at: u64) -> i32 { b.tabs[at].size(b.prefs) }
 
-/// Gives a new view its size.
+pub fn Tab.size(t: Tab, prefs: core.preferences.Settings) -> i32 {
+    if t.zoom != 0 && (t.ephemeral || core.address.site_of(t.url).is_empty()) { t.zoom } else { prefs.size_of(t.url) }
+}
+
+/// Gives a view the size its page has.
 pub fn Browser.size_up(b: Browser, at: u64) needs { gtkweb.Sys } {
-    if b.zoom_of(at) != 100 { gtkweb.Sys.zoom(b.tabs[at].view(), b.zoom_of(at)) }
+    if b.tabs[at].live && !b.tabs[at].own() { gtkweb.Sys.zoom(b.tabs[at].view(), b.zoom_of(at)) }
 }
 
 /// Nothing is open here: the space's own quiet start.

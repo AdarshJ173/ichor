@@ -84,6 +84,8 @@ pub const EV_STARTED: u32 = 49
 pub const EV_REUSE: u32 = 50
 /// The person said no to the question `confirm` asked with this number.
 pub const EV_REFUSED: u32 = 51
+/// Ctrl and the wheel over page `id`, which had no use for it. `a` is 1 when it should be bigger.
+pub const EV_WHEEL: u32 = 52
 /// The person left the field.
 pub const LOGIN_AWAY: i64 = 0
 /// They are in a field Ichor knows something for: on the first line where it is over the page and how big that is, then

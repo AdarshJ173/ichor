@@ -79,6 +79,7 @@ enum {
     EV_STARTED = 49,
     EV_REUSE = 50,
     EV_REFUSED = 51,
+    EV_WHEEL = 52,
 };
 
 static GArray *g_events;
@@ -661,6 +662,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::logins", G_CALLBACK(on_login_said), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::held", G_CALLBACK(on_held), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::watching", G_CALLBACK(on_watching), DATA(id));
+    g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::wheel", G_CALLBACK(on_wheel), DATA(id));
     g_signal_connect(v, "create", G_CALLBACK(on_create), DATA(id));
     g_signal_connect(v, "close", G_CALLBACK(on_page_done), DATA(id));
     g_signal_connect(v, "script-dialog", G_CALLBACK(on_script_dialog), DATA(id));

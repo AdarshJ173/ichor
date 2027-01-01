@@ -24,6 +24,7 @@ class Server(BaseHTTPRequestHandler):
     lock = threading.Lock()
     asked, now, peak, refused = {}, {}, {}, {}
     ranges = []
+    crawl = True  # halt.bin comes slowly until somebody stopped it: at full speed it can be done before the click
 
     def log_message(self, *_):
         pass
@@ -85,7 +86,7 @@ class Server(BaseHTTPRequestHandler):
             piece = body[at:min(at + 50_000, end + 1)]
             self.wfile.write(piece)
             at += len(piece)
-            rate = 800_000 if body is MEDIUM else 2 * MB
+            rate = 800_000 if body is MEDIUM else 300_000 if name == "halt.bin" and self.crawl else 2 * MB
             time.sleep(max(0, began + (at - start) / rate - time.monotonic()))
 
 
@@ -170,6 +171,7 @@ with serving() as url, Ichor(url + "/") as b:
         assert time.monotonic() < end, (Server.now, os.listdir(FOLDER))
         time.sleep(.05)
     # And from the beginning again.
+    Server.crawl = False
     seat.click(*b.where(b.state["files"][-1], "again"))
     b.until("here after all", lambda s: s["files"][-1]["state"] == DONE)
     assert digest((FOLDER / "halt.bin").read_bytes()) == digest(OLD)

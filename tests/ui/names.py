@@ -107,6 +107,7 @@ with Ichor(evil.url + "/") as b:
     seat.press("enter")
     b.until("named early", lambda _: bank.name in bar(b))
     assert "Secure" not in bar(b) and b.eval("location.host") == evil.name, bar(b)
+    b.until("it set out", lambda s: s["tabs"][0]["loading"])
     seat.press("esc")
 
     # That load is given up for one of the page's own: back to the name of the page that is there.

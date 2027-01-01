@@ -7,6 +7,12 @@ static void on_held(WebKitUserContentManager *content, JSCValue *said, gpointer 
     if (v) g_object_set_data(G_OBJECT(v), "ic-held", jsc_value_to_boolean(said) ? v : NULL);
 }
 
+// Ctrl and the wheel, over a page that had no use for it. See ui/wheel.js.
+static void on_wheel(WebKitUserContentManager *content, JSCValue *up, gpointer id) {
+    (void)content;
+    push(EV_WHEEL, ID(id), jsc_value_to_boolean(up), 0, NULL);
+}
+
 // A page that answered a form would send that form once more when it is loaded again: an order, a payment. "ic-sends" is on
 // its way, "ic-sent" is there. Redirects matter: most sites answer a form by sending the browser on to an ordinary page.
 static void note_form(WebKitWebView *v, WebKitNavigationAction *a) {
