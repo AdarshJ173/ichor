@@ -13,10 +13,12 @@ pub fn Browser.login_heard(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
     let lines = text.split("\n")
     if ev.a == gtkweb.LOGIN_ALL { b.keys = if text.is_empty() { [] } else { logins_of(lines) }; b.show_setting(.LoginList); b.arrange_settings(); return }
     b.login_away()
-    if ev.a != gtkweb.LOGIN_HERE || b.field_open || shell.ids.tab(ev.id) != b.shown { return }
+    let makes = ev.a == gtkweb.LOGIN_NEW
+    if (ev.a != gtkweb.LOGIN_HERE && !makes) || b.field_open || shell.ids.tab(ev.id) != b.shown { return }
+    b.login_makes = makes
     b.login_tab = b.shown
     b.login_since = gtkweb.Sys.ticks()
-    b.logins = logins_of(lines[1..])
+    b.logins = if makes { [Login { name: "Use a strong password", site: "Ichor keeps it" }] } else { logins_of(lines[1..]) }
     build_logins(b.logins, [std.num.parse_i32(n) ?? 0 for n in lines[0].split(" ")])
     gtkweb.Sys.window_chord(shell.chrome.DOWN, 0, 1)
     b.claim_escape()
@@ -59,7 +61,7 @@ pub fn Browser.login_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     if id == shell.ids.LOGIN_WIPE { gtkweb.Sys.toast(if gtkweb.Sys.bring_wipe() != 0 { "The file is gone" } else { "Couldn’t delete it. Please do that yourself." }); return }
     if id == shell.ids.LOGIN_GONE { gtkweb.Sys.login_do(b.key_gone, 0); return }
     if b.login_tab == 0 || gtkweb.Sys.ticks() - b.login_since < LURED { return }
-    gtkweb.Sys.login_fill(id - shell.ids.LOGIN)
+    if b.login_makes { gtkweb.Sys.login_new() } else { gtkweb.Sys.login_fill(id - shell.ids.LOGIN) }
     b.login_away()
     b.focus_page()
 }

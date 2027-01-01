@@ -76,6 +76,8 @@ pub struct Browser {
     /// What the keyring has for the field the person is in, in which tab and since when; and all it has, for the settings.
     pub logins: Vec<Login> = []
     pub login_tab: u32 = 0
+    /// The list offers a password Ichor makes up, not one it has.
+    pub login_makes: bool = false
     pub login_since: u64 = 0
     pub keys: Vec<Login> = []
     pub key_gone: u32 = 0

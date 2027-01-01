@@ -104,6 +104,8 @@ pub const LOGIN_AWAY: i64 = 0
 pub const LOGIN_HERE: i64 = 1
 /// Everything there is: a name and where it belongs, for each.
 pub const LOGIN_ALL: i64 = 2
+/// They are in a field for a new password. The text says where, as for `LOGIN_HERE`.
+pub const LOGIN_NEW: i64 = 3
 
 pub const AI_BROKE: i64 = 0
 pub const AI_PIECE: i64 = 1
@@ -307,6 +309,7 @@ pub extern service Sys {
     fn trust(calls: [u8], notes: [u8], quiet: [u8]) = "ic_trust"
     fn place_known() -> i32 = "ic_place_known"
     fn login_fill(which: u32) = "ic_login_fill"
+    fn login_new() = "ic_login_new"
     fn login_list() = "ic_login_list"
     fn login_do(which: u32, what: i32) = "ic_login_do"
     fn pretend() = "ic_pretend"

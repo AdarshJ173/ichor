@@ -215,10 +215,10 @@ class Ichor:
         """What a person can read on a part of the window, its tooltip last."""
         return self.ask(f"words {FRAME[thing]}")["words"]
 
-    def option(self, key, part="main", choice=0):
+    def option(self, key, part="main", choice=0, seconds=3):
         """The middle of an option on the settings page, or of one of its parts."""
         number = self.state["options"].index(key)
-        x, y, width, height = self.bounds(SETTINGS + 0x1000 + number * 16 + OPTION_PART[part] + choice)
+        x, y, width, height = self.bounds(SETTINGS + 0x1000 + number * 16 + OPTION_PART[part] + choice, seconds=seconds)
         return x + width / 2, y + height / 2
 
     def section(self, name):

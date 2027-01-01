@@ -31,7 +31,16 @@ class Settings:
         self.seat.click(*self.b.section(name))
 
     def click(self, key, part="main", choice=0):
-        self.seat.click(*self.b.option(key, part, choice))
+        """Scrolls down to it first when a section is longer than the window."""
+        for left in range(8, -1, -1):
+            try:
+                return self.seat.click(*self.b.option(key, part, choice, .6 if left else 3))
+            except AssertionError:
+                if not left:
+                    raise
+            x, y = self.b.where("settings_find")
+            self.seat.move(x, y + 200)
+            self.seat.wheel(3)
 
 
 def look(b, seat):

@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 19:18 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 19:22 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Suggest strong passwords, then the smaller points of section 3 |
+| Resume here | To-do keys (Delete, Ctrl+Z), then dragging a finished file out |
 | Installed | `22d83ff`, 1 January 2027, 18:58, with the repaired engine. `installed.py` passed |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -244,7 +244,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [ ] **Links open faster.** Look up the address when the pointer is on a link, connect when the mouse button goes down. Not in private tabs, not for blocked sites, nothing while typing. Places: `on_target` in `links.h`, `on_page_press` in `bars.h`. Measure old against new
 - [x] **Unfinished downloads continue after a restart**, plus pause and resume. Check that size and version of the file are still the same
 - [x] **Bring things over from other browsers:** bookmarks and passwords, only when you click it. The safe merging of bookmarks exists (`Library.merge`), the button does not
-- [ ] **Passwords, part 2:** suggest strong passwords, import from a CSV file
+- [x] **Passwords, part 2:** suggest strong passwords, import from a CSV file
 - [ ] **To-do:** Delete key on a task, Ctrl+Z to undo
 - [ ] **Downloads:** drag a finished file out of the list
 - [x] **Offline host coverage** with the shield on and off and independent neutral controls. See [numbers](#last-measured-numbers).
@@ -311,7 +311,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 19:18 | *this one* | `bring.h`, `pkg/shell/bring.blood`, `pkg/core/bring.blood`. Only on a click. A running Firefox locks its file, so it and its `-wal` are copied and only the copy is opened (`libsqlite3`, which WebKit loads anyway; building needs its headers). Ichor opens no other browser's password store, on purpose: passwords come from a CSV, go straight into the keyring and never to Blood, and the file can be deleted afterwards. Driver commands `click ID` and `chosen ID PATH`. Not tried with the owner's real profiles. `EV_BROUGHT = 54` |
+| 19:22 | *this one* | `fresh()` in `ui/logins.js` decides where a new password is wanted, `make_word` in `logins.h` makes one (three groups of six, about 100 bits, shorter when the field takes less). Kept as soon as it is sent, because nobody has seen it; over an older one of the same name only after a question. Not offered in private tabs. `options.py` scrolls to a setting when its section is longer than the window. `LOGIN_NEW = 3` |
+| 19:18 | `98abdcc` | `bring.h`, `pkg/shell/bring.blood`, `pkg/core/bring.blood`. Only on a click. A running Firefox locks its file, so it and its `-wal` are copied and only the copy is opened (`libsqlite3`, which WebKit loads anyway; building needs its headers). Ichor opens no other browser's password store, on purpose: passwords come from a CSV, go straight into the keyring and never to Blood, and the file can be deleted afterwards. Driver commands `click ID` and `chosen ID PATH`. Not tried with the owner's real profiles. `EV_BROUGHT = 54` |
 | 19:10 | `e080449` | `pkg/shell/pause.blood`, `pull.h` (`ic_pull_again`, `ic_pull_rest`, `ic_pull_settle`), state `PAUSED = 6`. The engine asks for the file again, so sign-ins and redirects work; only the same size and the same strong version go on. The list learns what is here only after `fdatasync`, every 3 s. The engine deletes its own file when Ichor dies, so small ones start again. Timer `GO_ON = 23`, row part `FILE_HOLD = 10` |
 | 18:55 | `22d83ff` | GTK's library takes the desktop's token out of the environment before `main`, so the line to the running Ichor was always empty. `start_token()` in `start.h` reads it from `/proc/self/environ`. `second.py` checks it again. `hiding.py` no longer needs the list file, which the clean copy of `land.sh` doesn't have |
 | 18:53 | `493f1ad` | A site that set `document.adoptedStyleSheets` threw out every hiding rule, which nobody had noticed. `stay()` in `cosmetic.js` brings them back before the next frame. Names are asked about once, 4 ms at a time. 50,000 elements with 100,000 names: the last ad is gone after 0.15 s, before it stayed for good. The lists leave 127.0.0.1 and localhost alone, so tests need a name like news.localhost |

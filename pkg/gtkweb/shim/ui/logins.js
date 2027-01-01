@@ -3,7 +3,7 @@
 (() => {
     const port = globalThis.webkit?.messageHandlers?.logins;
     if (!port || !/^https?:$/.test(location.protocol)) return;
-    const say = (kind, more) => port.postMessage({ kind, name: '', word: '', x: 0, y: 0, width: 0, height: 0, ...more });
+    const say = (kind, more) => port.postMessage({ kind, name: '', word: '', x: 0, y: 0, width: 0, height: 0, most: 0, ...more });
     const typed = new WeakSet();  // what the person or Ichor wrote, and not the page
     const TEXT = /^(text|email|tel)$/, NAMED = /user|login|e-?mail|identifier|account|signin/i;
     const input = el => el instanceof HTMLInputElement;
@@ -30,6 +30,22 @@
         return full.find(el => /new-password/.test(hint(el))) || full.find(el => full.some(other => other !== el && other.value === el.value)) || full.at(-1);
     }
 
+    // Is this a place for a password that doesn't exist yet? The page says so, or there are two of them, or it is the only
+    // one on a form for new accounts.
+    const JOIN = /sign.?up|regist|create.{0,12}account|join|new.?user/i, OLD = /old|current|existing/i;
+    function fresh(el) {
+        if (el.type !== 'password' && !revealed.has(el) || /current-password/.test(hint(el))) return false;
+        if (/new-password/.test(hint(el))) return true;
+        const list = fields(el), all = words(list), at = all.indexOf(el);
+        if (OLD.test(el.name + ' ' + el.id)) return false;
+        // Many pages only mark the first of the two, and the second one asks for it again.
+        if (all.some(other => /new-password/.test(hint(other)))) return at > 0 && /new-password/.test(hint(all[at - 1]));
+        if (all.some(other => /current-password/.test(hint(other)))) return at > 0 && all.length === 3;
+        if (all.length > 1) return all.length < 4 && (at > 0 || all.length === 2 && !OLD.test(all[0].name + ' ' + all[0].id));
+        const button = el.form?.querySelector('button:not([type=button]),input[type=submit]');
+        return JOIN.test(location.pathname) || JOIN.test(button?.value || button?.textContent || '');
+    }
+
     // ---- where the person is
 
     let here = null, shown = false, filling = false;
@@ -39,10 +55,12 @@
         if (!input(el) || el.readOnly || !seen(el)) return;
         const list = fields(el), secret = el.type === 'password' || revealed.has(el);
         if (!secret && !(TEXT.test(el.type) && (/\busername\b/.test(hint(el)) || words(list).some(w => nameFor(list, w) === el) || wantsName(el) && NAMED.test(location.host + location.pathname)))) return;
+        const isNew = fresh(el);
+        if (isNew && el.value) return;
         here = el;
         shown = true;
         const r = el.getBoundingClientRect();
-        say('field', { x: r.left, y: r.top, width: r.width, height: r.height });
+        say(isNew ? 'new' : 'field', { x: r.left, y: r.top, width: r.width, height: r.height, most: el.maxLength });
     }
     addEventListener('focusin', e => { const el = real(e); if (!filling && (el !== here || !shown)) { away(); look(el); } }, true);
     addEventListener('focusout', () => setTimeout(() => { if (here && !(here.matches(':focus') || here.getRootNode().activeElement === here)) away(); }), true);
@@ -118,6 +136,17 @@
             const user = here === secret ? nameFor(list, secret) : here;
             if (user && (name || !user.value)) write(user, name);
             if (secret) write(secret, word);
+            filling = false;
+            return true;
+        },
+        // A password Ichor made up, for the field the person is in and the one that asks for it again.
+        make(origin, word) {
+            if (location.origin !== origin || !here?.isConnected || !fresh(here)) return false;
+            const at = here;
+            filling = true;
+            shown = false;
+            for (const el of words(fields(at)).filter(fresh)) write(el, word);
+            at.focus({ preventScroll: true });
             filling = false;
             return true;
         },

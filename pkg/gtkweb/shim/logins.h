@@ -6,7 +6,7 @@ static const SecretSchema login_schema = {
     .name = ROUTER_APP ".Login", .flags = SECRET_SCHEMA_NONE,
     .attributes = {{"site", SECRET_SCHEMA_ATTRIBUTE_STRING}, {"origin", SECRET_SCHEMA_ATTRIBUTE_STRING}, {"name", SECRET_SCHEMA_ATTRIBUTE_STRING}, {NULL, 0}}
 };
-enum { LOGIN_AWAY, LOGIN_HERE, LOGIN_ALL };           // what an EV_LOGIN says
+enum { LOGIN_AWAY, LOGIN_HERE, LOGIN_ALL, LOGIN_NEW };  // what an EV_LOGIN says
 enum { LOGIN_MOST = 6, LOGIN_LONGEST = 2048 };
 
 struct Login { char *origin, *name, *word; };
@@ -53,7 +53,7 @@ static char *login_origin(WebKitWebView *v) {
 // ---------------------------------------------------------------- the list under a field
 
 typedef struct { uint32_t id, serial; char *origin; graphene_rect_t at; } Spot;
-static struct { uint32_t id, serial; char *origin; GList *all; } offered;  // what is on screen now
+static struct { uint32_t id, serial; char *origin; GList *all; int most; } offered;  // what is on screen now
 static GList *listed;                                                      // what the settings show
 
 static void spot_free(Spot *s) {
@@ -76,6 +76,15 @@ static char *login_says(gpointer login, const char *what) {
     return g_strdelimit(g_strdup(said ? said : ""), "\n\t", ' ');
 }
 
+// Where a field is over the window, how big it is, and how much room there is around it.
+static char *spot_says(WebKitWebView *v, const graphene_rect_t *field) {
+    float zoom = (float)webkit_web_view_get_zoom_level(v);
+    graphene_point_t in = GRAPHENE_POINT_INIT(field->origin.x * zoom, field->origin.y * zoom), at = in;
+    if (!gtk_widget_compute_point(GTK_WIDGET(v), UI("stage"), &in, &at)) at = in;
+    return g_strdup_printf("%d %d %d %d %d %d", (int)at.x, (int)at.y, (int)(field->size.width * zoom), (int)(field->size.height * zoom),
+                           gtk_widget_get_width(UI("stage")), gtk_widget_get_height(UI("stage")));
+}
+
 static int by_place(gconstpointer a, gconstpointer b, gpointer origin) {
     g_autofree char *x = login_says((gpointer)a, "origin"), *y = login_says((gpointer)b, "origin");
     int near = !strcmp(y, origin) - !strcmp(x, origin);
@@ -91,12 +100,8 @@ static void on_logins_found(GObject *o, GAsyncResult *r, gpointer data) {
     WebKitWebView *v = VIEW(s->id);
     if (!v || !all || s->serial != offered.serial) { g_list_free_full(all, g_object_unref); return; }
     all = g_list_sort_with_data(all, by_place, s->origin);
-    float zoom = (float)webkit_web_view_get_zoom_level(v);
-    graphene_point_t in = GRAPHENE_POINT_INIT(s->at.origin.x * zoom, s->at.origin.y * zoom), at = in;
-    if (!gtk_widget_compute_point(GTK_WIDGET(v), UI("stage"), &in, &at)) at = in;
-    g_autoptr(GString) text = g_string_new(NULL);
-    g_string_append_printf(text, "%d %d %d %d %d %d", (int)at.x, (int)at.y, (int)(s->at.size.width * zoom), (int)(s->at.size.height * zoom),
-                           gtk_widget_get_width(UI("stage")), gtk_widget_get_height(UI("stage")));
+    g_autofree char *spot = spot_says(v, &s->at);
+    g_autoptr(GString) text = g_string_new(spot);
     int n = 0;
     for (GList *l = all; l && n < LOGIN_MOST; l = l->next, n++) {
         g_autofree char *name = login_says(l->data, "name"), *origin = login_says(l->data, "origin");
@@ -137,6 +142,74 @@ void ic_login_fill(uint32_t which) {
         secret_retrievable_retrieve_secret(login, NULL, on_fill_word, f);
     }
     withdraw();
+}
+
+// ---------------------------------------------------------------- one that Ichor makes up
+
+static uint32_t chance(uint32_t below) {
+    uint32_t n, most = UINT32_MAX - UINT32_MAX % below;
+    do if (getentropy(&n, sizeof n)) g_error("no randomness"); while (n >= most);
+    return n % below;
+}
+
+// Three groups of six, like "kT4mpa-wXe9rh-b7NcQz": about 100 bits, and still something one can type on a television.
+// Nothing in it looks like anything else. Shorter where the field takes less, but never below eight.
+static char *make_word(int most) {
+    static const char signs[] = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    int n = most >= 8 && most < 20 ? most : 20;
+    char *word = g_malloc0((gsize)n + 1);
+    for (gboolean low = FALSE, high = FALSE, digit = FALSE; !low || !high || !digit;) {
+        low = high = digit = FALSE;
+        int dash = n == 20 ? 0 : 1 + (int)chance((uint32_t)n - 2);
+        for (int i = 0; i < n; i++) {
+            word[i] = dash ? (i == dash ? '-' : signs[chance(sizeof signs - 1)]) : i == 6 || i == 13 ? '-' : signs[chance(sizeof signs - 1)];
+            low = low || g_ascii_islower(word[i]);
+            high = high || g_ascii_isupper(word[i]);
+            digit = digit || g_ascii_isdigit(word[i]);
+        }
+    }
+    return word;
+}
+
+static void free_word(gpointer word) { wipe(word); }
+
+// The person wants the strong one.
+void ic_login_new(void) {
+    WebKitWebView *v = VIEW(offered.id);
+    g_autofree char *now = v ? login_origin(v) : NULL;
+    if (now && !g_strcmp0(now, offered.origin) && !webkit_network_session_is_ephemeral(webkit_web_view_get_network_session(v))) {
+        char *word = make_word(offered.most);
+        GVariantDict with;
+        g_variant_dict_init(&with, NULL);
+        g_variant_dict_insert(&with, "origin", "s", now);
+        g_variant_dict_insert(&with, "word", "s", word);
+        webkit_web_view_call_async_javascript_function(v, "globalThis.ichorLogins?.make(origin, word)", -1, g_variant_dict_end(&with), PAGE_WORLD, NULL, NULL, NULL, NULL);
+        g_object_set_data_full(G_OBJECT(v), "ic-login-made", word, free_word);
+    }
+    withdraw();
+}
+
+// Nobody has seen a password that Ichor made, so it is kept as soon as it is sent. Only where there is an older one for the
+// same name does it wait, as always, for the site to take it and for the person to agree.
+static void on_made_known(GObject *o, GAsyncResult *r, gpointer data) {
+    (void)o;
+    Login *l = data;
+    GList *all = secret_password_search_finish(r, NULL);
+    gboolean there = FALSE;
+    for (GList *k = all; k; k = k->next) {
+        g_autofree char *origin = login_says(k->data, "origin"), *name = login_says(k->data, "name");
+        there = there || (!strcmp(origin, l->origin) && !strcmp(name, l->name));
+    }
+    g_list_free_full(all, g_object_unref);
+    if (!there) { login_keep(l); toast("The new password is in your keyring"); }
+    login_free(l);
+}
+
+static void login_made(const Login *sent) {
+    Login *l = g_new0(Login, 1);
+    *l = (Login){ g_strdup(sent->origin), g_strdup(sent->name), g_strdup(sent->word) };
+    g_autofree char *site = login_site(l->origin);
+    secret_password_search(&login_schema, SECRET_SEARCH_ALL | SECRET_SEARCH_UNLOCK, NULL, on_made_known, l, "site", site, NULL);
 }
 
 // ---------------------------------------------------------------- a new one
@@ -226,6 +299,16 @@ static void on_login_said(WebKitUserContentManager *content, JSCValue *said, gpo
         *s = (Spot){ ID(id), offered.serial, g_strdup(origin), GRAPHENE_RECT_INIT(said_number(said, "x"), said_number(said, "y"), said_number(said, "width"), said_number(said, "height")) };
         g_autofree char *site = login_site(origin);
         secret_password_search(&login_schema, SECRET_SEARCH_ALL, NULL, on_logins_found, s, "site", site, NULL);
+    } else if (!strcmp(kind, "new")) {
+        withdraw();
+        // In a private tab, or when nothing is to be kept, a password nobody has seen would be lost.
+        if (engine_wants[ENGINE_NO_LOGINS] || webkit_network_session_is_ephemeral(webkit_web_view_get_network_session(v))) return;
+        graphene_rect_t at = GRAPHENE_RECT_INIT(said_number(said, "x"), said_number(said, "y"), said_number(said, "width"), said_number(said, "height"));
+        g_autofree char *spot = spot_says(v, &at);
+        offered.id = ID(id);
+        offered.origin = g_steal_pointer(&origin);
+        offered.most = (int)said_number(said, "most");
+        push(EV_LOGIN, ID(id), LOGIN_NEW, 0, spot);
     } else if (!strcmp(kind, "leave")) {
         withdraw();
         push(EV_LOGIN, ID(id), LOGIN_AWAY, 0, NULL);
@@ -242,6 +325,11 @@ static void on_login_said(WebKitUserContentManager *content, JSCValue *said, gpo
         const char *before = g_object_get_data(G_OBJECT(v), "ic-login-name");
         gsize n = strlen(origin);
         if (!*l->name && before && !strncmp(before, origin, n) && before[n] == '\n') { g_free(l->name); l->name = g_strdup(before + n + 1); }
+        const char *made = g_object_get_data(G_OBJECT(v), "ic-login-made");
+        if (made && !strcmp(made, l->word)) {
+            login_made(l);
+            g_object_set_data(G_OBJECT(v), "ic-login-made", NULL);
+        }
         g_object_set_data_full(G_OBJECT(v), "ic-login", l, login_free);
     }
 }
