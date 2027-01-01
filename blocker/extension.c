@@ -207,19 +207,11 @@ static const char shy[] =
     " put(own, 'constructor', P); put(own, 'setConfiguration', function setConfiguration(c) { return apply(set, this, [safe(c)]); });"
     " put(window, 'RTCPeerConnection', P); if ('webkitRTCPeerConnection' in window) put(window, 'webkitRTCPeerConnection', P); })";
 
-// YouTube's own servers send its ads, so no list of addresses can stop them. But its player is told which ads to show
-// in the same answer as the video. This takes them out of the first page and of every later answer, so none is shown.
-// YouTube's video server may still hold a video back for about as long as its ad would have run; nothing here can change that.
-static const char tube[] =
-    "(() => { const ads = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams', 'shortsAdsRenderer'], { apply } = Reflect;"
-    " const one = o => { if (o && typeof o === 'object') for (const k of ads) if (k in o) delete o[k]; };"
-    " const tidy = o => { if (o && typeof o === 'object') for (const p of Array.isArray(o) ? o : [o])"
-    " if (p && typeof p === 'object') { one(p); one(p.playerResponse); one(p.overlay); } return o; };"
-    " const wrap = (o, k, f) => { o[k] = new Proxy(o[k], { apply: f }); };"
-    " wrap(JSON, 'parse', (f, self, a) => tidy(apply(f, self, a)));"
-    " wrap(Response.prototype, 'json', (f, self, a) => apply(f, self, a).then(tidy));"
-    " let first; Object.defineProperty(window, 'ytInitialPlayerResponse',"
-    " { get: () => first, set: v => { first = tidy(v); }, configurable: true, enumerable: true }); })()";
+// What YouTube's pages get before their own scripts, see there.
+static const char tube[] = {
+#embed "src/tube.js"
+    , 0
+};
 
 static gboolean is_tube(const char *url) {
     if (!is_http(url)) return FALSE;

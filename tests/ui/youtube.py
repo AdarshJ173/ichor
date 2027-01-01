@@ -1,5 +1,6 @@
 """YouTube's player is told which ads to show together with the video. Ichor takes them out: on YouTube only, and only while
-it blocks ads there. A local proxy stands in for YouTube, so this never needs the public internet."""
+it blocks ads there. Its requests ask for an answer without ads, because YouTube keeps a video back whose ads don't run.
+A local proxy stands in for YouTube, so this never needs the public internet."""
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,27 @@ PAGES = {
     "/youtubei/v1/get_watch": (200, JSON, json.dumps([{"playerResponse": VIDEO}, {"watchNextResponse": {}}])),
     "/youtubei/v1/reel/reel_item_watch": (200, JSON, json.dumps({"overlay": {"reelPlayerOverlayRenderer": {}, "shortsAdsRenderer": {"adSlots": [1]}}})),
 }
+# How YouTube's page starts its player and asks for the next video.
+ASKS = """<title>Asks</title><script>
+var ytInitialData = %s, ytInitialPlayerResponse = {videoDetails: {videoId: 'first'}, playabilityStatus: {status: 'OK'}, streamingData: {}, playerConfig: {playbackStartConfig: {startSeconds: 42}}%s};
+window.yt = window.yt || {}; yt.player = yt.player || {}; yt.player.Application = {};
+let args; yt.player.Application.create = (place, config) => { args = config.args };
+yt.player.Application.create('player', {args: {raw_player_response: ytInitialPlayerResponse, more: 1}});
+const client = name => ({client: {clientName: name}}), playbackContext = {}, asks = o => (JSON.parse(JSON.stringify(o)).playerRequest ?? JSON.parse(JSON.stringify(o))).params ?? 'plain';
+const seen = [args.video_id ?? 'its own', args.start ?? 0, !!args.raw_player_response, args.more,
+  asks({context: client('WEB'), videoId: 'a', playbackContext}), asks({context: client('WEB'), playerRequest: {videoId: 'b', playbackContext}}),
+  asks({context: client('WEB'), videoId: 'c', playbackContext, params: 'CgNhYmM%%3D'}), asks({context: client('TV'), videoId: 'd', playbackContext}), asks({context: client('WEB'), videoId: 'e'})];
+// One the server doesn't give out when asked like that: once more as the page would have asked.
+document.write('<div id=movie_player></div>');
+document.querySelector('#movie_player').loadVideoById = id => { window.seen = [...seen, id, asks({context: client('WEB'), videoId: id, playbackContext}), asks({context: client('WEB'), videoId: 'other', playbackContext})].map(String) };
+JSON.parse('{"videoDetails": {"videoId": "a"}, "playabilityStatus": {"status": "OK"}, "streamingData": {}}');
+JSON.parse('{"playerResponse": {"videoDetails": {"videoId": "b"}, "playabilityStatus": {"status": "UNPLAYABLE"}}}');
+setTimeout(() => window.seen ??= seen.map(String), 900);
+</script>"""
+PAYS = '{topbar: {desktopTopbarRenderer: {logo: {topbarLogoRenderer: {iconImage: {iconType: "YOUTUBE_PREMIUM_LOGO"}}}}}}'
+PAGES |= {"/asks": ASKS % ("{}", ", adSlots: [1]"), "/quiet": ASKS % ("{}", ""), "/pays": ASKS % (PAYS, ", adSlots: [1]")}
+ASKED = {"asks": "first|42|false|1|eAFgAQ|eAFgAQ|CgNhYmN4AWAB|plain|plain|b|plain|eAFgAQ", "quiet": "its own|0|true|1|eAFgAQ|eAFgAQ|CgNhYmN4AWAB|plain|plain|b|plain|eAFgAQ",
+         "pays": "its own|0|true|1|plain|plain|CgNhYmM%3D|plain|plain"}
 CLEAN = ["videoDetails"] * 3 + ["watchNextResponse", "reelPlayerOverlayRenderer"]
 WHOLE = [",".join(sorted(VIDEO))] * 3 + ["watchNextResponse", "reelPlayerOverlayRenderer,shortsAdsRenderer"]
 
@@ -44,6 +66,9 @@ if __name__ == "__main__":
             sees(b, "http://www.youtube.com/watch", WHOLE)
             keys.press("ctrl+shift+e")
             sees(b, "http://www.youtube.com/watch", CLEAN)
+            for name, wanted in ASKED.items():
+                b.ask(f"open http://www.youtube.com/{name}")
+                sees(b, f"http://www.youtube.com/{name}", wanted.split("|"))
             b.ask("open http://www.example.org/watch")
             sees(b, "http://www.example.org/watch", WHOLE)
         # Switched off, it is off from the very first page.
@@ -51,4 +76,4 @@ if __name__ == "__main__":
         saved.write_text(json.dumps({"shield": False}))
         with Ichor("http://www.youtube.com/watch") as b:
             sees(b, "http://www.youtube.com/watch", WHOLE)
-    print("YouTube's ads left out of the first page and of later answers, with the pause, other sites and the switch respected")
+    print("YouTube's ads left out of the first page and of later answers and not waited for, with the pause, other sites and the switch respected")

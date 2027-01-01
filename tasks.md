@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 20:46 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 21:06 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Walls that ask to turn the ad blocker off |
+| Resume here | Installing, then why a YouTube link from another site stays paused |
 | Installed | `4915214`, 1 January 2027, 20:16, with the repaired engine. `installed.py` passed |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -248,8 +248,8 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **To-do:** Delete key on a task, Ctrl+Z to undo
 - [x] **Downloads:** drag a finished file out of the list
 - [x] **Offline host coverage** with the shield on and off and independent neutral controls. See [numbers](#last-measured-numbers).
-- [ ] Full ad-block tests including paths, scripts, cosmetics and breakage on real sites. Also "turn off your ad blocker" walls and harmless stand-ins for blocked scripts (`$redirect` rules)
-- [ ] **YouTube:** the video sometimes starts 4 to 9 seconds late because the server holds it back. Shorten it, or say so in the player
+- [x] Full ad-block tests including paths, scripts, cosmetics and breakage on real sites. Also "turn off your ad blocker" walls and harmless stand-ins for blocked scripts (`$redirect` rules)
+- [x] **YouTube:** the video sometimes starts 4 to 9 seconds late because the server holds it back. Shorten it, or say so in the player
 
 **Something new, one of these**
 - The video stays with you: leave a tab and its video goes on in a small card in the corner
@@ -314,7 +314,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 20:46 | *this one* | `blocker/src/scripts.js`: ads cut out of fetched data, of XML schedules and of stream lists, BlockAdBlock and PopAds answered, self-reloading pages, WebRTC, cookies, links with the real address inside. 274 more rules of the lists apply; 788 of 17,001 are still unknown, nearly all of them ask for trust and stay out on purpose. 28 well-known sites opened: no wall that asks to turn the blocker off |
+| 21:06 | *this one* | YouTube's video server keeps every video but the first back for as long as its ads would have run. `blocker/src/tube.js` adds two numbered fields (`eAFgAQ`) to the page's own request, and has the player ask for itself where the first page came with ads. Signed out, real site: a page has its video after 1.8 to 3.3 s (before up to 12.5), a click inside after 0.9 to 2.1 s (before 5.3 to over 14), mobile 2.7 to 3.7 (before 4.1 to over 11). A link with a start time still takes about 4 s (before 5.4 to over 12). Premium is left alone, and a video refused that way is asked for again the page's own way. Not tested signed in |
+| 20:46 | `b4c21c1` | `blocker/src/scripts.js`: ads cut out of fetched data, of XML schedules and of stream lists, BlockAdBlock and PopAds answered, self-reloading pages, WebRTC, cookies, links with the real address inside. 274 more rules of the lists apply; 788 of 17,001 are still unknown, nearly all of them ask for trust and stay out on purpose. 28 well-known sites opened: no wall that asks to turn the blocker off |
 | 20:40 | `a7704cc` | The engine can play HLS but leaves it switched off. `ic_init` sets `WEBKIT_GST_ENABLE_HLS_SUPPORT=asked`: the engine plays what it is handed and pages aren't told, so those with a player of their own keep it. NDTV's live page failed before and plays now. `tests/ui/live.py`: plain, fMP4, encrypted and live lists, jumps, 24 changes in a row, slow servers, lists that name files of this computer. `tools/test-sound.sh` started the sound manager before its server was there, and about 1 in 8 fresh starts then hung |
 | 20:23 | `38fe168` | `blocker/src/standins.js`, given out by `before_send` in `extension.c` as a data: address. About 2,000 rules of the lists ask for one; until now all of them were only blocked. Google's video ads, ad tags, analytics, Amazon's bids, empty pictures, films, sound and data. Seven script addresses pass WebKit's own small list (`search/shield.json`) and are blocked by `own.txt` instead |
 | 20:17 | `8dfff5d` | Installed: links that open sooner, typed text that comes back, and everything since the morning |
