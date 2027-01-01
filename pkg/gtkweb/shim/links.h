@@ -169,6 +169,19 @@ static void on_target(WebKitWebView *v, WebKitHitTestResult *hit, guint mods, gp
     gtk_revealer_set_reveal_child(GTK_REVEALER(sign), uri != NULL);
 }
 
+// ---------------------------------------------------------------- what a page is made of
+
+// The engine's developer tools, below the page or in a window of their own. No page pays for them before they are wanted
+// for the first time. From then on the engine offers them on whatever is right-clicked as well.
+static void inspect(WebKitWebView *v) {
+    WebKitWebInspector *tools = webkit_web_view_get_inspector(v);
+    if (webkit_web_inspector_get_web_view(tools)) { webkit_web_inspector_close(tools); return; }
+    webkit_settings_set_enable_developer_extras(webkit_web_view_get_settings(v), TRUE);
+    webkit_web_inspector_show(tools);
+}
+
+static void on_inspect(GSimpleAction *a, GVariant *text, gpointer v) { (void)a; (void)text; inspect(v); }
+
 // ---------------------------------------------------------------- a right click on the page
 
 enum { ON_LINK = 1, ON_IMAGE = 2, ON_MEDIA = 4, ON_SELECTION = 8 };
@@ -263,5 +276,11 @@ static gboolean on_page_menu(WebKitWebView *v, WebKitContextMenu *menu, WebKitHi
         webkit_context_menu_insert(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(action), item->label, g_variant_new_string(text ? text : "")), at++);
     }
     if (at && webkit_context_menu_get_n_items(menu) > (guint)at) webkit_context_menu_insert(menu, webkit_context_menu_item_new_separator(), at);
+    if (!webkit_settings_get_enable_developer_extras(webkit_web_view_get_settings(v))) {
+        g_autoptr(GSimpleAction) action = g_simple_action_new("ichor-inspect", NULL);
+        g_signal_connect_object(action, "activate", G_CALLBACK(on_inspect), v, 0);
+        if (webkit_context_menu_get_n_items(menu)) webkit_context_menu_append(menu, webkit_context_menu_item_new_separator());
+        webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(G_ACTION(action), "Inspect", NULL));
+    }
     return FALSE;
 }

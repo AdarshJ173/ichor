@@ -777,6 +777,7 @@ void ic_view_do(uint32_t id, int32_t what) {
         case 2: webkit_web_view_reload_bypass_cache(v); break;
         case 3: webkit_web_view_go_back(v); break;
         case 4: webkit_web_view_go_forward(v); break;
+        case 5: inspect(v); break;
         default: break;
     }
 }

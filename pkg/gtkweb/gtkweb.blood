@@ -145,6 +145,7 @@ pub const DO_RELOAD: i32 = 1
 pub const DO_RELOAD_FRESH: i32 = 2
 pub const DO_BACK: i32 = 3
 pub const DO_FORWARD: i32 = 4
+pub const DO_INSPECT: i32 = 5
 
 pub const SHIFT: u32 = 1
 pub const CTRL: u32 = 4

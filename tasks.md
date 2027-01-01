@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:21 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:23 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -231,8 +231,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
   - How: `load-failed-with-tls-errors`, then `webkit_network_session_allow_tls_certificate_for_host`. The check for local addresses is in `no_https`
 - [x] Zoom belongs to the site and lasts, Ctrl and the wheel zoom
 - [x] The mouse's back and forward buttons
-- [ ] Developer tools: F12 and "Inspect". Today Ctrl+Shift+I opens GTK's own debugger
-  - How: `enable_developer_extras` in `protection.h`, claim F12 and Ctrl+Shift+I, `webkit_web_inspector_show`
+- [x] Developer tools: F12 and "Inspect". Today Ctrl+Shift+I opens GTK's own debugger
 - [ ] After a restart: the way back, closed tabs, the window's size
   - How: `ic_view_keep` (`rest.h`) already packs the way back into bytes. Write them to a file for each tab at the end
 - [x] Shortcuts people know: Alt+D, F6, Ctrl+K, Ctrl+F4, Ctrl+F5, Ctrl+Shift+Delete, Escape stops loading
@@ -317,7 +316,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 18:21 | *this one* | Zoom per site (`sizes` in the preferences, `ui/wheel.js`), private tabs leave nothing. Shortcuts of `6fa596b` are in. Two tests were races on a busy computer and had nothing to do with the changes: `parallel.py` clicked on a file that was already done, `names.py` pressed Escape before the load had begun (3 of 6 failed with the version before, too) |
+| 18:23 | *this one* | The engine's own tools, below the page. Switched on at the first use only, so no page pays for them before. Checked with the repaired engine as well |
+| 18:21 | `0c7bc9f` | Zoom per site (`sizes` in the preferences, `ui/wheel.js`), private tabs leave nothing. Shortcuts of `6fa596b` are in. Two tests were races on a busy computer and had nothing to do with the changes: `parallel.py` clicked on a file that was already done, `names.py` pressed Escape before the load had begun (3 of 6 failed with the version before, too) |
 | 18:16 | `6fa596b` | Alt+D, F6, Ctrl+K, Ctrl+N, Ctrl+F4, Ctrl+F5 and Ctrl+Shift+Delete do what people know, Escape stops loading, and the mouse goes back and forward |
 | 18:13 | `2e711dd` | Instagram Reels work for the owner. The test sign-in is deleted. `parallel.py`: each test starts from an empty profile, so GStreamer made its list of plugins at the first file (0.3 s, 0.9 s with six tests at once), and by then too little was left to split. 72 of 72 split now, 66 of 72 before. The keys had nothing to do with it. Seven test files also waited 5 s because they plugged in the keyboard late |
 | 15:26 | `92c0350` | Reload stays with Ichor: a page that waits for an answer can't hold up F5 |

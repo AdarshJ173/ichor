@@ -257,6 +257,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if key == shell.chrome.F10 { gtkweb.Sys.unroll(shell.ids.MENU) }
     else if ctrl && key == 'j' { gtkweb.Sys.unroll(shell.ids.FILES) }
     else if key == shell.chrome.F11 { gtkweb.Sys.fullscreen() }
+    else if key == shell.chrome.F12 || (ctrl && shift && key == 'i') { if b.front() is .Some(i) { if !b.tabs[i].own() { gtkweb.Sys.view_do(b.tabs[i].view(), gtkweb.DO_INSPECT) } } }
     else if ctrl && alt && key == 'z' { b.toggle_zen() }
     else if ctrl && alt && key == 'v' { b.toggle_split() }
     else if ctrl && alt && key == 'r' { b.read_page() }
