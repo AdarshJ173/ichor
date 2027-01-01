@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 15:06 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 15:07 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -22,7 +22,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | Problem | Cause | State |
 |---|---|---|
 | Claude artifacts don't show on the Claude website | The artifact's frame never got its sign-in cookie, because the engine blocks all cookies of embedded sites | Fixed in our repaired engine: embedded sites get their own cookies, separate for each site they are embedded in. Works on test pages. **Not yet tried with a real sign-in** |
-| Instagram Reels lag and some show a player error | **Two faults, both in the engine, both measured on the owner's signed-in feed.** 1. *The page froze for good.* Instagram builds up to 15 players at once and jumps in each while it still loads. For a jump, WebKit's main thread empties the pipeline and waits for GStreamer's queue thread. That one was parked inside `playsink`, which holds the first track until the second is there, and the second only comes through the main thread. 2. *Videos died.* The graphics chip refuses a picture now and then, mostly the first one after a jump (`frame_num 2, poc 4`), and WebKit ended the video at the first refusal | **Repaired**, in `engine/flush.h` and in the `max-errors` edit of `engine/prepare.py`. Ichor also allows itself 65,536 open files now, a feed with 15 players used over 1,080 and a desktop allows 1,024. Signed-in feed, hidden window: 15 of 15 and then 22 of 22 Reels played, about 29 pictures per second, slowest answer of the page 150 ms. Before: about 8 of 22 failed, or the page froze. `tests/engine/crowd.py` does the same offline and froze the old engine every time. **Not yet confirmed by the owner in the installed version.** Why the chip refuses those pictures is unknown, they are skipped |
+| Instagram Reels lag and some show a player error | **Two faults, both in the engine, both measured on the owner's signed-in feed.** 1. *The page froze for good.* Instagram builds up to 15 players at once and jumps in each while it still loads. For a jump, WebKit's main thread empties the pipeline and waits for GStreamer's queue thread. That one was parked inside `playsink`, which holds the first track until the second is there, and the second only comes through the main thread. 2. *Videos died.* The graphics chip refuses a picture now and then, mostly the first one after a jump (`frame_num 2, poc 4`), and WebKit ended the video at the first refusal | **Repaired**, in `engine/flush.h` and in the `max-errors` edit of `engine/prepare.py`. Open files are not a cause: the feed used up to 1,083, and a page may have 4,096. Signed-in feed, hidden window: 15 of 15 and then 22 of 22 Reels played, about 29 pictures per second, slowest answer of the page 150 ms. Before: about 8 of 22 failed, or the page froze. `tests/engine/crowd.py` does the same offline and froze the old engine every time. **Not yet confirmed by the owner in the installed version.** Why the chip refuses those pictures is unknown, they are skipped |
 
 After an install: quit Ichor completely, open it again.
 
@@ -319,7 +319,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 15:06 | *this one* | Instagram Reels play: a jump in a video that still loads no longer freezes the page, and one refused picture no longer ends a video |
+| 15:07 | *this one* | Ichor leaves the limit on open files alone again: pages already have room for 4,096, and programs it opens shouldn't inherit more |
+| 15:06 | `0feea53` | Instagram Reels play: a jump in a video that still loads no longer freezes the page, and one refused picture no longer ends a video |
 | 14:42 | `049da8b` | Installed `a5217fa`. Instagram Reels still fail for the owner when signed in. Five possible causes ruled out by measurement, see the table at the top. New test `tests/engine/reels.py` has the shape real Reels have |
 | 14:32 | `a5217fa` | WebKitGTK hides dropped and copied files from every page, because a page could name a file itself. The repaired engine lets through only files of another program, grants exactly these, and waits for the grant. Eight hostile tries (own drag, own clipboard, marks of Chrome, Firefox and WebKit) got nothing. After one mouse move on a long page the window drew for over 5 s, now for 1 s. New: `engine/files.h`, `engine/again.sh`, test `dropped` |
 | 14:32 | `608227f` | Closing a tab, closing all, quitting and the AI ask first when a page says that something isn't saved. Every other page still closes at once (31 ms), one that hangs after 52 ms, or after a question when something was typed in it. New: `parting.blood`, `part.h`, test `parting` |
