@@ -12,7 +12,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | | |
 |---|---|
 | Resume here | Find why Instagram Reels fail when signed in. The owner signs in to a separate test profile, then the real feed can be measured |
-| Installed | `e9232ab`, since 01:07. Quit Ichor completely and open it again after an install |
+| Installed | `a5217fa`, since 14:41 on 1 January. Quit Ichor completely and open it again after an install |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/nifty-jepsen-47d2e1` is at work now. `.claude/worktrees/wayland-stability` is finished: its drafts were taken over and are on `main`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
