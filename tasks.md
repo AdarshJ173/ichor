@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 15:07 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 15:17 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,8 +11,8 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Install this version, then the owner tries Instagram Reels and Claude artifacts. After that the first open point of [To do](#to-do) |
-| Installed | `a5217fa`, since 14:41 on 1 January. Quit Ichor completely and open it again after an install |
+| Resume here | The owner tries Instagram Reels and Claude artifacts in the installed version. If Reels work, delete `~/.cache/ichor-instagram-test`, it holds their sign-in. Then the first open point of [To do](#to-do) |
+| Installed | `8531039`, since 15:12 on 1 January, with both Instagram repairs. Quit Ichor completely and open it again after an install |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/nifty-jepsen-47d2e1` is at work now. `.claude/worktrees/wayland-stability` is finished: its drafts were taken over and are on `main`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
@@ -22,7 +22,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | Problem | Cause | State |
 |---|---|---|
 | Claude artifacts don't show on the Claude website | The artifact's frame never got its sign-in cookie, because the engine blocks all cookies of embedded sites | Fixed in our repaired engine: embedded sites get their own cookies, separate for each site they are embedded in. Works on test pages. **Not yet tried with a real sign-in** |
-| Instagram Reels lag and some show a player error | **Two faults, both in the engine, both measured on the owner's signed-in feed.** 1. *The page froze for good.* Instagram builds up to 15 players at once and jumps in each while it still loads. For a jump, WebKit's main thread empties the pipeline and waits for GStreamer's queue thread. That one was parked inside `playsink`, which holds the first track until the second is there, and the second only comes through the main thread. 2. *Videos died.* The graphics chip refuses a picture now and then, mostly the first one after a jump (`frame_num 2, poc 4`), and WebKit ended the video at the first refusal | **Repaired**, in `engine/flush.h` and in the `max-errors` edit of `engine/prepare.py`. Open files are not a cause: the feed used up to 1,083, and a page may have 4,096. Signed-in feed, hidden window: 15 of 15 and then 22 of 22 Reels played, about 29 pictures per second, slowest answer of the page 150 ms. Before: about 8 of 22 failed, or the page froze. `tests/engine/crowd.py` does the same offline and froze the old engine every time. **Not yet confirmed by the owner in the installed version.** Why the chip refuses those pictures is unknown, they are skipped |
+| Instagram Reels lag and some show a player error | **Two faults, both in the engine, both measured on the owner's signed-in feed.** 1. *The page froze for good.* Instagram builds up to 15 players at once and jumps in each while it still loads. For a jump, WebKit's main thread empties the pipeline and waits for GStreamer's queue thread. That one was parked inside `playsink`, which holds the first track until the second is there, and the second only comes through the main thread. 2. *Videos died.* The graphics chip refuses a picture now and then, mostly the first one after a jump (`frame_num 2, poc 4`), and WebKit ended the video at the first refusal | **Repaired**, in `engine/flush.h` and in the `max-errors` edit of `engine/prepare.py`. Open files are not a cause: the feed used up to 1,083, and a page may have 4,096. Signed-in feed, hidden window: 15 of 15, 22 of 22 and, with exactly the installed engine, 20 of 20 Reels played, 23 to 30 pictures per second, slowest answer of the page 184 ms. Before: about 8 of 22 failed, or the page froze. `tests/engine/crowd.py` does the same offline and froze the old engine every time. **Not yet confirmed by the owner in the installed version.** Why the chip refuses those pictures is unknown, they are skipped |
 
 After an install: quit Ichor completely, open it again.
 
@@ -224,8 +224,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **Many normal searches are refused:** anything with a colon after the first word, a backslash or a slash in front. Pasting an error message is the most common case
 - [x] **Files dropped on a page never arrive** (mail attachments, chats). Also Ctrl+V of a copied file. The fault is in WebKitGTK
 - [x] **Closing a tab or quitting throws typed text away** without asking, even when the page asks to be asked
-- [ ] **Ichor takes keys that web apps need:** Ctrl+B, Ctrl+S, Ctrl+M, F2 and more. The page should get them first
-  - How: only tab and window keys stay in the capture phase of `on_key` (`ic_shim.c`), the rest is heard after the page. List of keys: `chrome.blood`, around line 97. Drop plain Ctrl+B, Ctrl+Shift+O opens the bookmarks already
+- [x] **Ichor takes keys that web apps need:** Ctrl+B, Ctrl+S, Ctrl+M, F2 and more. The page should get them first
 - [ ] **PDF:** Ctrl+P prints one cut-off picture, Ctrl+F doesn't find words on pages that are not drawn yet
   - How: for `application/pdf` leave Ctrl+P to the viewer, and send the search to it with `PDFViewerApplication.eventBus.dispatch('find', …)` from the page module
 - [ ] **Devices at home** with their own certificate (router, NAS, printer) can't be opened. "Open anyway", only for local addresses
@@ -319,7 +318,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 15:07 | *this one* | Ichor leaves the limit on open files alone again: pages already have room for 4,096, and programs it opens shouldn't inherit more |
+| 15:17 | *this one* | Keys: the page hears them first, `on_spare_key` takes what it leaves. Tabs, windows, back and forward stay with Ichor, the engine itself swallows Alt+arrows. A page that hangs loses only the first key, for 3 s. Before that, `8531039` was installed: 20 of 20 signed-in Reels played |
+| 15:07 | `8531039` | Ichor leaves the limit on open files alone again: pages already have room for 4,096, and programs it opens shouldn't inherit more |
 | 15:06 | `0feea53` | Instagram Reels play: a jump in a video that still loads no longer freezes the page, and one refused picture no longer ends a video |
 | 14:42 | `049da8b` | Installed `a5217fa`. Instagram Reels still fail for the owner when signed in. Five possible causes ruled out by measurement, see the table at the top. New test `tests/engine/reels.py` has the shape real Reels have |
 | 14:32 | `a5217fa` | WebKitGTK hides dropped and copied files from every page, because a page could name a file itself. The repaired engine lets through only files of another program, grants exactly these, and waits for the grant. Eight hostile tries (own drag, own clipboard, marks of Chrome, Firefox and WebKit) got nothing. After one mouse move on a long page the window drew for over 5 s, now for 1 s. New: `engine/files.h`, `engine/again.sh`, test `dropped` |

@@ -233,7 +233,8 @@ static gboolean on_close(GtkWindow *w, gpointer id) {
 #define CHORD(key, mods) GSIZE_TO_POINTER(((gsize)(key) << 32) | (gsize)(mods))
 
 static void person_acted(GtkWidget *where);
-static GHashTable *chords;  // what the shell claims; everything else belongs to the page
+static GHashTable *chords;  // what the shell claims, and how; everything else belongs to the page
+enum { MINE = 1, PAGE_FIRST = 2 };
 static GtkWidget *just_shut;  // the menu this shortcut has just closed
 static gboolean cinema;  // see bars.h
 static void leave_cinema(WebKitWebView *v);
@@ -247,6 +248,22 @@ static gboolean voice_key(GtkWidget *w, guint key, GdkModifierType mods);
 void ic_voice_cancel(void);
 static guint32 chord_at;  // when the last shortcut was pressed
 
+// A page that answers hears such a key first. What it doesn't use, WebKit sends on, and then on_spare_key takes it.
+static gboolean page_hears(GtkWidget *w) {
+    GtkWidget *focus = GTK_IS_WINDOW(w) ? gtk_window_get_focus(GTK_WINDOW(w)) : NULL;
+    return WEBKIT_IS_WEB_VIEW(focus) && webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(focus));
+}
+
+static gboolean on_spare_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
+    (void)code;
+    mods &= GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_ALT_MASK | GDK_SUPER_MASK;
+    guint lower = gdk_keyval_to_lower(key);
+    if (GPOINTER_TO_INT(g_hash_table_lookup(chords, CHORD(lower, mods))) != PAGE_FIRST) return FALSE;
+    chord_at = gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(c));
+    push(EV_KEY, ID(id), lower, mods, NULL);
+    return TRUE;
+}
+
 static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModifierType mods, gpointer id) {
     (void)code;
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(c));
@@ -257,7 +274,8 @@ static gboolean on_key(GtkEventControllerKey *c, guint key, guint code, GdkModif
     if (voice_key(w, lower, mods)) return TRUE;
     // A video that fills the screen gets Escape first.
     if (lower == GDK_KEY_Escape && cinema) return FALSE;
-    if (!g_hash_table_contains(chords, CHORD(lower, mods))) return FALSE;
+    int claim = GPOINTER_TO_INT(g_hash_table_lookup(chords, CHORD(lower, mods)));
+    if (!claim || (claim == PAGE_FIRST && page_hears(w))) return FALSE;
     chord_at = gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(c));
     if (GTK_IS_POPOVER(w)) {
         just_shut = w;
@@ -307,6 +325,9 @@ void ic_window(uint32_t id, int32_t width, int32_t height) {
     gtk_window_set_default_size(GTK_WINDOW(w), width, height);
     chords = g_hash_table_new(NULL, NULL);
     hear(w, id);
+    GtkEventController *spare = gtk_event_controller_key_new();
+    g_signal_connect(spare, "key-pressed", G_CALLBACK(on_spare_key), DATA(id));
+    gtk_widget_add_controller(w, spare);
     g_autoptr(GSList) all = gtk_builder_get_objects(frame);
     for (GSList *l = all; l; l = l->next) if (GTK_IS_POPOVER(l->data)) hear(l->data, id);
     g_signal_connect(w, "close-request", G_CALLBACK(on_close), DATA(id));
@@ -314,9 +335,9 @@ void ic_window(uint32_t id, int32_t width, int32_t height) {
     put(id, w);
 }
 
-// Claims a chord for the shell, or gives it back to the page.
+// Claims a chord for the shell (1), lets a page use it first (2), or gives it back to the page (0).
 void ic_window_chord(uint32_t key, uint32_t mods, int32_t on) {
-    if (on) g_hash_table_add(chords, CHORD(key, mods));
+    if (on) g_hash_table_insert(chords, CHORD(key, mods), GINT_TO_POINTER(on));
     else g_hash_table_remove(chords, CHORD(key, mods));
 }
 
