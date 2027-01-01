@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 20:11 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 20:17 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,8 +11,8 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Install everything since `22d83ff`, then the full ad-block tests |
-| Installed | `22d83ff`, 1 January 2027, 18:58, with the repaired engine. `installed.py` passed |
+| Resume here | Harmless stand-ins for blocked scripts (`$redirect` rules), then the full ad-block tests |
+| Installed | `4915214`, 1 January 2027, 20:16, with the repaired engine. `installed.py` passed |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/nifty-jepsen-47d2e1` is at work now. `.claude/worktrees/wayland-stability` is finished: its drafts were taken over and are on `main`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
@@ -312,7 +312,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 20:11 | *this one* | held.js hands the words over at most once a second, trail.h keeps them in trails/NUMBER.typed (only for its owner, 256 KiB at most). Never passwords, card numbers or codes, nothing from private tabs, gone once sent. Also fields that come late, are emptied by the page, or only open with a click |
+| 20:17 | *this one* | Installed: links that open sooner, typed text that comes back, and everything since the morning |
+| 20:11 | `4915214` | held.js hands the words over at most once a second, trail.h keeps them in trails/NUMBER.typed (only for its owner, 256 KiB at most). Never passwords, card numbers or codes, nothing from private tabs, gone once sent. Also fields that come late, are emptied by the page, or only open with a click |
 | 20:05 | `64c8f2c` | The check of the page processes' file limit waits for the one the engine keeps ready |
 | 20:03 | `de90a04` | Press to request at a server whose connection takes 50, 100, 200 ms: 148, 200, 299 ms before, 131, 131, 207 ms now. First change of site: 183 to 136 ms. Nothing on hover, for blocked sites or in private tabs. Engine: the click no longer connects a second time, and a process for the next site is ready from the start |
 | 19:41 | `820e761` | `ic_drag_file` in `drag.h`. The list closes once the file is in the hand: an open popover keeps the pointer to itself, so the page never heard of the file. Tried by hand with a small GTK program too, 1,400 of 1,400 bytes. Pages get the file only with the repaired engine, the system's hides it |
