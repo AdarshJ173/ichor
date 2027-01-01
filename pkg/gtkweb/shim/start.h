@@ -58,13 +58,29 @@ static int knock(const char *words, size_t n) {
     return result;
 }
 
+// The desktop's proof that the person asked for this start. GTK takes it out of the environment as soon as its library is
+// loaded, before any code of ours runs, but what this process was started with stays readable here.
+static char *start_token(void) {
+    g_autofree char *all = NULL;
+    gsize n = 0;
+    if (!g_file_get_contents("/proc/self/environ", &all, &n, NULL)) return g_strdup("");
+    for (int k = 0; k < 2; k++) {
+        const char *name = k ? "DESKTOP_STARTUP_ID=" : "XDG_ACTIVATION_TOKEN=";
+        for (const char *at = all; at < all + n; at += strlen(at) + 1) {
+            const char *token = at + strlen(name);
+            if (!g_str_has_prefix(at, name) || !*token || strlen(token) >= 512 || strchr(token, '\n') || !g_utf8_validate(token, -1, NULL)) continue;
+            return g_strdup(token);
+        }
+    }
+    return g_strdup("");
+}
+
 // `words` are addresses, one in each line. 1: this one is the browser. 0: the one that runs has taken them.
 // -1: there is one, but it doesn't answer. One that is just closing leaves its place to this one.
 int32_t ic_first(const uint8_t *words, size_t n) {
     if (!make_dirs() || n > MOST_ASKED - 1024) return 1;
-    const char *token = g_getenv("XDG_ACTIVATION_TOKEN");
-    if (!token) token = g_getenv("DESKTOP_STARTUP_ID");
-    g_autoptr(GString) all = g_string_new(token && strlen(token) < 512 && !strchr(token, '\n') ? token : "");
+    g_autofree char *token = start_token();
+    g_autoptr(GString) all = g_string_new(token);
     g_string_append_c(all, '\n');
     g_string_append_len(all, (const char *)words, (gssize)n);
     for (gint64 end = g_get_monotonic_time() + 6 * G_USEC_PER_SEC; g_get_monotonic_time() < end; g_usleep(30000)) {

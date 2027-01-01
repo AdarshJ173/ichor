@@ -55,8 +55,7 @@ if __name__ == "__main__":
             assert again(url + "/3") == (0, "")
             s = b.until("no private one", lambda s: FRONT(s)["url"] == url + "/3")
             assert not FRONT(s)["ephemeral"] and len(s["tabs"]) == 15
-            # Another program is in front, and a link in it goes here. Whether this window also comes to the front is not
-            # tested: on this hidden desktop it doesn't yet, see tasks.md.
+            # Another program is in front, and a link in it goes here. The page opens, and this window comes to the front.
             apps, config = Path(os.environ["XDG_DATA_HOME"]) / "applications", Path(os.environ["XDG_CONFIG_HOME"])
             apps.mkdir(parents=True, exist_ok=True)
             config.mkdir(parents=True, exist_ok=True)
@@ -74,7 +73,7 @@ if __name__ == "__main__":
                 time.sleep(.6)
                 # "Open", with the mouse.
                 seat.click(722, 458)
-                b.until("the page", lambda s: FRONT(s)["title"] == "7")
+                b.until("the page, in front", lambda s: FRONT(s)["title"] == "7" and s["awake"])
             # While it closes, somebody clicks a link: a new one starts, with that page.
             b.ask("quit")
             with Ichor(url + "/8") as after:

@@ -1,12 +1,10 @@
 """Ads stay hidden by their names, on a page that grows without end and on one that sets its own style sheets."""
-from pathlib import Path
-import re
-import time
-
 from fixture import site
 from ichor import Ichor
 
-LIST = Path(__file__).resolve().parents[2] / "build/lists/easylist.txt"
+# The second name has a rule that only comes once the page has such an element. Most common names are hidden from the
+# start, so they would pass even if nobody looked at new elements.
+EARLY, LATE = "ad-sidebar", "ad-wrapper"
 SCRIPT = """
 const named = name => { const d = document.createElement('div'); d.className = name; d.textContent = 'ad'; return d };
 const shows = el => getComputedStyle(el).display;
@@ -31,16 +29,14 @@ window.reset = () => { mine(); room.append(document.createElement('p')); request
 
 if __name__ == "__main__":
     # The lists leave local addresses alone, so the page needs another name.
-    names = re.findall(r"^##\.(ad-[a-z]+-[a-z]+)$", LIST.read_text(), re.M)
-    early, late = names[0], names[-1]
-    page = f"<title>long</title><div class='{early} first'>ad</div><div id=room></div><script>{SCRIPT}</script>"
+    page = f"<title>long</title><div class='{EARLY} first'>ad</div><div id=room></div><script>{SCRIPT}</script>"
     with site({"/": page}) as (url, _), Ichor(url.replace("127.0.0.1", "news.localhost") + "/") as b:
         b.loaded()
         b.until("the first ad is gone", lambda _: b.eval("getComputedStyle(document.querySelector('.first')).display") == "none")
         b.eval("(reset(), 1)")
         b.until("a frame later", lambda _: b.eval("window.after ?? ''"))
         assert b.eval("window.after") == "none", "the page's own style sheets brought the ad back"
-        b.eval(f"(grow('{late}'), 1)")
+        b.eval(f"(grow('{LATE}'), 1)")
         b.until("the page has grown", lambda _: b.eval("window.grew ?? 'no'") != "no", 30)
         took = b.eval("window.grew")
         assert 0 <= took < 2000, took
