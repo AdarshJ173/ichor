@@ -208,10 +208,10 @@ void ic_popdown(uint32_t id) {
 
 static void on_answer(AdwAlertDialog *d, const char *answer, gpointer id) {
     (void)d;
-    if (!strcmp(answer, "yes")) push(EV_CLICK, ID(id), 0, 0, NULL);
+    push(strcmp(answer, "yes") ? EV_REFUSED : EV_CLICK, ID(id), 0, 0, NULL);
 }
 
-// Asks before something important. Saying yes is a click on object `id`. With `destroys` 1 yes is red. With 1 or 2 the
+// Asks before something important. Saying yes is a click on object `id`, no is EV_REFUSED. With `destroys` 1 yes is red. With 1 or 2 the
 // Enter key alone never says yes, as a page may ask while somebody types.
 void ic_confirm(uint32_t id, const uint8_t *title, size_t title_n, const uint8_t *body, size_t body_n,
                 const uint8_t *button, size_t button_n, int32_t destroys) {

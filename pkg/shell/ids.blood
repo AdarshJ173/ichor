@@ -75,6 +75,8 @@ pub const FILE_TRUST: u32 = 210
 pub const LEAVE: u32 = 211
 pub const MENU: u32 = 212
 pub const FILE_WRONG: u32 = 213
+/// The question before something typed on a page is lost.
+pub const PART_OK: u32 = 254
 pub const VOICE_OK: u32 = 214
 /// Everything that lies over the page.
 pub const STAGE: u32 = 215

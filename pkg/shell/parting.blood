@@ -1,0 +1,65 @@
+/// Pages that ask to be asked before they go. Closing stays at once for all the others.
+namespace shell
+
+/// What happens when all of them may go.
+pub const PART_SHUT: u32 = 1
+pub const PART_CLEAR: u32 = 2
+pub const PART_QUIT: u32 = 3
+
+/// Closes these tabs, or ends their pages when they are pins, once every page agrees or the person insists.
+pub fn Browser.part_from(mut b: Browser, keys: Vec<u32>, what: u32) needs { gtkweb.Sys } {
+    b.stay()
+    b.parting = what
+    for key in keys {
+        if b.index_of(key) is .Some(at) && b.tabs[at].live && !b.tabs[at].own() && gtkweb.Sys.view_part(b.tabs[at].view()) == 0 { b.part_waits.push(key) }
+    }
+    b.part_keys = keys.clone()
+    if b.part_waits.is_empty() { b.part_now() }
+}
+
+/// A page answered: 1 it can go, 2 it minds, 3 it hangs with something typed in it.
+pub fn Browser.parted(mut b: Browser, key: u32, answer: i64) needs { gtkweb.Sys } {
+    if b.parting == 0 || !b.part_waits.contains(key) { return }
+    b.part_waits = [k for k in b.part_waits if k != key]
+    if answer != 1 { b.part_minds.push(key) }
+    if answer == 3 { b.part_mute = true }
+    if !b.part_waits.is_empty() { return }
+    if b.part_minds.is_empty() { b.part_now(); return }
+    let names: Vec<str> = []
+    for k in b.part_minds { if b.index_of(k) is .Some(at) { names.push("“${core.session.short(b.tabs[at].label(), 60)}”") } }
+    let n = names.len()
+    let what = if b.parting == PART_QUIT { "Close Ichor" } else if b.parting == PART_CLEAR { "Close the tabs" } else if n == 1 { "Close it" } else { "Close them" }
+    // Whoever is asked about a page should see it.
+    if n == 1 && !b.in_sight(b.part_minds[0]) && b.index_of(b.part_minds[0]) is .Some(at) { b.show(at) }
+    if n > 5 { let more = n - 4; names = [names[i].clone() for i in 0..4]; names.push("and $more more") }
+    let list = std.text.join(names, "\n")
+    gtkweb.Sys.confirm(shell.ids.PART_OK, if n == 1 { "Lose what isn’t saved?" } else { "$n pages have unsaved work" },
+        if n == 1 && b.part_mute { "${names[0]} doesn’t answer, and something you typed there may not be saved." } else if n == 1 { "${names[0]} says that what you typed or changed there isn’t saved yet." } else { "What you typed or changed there is lost:\n\n$list" }, what, 1)
+}
+
+/// Yes: they go, whatever they say.
+pub fn Browser.part_anyway(mut b: Browser) needs { gtkweb.Sys } {
+    if b.parting == 0 || b.part_minds.is_empty() { return }
+    b.part_now()
+}
+
+/// No: everything stays as it is.
+pub fn Browser.stay(mut b: Browser) {
+    b.part_mute = false
+    b.parting = 0
+    b.part_keys = []
+    b.part_waits = []
+    b.part_minds = []
+}
+
+priv fn Browser.part_now(mut b: Browser) needs { gtkweb.Sys } {
+    let what = b.parting
+    let keys = b.part_keys.clone()
+    b.stay()
+    if what == PART_QUIT { b.running = false; return }
+    if what == PART_CLEAR { b.clear_now(keys); return }
+    for key in keys { if b.index_of(key) is .Some(at) { if b.keeps(at) { b.rest(at) } else { b.close(at) } } }
+}
+
+/// The last step of closing Ichor.
+pub fn Browser.leave_pages(mut b: Browser) needs { gtkweb.Sys } { b.part_from([t.key for t in b.tabs if t.live], PART_QUIT) }

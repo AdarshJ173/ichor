@@ -299,9 +299,14 @@ priv fn Browser.show_or_nothing(mut b: Browser, key: u32) needs { gtkweb.Sys } {
 /// What Ctrl+W and the small button do. An open tab goes; a pin or favorite only falls asleep.
 pub fn Browser.shut(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.tabs.len() { return }
-    let keeps = b.tabs[at].kind == core.session.PIN || b.tabs[at].kind == core.session.STAR
-    if keeps && b.tabs[at].live { b.rest(at) } else { b.close(at) }
+    let key = b.tabs[at].key
+    // Its page is being asked already.
+    if b.parting == PART_SHUT && b.part_keys.contains(key) { return }
+    b.part_from([key], PART_SHUT)
 }
+
+/// Closing it only ends its page.
+pub fn Browser.keeps(b: Browser, at: u64) -> bool { (b.tabs[at].kind == core.session.PIN || b.tabs[at].kind == core.session.STAR) && b.tabs[at].live }
 
 /// Removes a tab for good, though Ctrl+Shift+T brings it back.
 pub fn Browser.close(mut b: Browser, at: u64) needs { gtkweb.Sys } { b.close_tab(at, true) }
@@ -376,6 +381,11 @@ pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.clear(mut b: Browser) needs { gtkweb.Sys } {
     // By key: a tab takes its preview and its helpers along, and then every number behind them is another tab's.
     let gone = [b.tabs[i].key for i in b.section(core.session.TAB, b.here())]
+    if !gone.is_empty() { b.part_from(gone, PART_CLEAR) }
+}
+
+pub fn Browser.clear_now(mut b: Browser, keys: Vec<u32>) needs { gtkweb.Sys } {
+    let gone = [key for key in keys if b.index_of(key) is .Some(_)]
     if gone.is_empty() { return }
     let leaves = b.index_of(b.under(b.shown)) is .Some(i) && b.tabs[i].kind == core.session.TAB
     b.batch += 1

@@ -72,8 +72,11 @@ static gboolean own_up(gpointer v) {
 }
 
 // Its process ended. The view can only be used again after this signal.
+static void part_from_crashed(WebKitWebView *v, gpointer id);
+
 static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, gpointer id) {
     push(EV_CRASHED, ID(id), (int64_t)why, 0, NULL);
+    part_from_crashed(v, id);
     watching(v, FALSE);
     leave_cinema(v);
     if (why == WEBKIT_WEB_PROCESS_TERMINATED_BY_API) return;

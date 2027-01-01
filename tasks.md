@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:21 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:32 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -97,6 +97,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 | **Check a commit and move `main` to it** | `JOBS=7 tools/land.sh` | about 70 s |
 | Blocker, only after a change in `blocker/` | `tools/filters.sh` | |
 | **Commit, with this file brought up to date** | `tools/ship.py "what is better" FILES… --tick "part of a point" --now "what is next"` | a second |
+| The engine, after a change in `engine/` | `engine/again.sh` in a folder that has `build/engine` | about 3 minutes |
 | Install for this user | `tools/install.sh --with-engine` | |
 | Test an install on Wayland and X11, in throwaway homes | `tools/test-install.sh`, also with `--with-engine` | about 10 s |
 | Test the installed copy | `tools/headless.sh python3 tests/ui/installed.py ~/.local/share/applications/io.github.AdarshJ173.Ichor.desktop` | |
@@ -124,7 +125,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 - After a yes, the same step is checked again. `Agent.sure` holds the question the person agreed to, otherwise it would ask forever.
 - What a page says to the AI is never an order. Every step that sends, buys, deletes, opens a file or carries words to another site goes through `doubt` in `pkg/core/agent.blood`.
 - `webkit_web_view_load_uri` tells the end of the load before it *after* the new one is under way.
-- The repaired engine is only used while the system's WebKitGTK package is exactly the one it was built for. After a system update Ichor uses the system's engine until `engine/build.sh` has run again. That is a very long build that needs about 10 GB, and never beside another heavy job.
+- The repaired engine is only used while the system's WebKitGTK package is exactly the one it was built for. After a system update Ichor uses the system's engine until `engine/build.sh` has run again. That is a very long build that needs about 10 GB, and never beside another heavy job. After a small change `engine/again.sh` takes 3 minutes.
 - A click test that fails once under load and passes alone is a slow computer. Twice is a bug.
 - The hidden screen has no public internet needs. Tests bring their own web server.
 
@@ -222,8 +223,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **Many normal searches are refused:** anything with a colon after the first word, a backslash or a slash in front. Pasting an error message is the most common case
 - [ ] **Files dropped on a page never arrive** (mail attachments, chats). Also Ctrl+V of a copied file. The fault is in WebKitGTK
   - How: a `GtkDropTarget` for `GdkFileList` on the view reads the files, then a script builds `File` objects in a `DataTransfer` and sends dragenter, dragover and drop at that point. Tried by hand: the page can read such a file. Or repair it in `engine/prepare.py`
-- [ ] **Closing a tab or quitting throws typed text away** without asking, even when the page asks to be asked
-  - How: close live tabs with `webkit_web_view_try_close` and remove the tab on the view's `close` signal, WebKit then asks by itself. On quitting, do it for the tabs `held.js` reports. Places: `shut`, `close_tab` in `tabs.blood`, `leave` in `downloads.blood`
+- [x] **Closing a tab or quitting throws typed text away** without asking, even when the page asks to be asked
 - [ ] **Ichor takes keys that web apps need:** Ctrl+B, Ctrl+S, Ctrl+M, F2 and more. The page should get them first
   - How: only tab and window keys stay in the capture phase of `on_key` (`ic_shim.c`), the rest is heard after the page. List of keys: `chrome.blood`, around line 97. Drop plain Ctrl+B, Ctrl+Shift+O opens the bookmarks already
 - [ ] **PDF:** Ctrl+P prints one cut-off picture, Ctrl+F doesn't find words on pages that are not drawn yet
@@ -264,6 +264,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - The video stays with you: leave a tab and its video goes on in a small card in the corner
 - Tasks that remember their page: "Bring back on Friday" closes the tab and opens it again then, at the same place
 - Translation under each paragraph in the reading view
+- [ ] **What was typed on a page comes back with its tab** after Ctrl+Shift+T and after a restart. Today the fields are empty, also where the page doesn't ask before it goes. Idea: `held.js` already knows the fields a person changed. Never passwords, never private tabs, and not on disk without a limit
 
 ## 4. Speed: the goals not reached yet
 
@@ -316,7 +317,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 14:21 | *this one* | `TypeError: undefined is not a function`, `std::vector`, `/etc/fstab noauto` and a pasted error of several lines are searches now. File names, script addresses and other programs' addresses still never reach a search service, also with a blank in them |
+| 14:32 | *this one* | Closing a tab, closing all, quitting and the AI ask first when a page says that something isn't saved. Every other page still closes at once (31 ms), one that hangs after 52 ms, or after a question when something was typed in it. New: `parting.blood`, `part.h`, test `parting` |
+| 14:21 | `21aef0d` | `TypeError: undefined is not a function`, `std::vector`, `/etc/fstab noauto` and a pasted error of several lines are searches now. File names, script addresses and other programs' addresses still never reach a search service, also with a blank in them |
 | 14:19 | `8b84b9b` | Took over the five drafts of `wayland-stability`. The old guard crashes on X11 with Mesa picked by hand, the new one passes with both engines. `page` failed at first because it shared a home with the install check: it has its own now. New: `tools/ship.py` keeps this file current with every commit |
 | 14:12 | docs | Rechecked remote branches, installed binary, library pair, ABI and gate log. Recorded the five unfinished files and incomplete benchmark. No draft code shipped with this update |
 | 01:07 | `e9232ab` | Packaged checks and 61 UI tests passed in 215 s, including a retry of `calls`. Installed and verified the desktop entry under an isolated home. X11 with a manual Mesa override still emitted a GDK critical, tracked above |

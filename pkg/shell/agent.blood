@@ -364,7 +364,7 @@ priv fn Browser.ai_go_on(mut b: Browser, which: u64) needs { gtkweb.Sys } {
                 let keys = [b.agents[i].keys[n - 1] for n in all if n > 0 && n <= b.agents[i].keys.len()]
                 let mine = b.agents[i].tab
                 let ticket = b.ai_mark(i)
-                for key in keys { if key != mine && b.index_of(key) is .Some(at) { b.shut(at) } }
+                b.part_from([key for key in keys if key != mine], PART_SHUT)
                 let .Some(now) = b.ai_by(ticket) else { return }
                 i = now
                 // Without its own tab it goes on in the one that comes to the front.

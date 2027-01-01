@@ -526,7 +526,7 @@ pub fn Browser.file_choice(mut b: Browser, id: u32, action: u32) needs { gtkweb.
 /// Closing the window or quitting. Files still on their way would be lost, so that needs a yes.
 pub fn Browser.leave(mut b: Browser) needs { gtkweb.Sys } {
     let n = [d.number for d in b.files if d.running()].len()
-    if n == 0 { b.running = false; return }
+    if n == 0 { b.leave_pages(); return }
     gtkweb.Sys.confirm(shell.ids.LEAVE, if n == 1 { "Stop a download?" } else { "Stop $n downloads?" }, "What has not arrived yet is lost when Ichor closes.", "Close Ichor", 1)
 }
 

@@ -78,6 +78,7 @@ enum {
     EV_SHORT = 48,
     EV_STARTED = 49,
     EV_REUSE = 50,
+    EV_REFUSED = 51,
 };
 
 static GArray *g_events;
@@ -626,6 +627,7 @@ void ic_mute(uint32_t id, int32_t on) {
     if (v) webkit_web_view_set_is_muted(v, on != 0);
 }
 
+#include "part.h"
 #include "links.h"
 #include "rest.h"
 #include "find.h"
@@ -640,6 +642,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::watching", G_CALLBACK(on_watching), DATA(id));
     g_signal_connect(v, "create", G_CALLBACK(on_create), DATA(id));
     g_signal_connect(v, "close", G_CALLBACK(on_page_done), DATA(id));
+    g_signal_connect(v, "script-dialog", G_CALLBACK(on_script_dialog), DATA(id));
     g_signal_connect(v, "decide-policy", G_CALLBACK(on_policy), DATA(id));
     g_signal_connect(v, "context-menu", G_CALLBACK(on_page_menu), DATA(id));
     g_signal_connect(v, "mouse-target-changed", G_CALLBACK(on_target), NULL);

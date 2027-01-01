@@ -38,6 +38,13 @@ pub struct Browser {
     pub private_field: bool = false
     pub dirty: bool = false
     pub running: bool = true
+    /// Tabs that are about to go, for which of the reasons in `parting.blood`, the ones whose page hasn't answered yet, and
+    /// the ones whose page minds.
+    pub parting: u32 = 0
+    pub part_keys: Vec<u32> = []
+    pub part_waits: Vec<u32> = []
+    pub part_minds: Vec<u32> = []
+    pub part_mute: bool = false
     /// An address for another program, while the person is asked about it.
     pub outside: str = ""
     /// Downloads, the newest last.
@@ -299,6 +306,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_REFRESHED => b.show_setting(.UpdateNow)
         gtkweb.EV_PREF => { if ev.a == gtkweb.PREF_WIDTH { b.set_width(ev.b.to_u32()) } else { b.preference(.Sidebar, ev.b.to_u32()) } }
         gtkweb.EV_CLOSE => { b.leave() }
+        gtkweb.EV_REFUSED => { if ev.id == shell.ids.PART_OK { b.stay() } }
         gtkweb.EV_FILE => { b.file_event(ev, text) }
         gtkweb.EV_PULL => { b.pull_event(ev) }
         gtkweb.EV_KEY => { b.key(ev.a.to_u32(), ev.b.to_u32()) }
@@ -434,7 +442,8 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.FIND_OPEN => b.find_open()
         shell.ids.READER | shell.ids.READ => b.read_page()
         shell.ids.QUIT => b.leave()
-        shell.ids.LEAVE => { b.running = false }
+        shell.ids.LEAVE => b.leave_pages()
+        shell.ids.PART_OK => b.part_anyway()
         shell.ids.FILES_OPEN => gtkweb.Sys.unroll(shell.ids.FILES)
         shell.ids.FILES_CLEAR => b.clear_files()
         shell.ids.FILES_FOLDER => b.open_folder()
@@ -532,7 +541,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
             b.ai_load(key, ev.a)
         }
         gtkweb.EV_OPEN => { if ev.b == gtkweb.PEEK { b.peek(at, text) } else { b.follow(at, ev.a.to_u32(), ev.b & gtkweb.BEHIND != 0, text) } }
-        gtkweb.EV_SHUT => { b.done(at) }
+        gtkweb.EV_SHUT => { if ev.a == 0 { b.done(at) } else { b.parted(key, ev.a) } }
         gtkweb.EV_REUSE => {
             if !front && b.tabs[at].scripted && b.tabs[at].from == b.shown && b.shown != 0 &&
                 shell.ids.tab(ev.a.to_u32()) == b.shown && !b.field_open && b.want == 0 && !b.peeking() { b.show(at) }

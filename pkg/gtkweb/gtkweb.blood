@@ -82,6 +82,8 @@ pub const EV_SHORT: u32 = 48
 pub const EV_STARTED: u32 = 49
 /// A real input in view `a` opened an existing, named window again.
 pub const EV_REUSE: u32 = 50
+/// The person said no to the question `confirm` asked with this number.
+pub const EV_REFUSED: u32 = 51
 /// The person left the field.
 pub const LOGIN_AWAY: i64 = 0
 /// They are in a field Ichor knows something for: on the first line where it is over the page and how big that is, then
@@ -317,6 +319,7 @@ pub extern service Sys {
     fn view_guessed(id: u32) = "ic_view_guessed"
     fn view_keep(id: u32) = "ic_view_keep"
     fn view_end(id: u32) = "ic_view_end"
+    fn view_part(id: u32) -> i32 = "ic_view_part"
     fn view_forget(id: u32) = "ic_view_forget"
     fn view_resume(id: u32) -> i32 = "ic_view_resume"
     fn busy(id: u32) -> i32 = "ic_busy"

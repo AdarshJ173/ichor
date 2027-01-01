@@ -20,12 +20,6 @@ static GtkWidget *on_create(WebKitWebView *opener, WebKitNavigationAction *a, gp
     return v;
 }
 
-// A page a script opened may close itself.
-static void on_page_done(WebKitWebView *v, gpointer id) {
-    (void)v;
-    push(EV_SHUT, ID(id), 0, 0, NULL);
-}
-
 // Everything the engine itself can show. Other schemes belong to other programs.
 static gboolean ours(const char *uri) {
     static const char *const schemes[] = {"http", "https", "about", "data", "blob", "file", "javascript", "resource", "webkit", "webkit-pdfjs-viewer"};
