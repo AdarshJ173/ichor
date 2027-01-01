@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 01:03.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:12 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,11 +11,11 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Being worked on | **Linux portability and performance.** Check the source build, X11 and Wayland, installs, MIT notices and contributor instructions. Preserve sandboxing, site separation, ad blocking and login checks |
-| Where | Branch `improve/wayland-stability`, worktree `.claude/worktrees/wayland-stability`. Keep the owner's checkout intact |
-| Base on GitHub | `1deae27`: 86 logic tests, 1727 cookie checks and 61 UI tests passed with no retries. Packaged engine suite green on `a0ff1a3`. Functional checks, not an independent security rating |
-| Installed on this computer | Built from `88fc3c7` at 00:43. Includes consent, sign-in window reuse, video, shield details and flags. Quit completely and reopen to use the new build |
-| Audits | All four are finished: security (all five findings fixed), crashes, everyday use and speed. Their open findings are in the list below, crashes first |
+| Latest shipped code | [`e9232ab`](https://github.com/AdarshJ173/ichor/commit/e9232ab5ef10fd28540302a47a2ffb99e746ba04) on GitHub `main`. Installed at 01:07. At 14:12 the executable and both WebKit libraries still matched the build, and the system package check passed. Quit completely and reopen to use it |
+| Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
+| Validation | 86/86 logic tests, zero lint findings, 1727 cookie checks, packaged engine checks and 61/61 UI tests passed. The video-call test passed on retry. Functional coverage, not a security certification |
+| **Resume here** | [Linux portability and release work](#linux-portability-and-release-work). The X11 driver guard and install gate are local drafts, **not** in the installed build. Rebuild and verify them before committing |
+| Worktree | `.claude/worktrees/wayland-stability` on `improve/wayland-stability`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
 
 **The two problems that started this**
 
@@ -35,7 +35,7 @@ Read this part and [Rules](#rules), then take the first open point of [To do](#t
 ## What it is
 
 - One window. Everything around the page is **Blood** (a small systems language, version 0.0.26). A thin **C** layer talks to GTK 4 and libadwaita. Pages are drawn by **WebKitGTK 6.0**. The ad blocker is **Rust** (Brave's engine) inside WebKit's page processes.
-- Linux and Wayland only. One user, one profile, MIT licence, public repository.
+- Linux first. Primary testing on CachyOS Wayland, with X11 smoke tests through Xwayland. Native Xorg and other distributions are not yet certified. Ichor code is MIT; third-party components retain their own licenses.
 - The person using it wants it fast, calm and safe, and wants to be told plainly what works and what doesn't.
 
 ## First five minutes
@@ -160,7 +160,18 @@ From the owner:
 
 One small tested commit per point.
 
-## Sign-in and consent (latest owner priority)
+## Linux portability and release work
+
+- [x] Confirm the root [MIT license](LICENSE) is recognized on GitHub. Keep the original notices for Search, Ladybird, Readability, Lucide and Feather. WebKit, Rust dependencies and filter subscriptions have separate terms.
+- [x] Test the real desktop launcher under isolated Wayland and Xwayland, with both system and packaged WebKit. Rendering, ad blocking, click, zoom, session save and quit passed before the latest guard edit. X11 clipboard and per-tab zoom also passed after focusing the test window with a real click.
+- [ ] **Finish the five local files first:** `pkg/gtkweb/shim/card.h`, `tests/ui/installed.py`, `tests/ui/page.py`, `tools/land.sh` and the new `tools/test-install.sh`. Reproduced a Wayland-only call under X11 when Mesa was selected explicitly. The new guard, older-kernel fallback and stricter gate still need a fresh build and test. No claims of a fix until they pass.
+  - Run `blood build ichor.main -o build/ichor`, `blood build drive.main -o build/ichor-driven`, `tools/test-install.sh`, `tools/test-install.sh --with-engine` and `JOBS=2 tools/test-ui.sh card page memory`. Include the new script when staging. Push, gate the exact commit, then install.
+- [ ] Replace Arch-specific include paths in `pkg/gtkweb/package.blood` with dependency discovery. Check GTK 4.22 SVG and motion APIs, calendar support, libadwaita, WebKitGTK, C23 `#embed` and kernel headers. Test clean builds on Debian/Ubuntu, Fedora and Arch families, then expand the matrix. Package availability is not a passing test.
+- [ ] Verify native Xorg and multiple Wayland compositors. Test a session without systemd: the browser already installs with a warning, but background reminders need a supported alternative.
+- [ ] Refresh the README around the existing Ichor mark, real screenshots, build and install steps, supported environments, limitations and measured results. Add contribution, testing, private reporting and third-party notice guidance. Do not relicense dependencies or redistribute filter lists.
+- [ ] **Performance:** finish a new four-browser comparison. The interrupted post-fix run recorded only 7 of 24 rows in `build/timings-e9232ab.json`. Use a new output file. Keep the complete pre-fix comparison separate from the controlled startup results.
+
+## Sign-in and consent
 
 - [x] The filter hid credential pickers on every site, leaving an orphaned agreement heading. Reproduced on the public LinkedIn page. Remove the global hiding rules and the list that suppresses cookie decisions. Embedded and updated rules follow the same policy. Old compiled rules must not bring the bug back. Keep tracker, ad, phishing and cookie isolation protections.
 - [x] Test sign-in popups across three origins, redirects, a delayed navigation from a blank window, immediate completion, reuse and cancellation. The reused provider loaded behind its opener before the repair in both normal and private windows. No focus change for an idle redirect.
@@ -276,7 +287,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 
 ## 6. Tidy up
 
-- [ ] **README** still says "day one, do not use"
+- [ ] **README** still says "day one". See [Linux portability and release work](#linux-portability-and-release-work).
 - [ ] **Old installed versions:** 27, together 849 MB in `~/.local/opt/ichor`. Ask the owner, then keep the last few. Never delete one that is running
 - [ ] **`build/engine`** in the worktree is about 9 GB. Ask before deleting, a new build takes very long
 - [ ] The one-bar layout in a narrow window, long file names in the downloads list
@@ -305,7 +316,10 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 01:03 | this one | Same executable, different engine, both with normal display clock selection. Three starts each with the discrete card asleep: 1032.5 ms median before, 219.9 after. Only the old library woke it. Added a no-hardware test for missing, changing and mixed outputs, checked the new input in engine staging |
+| 14:12 | docs | Rechecked remote branches, installed binary, library pair, ABI and gate log. Recorded the five unfinished files and incomplete benchmark. No draft code shipped with this update |
+| 01:07 | `e9232ab` | Packaged checks and 61 UI tests passed in 215 s, including a retry of `calls`. Installed and verified the desktop entry under an isolated home. X11 with a manual Mesa override still emitted a GDK critical, tracked above |
+| 01:06 | local tests | Both engine modes passed isolated Wayland and Xwayland desktop launch tests. Non-systemd sessions reported unavailable reminders without aborting installation |
+| 01:03 | `e9232ab` | Same executable, different engine, both with normal display clock selection. Three starts each with the discrete card asleep: 1032.5 ms median before, 219.9 after. Only the old library woke it. Added a no-hardware test for missing, changing and mixed outputs, checked the new input in engine staging |
 | 00:58 | `1deae27` | Two independent 24-row sweeps, no unreadable processes. Second sweep: paired request/frame times sum to the original measure within 0.1 ms on all rows. Ichor first request 1026 ms, then 36 ms to visible frames. Found a sleeping GPU waking during display clock discovery |
 | 00:53 | `6bb54ed` | Offline host replay twice against the installed browser: 88/131 in both. All targets reached the local proxy with the shield off; all six controls passed each way. No live tracker requests |
 | 00:40 | `88fc3c7` | WebKit skips the new-window signal on named reuse. Require a fresh action in the foreground opener, a matching WebKit gesture and a top-level navigation to bring its popup back. Normal and private identity flows passed on system and packaged WebKit, including the idle-redirect counterexample |
@@ -408,7 +422,7 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 **Controlled startup follow-up.** The old and new packaged libraries used the same executable, warm profile and local page. Wait for the unused GPU to report suspended before each start; order old/new/new/old/old/new. Before: 1054.0, 1032.5, 1031.5 ms. After: 218.0, 219.9, 220.4 ms. Median time fell **78.7%** here. Request-to-frames stayed around 36 ms. Only the unused adapter with all outputs disabled is skipped, not the active GPU. Other hardware and the system WebKit may differ.
 
-**Installed `88fc3c7`, 1 January 2027.** Three-run medians, AMD Ryzen AI 9 365, Radeon 880M and RTX 4050, CachyOS. Identical local reading pages on hidden Wayland (1280×900), warmed isolated profiles, shuffled browser order. First page = elapsed until the page reports two visible animation frames, not first window or all tabs loaded. Memory = process tree PSS after visiting every tab. No unreadable processes. Numbers are not cold boot or public-site timings.
+**Pre-fix baseline `88fc3c7`, 1 January 2027.** This is the last complete four-browser comparison, not a score for the current build. Three-run medians, AMD Ryzen AI 9 365, Radeon 880M and RTX 4050, CachyOS. Identical local reading pages on hidden Wayland (1280×900), warmed isolated profiles, shuffled browser order. First page = elapsed until the page reports two visible animation frames, not first window or all tabs loaded. Memory = process tree PSS after visiting every tab. No unreadable processes. Numbers are not cold boot or public-site timings.
 
 | Browser | One page | First of 12 | One tab (MiB) | 12 sites (MiB) | [Speedometer 3.1](https://www.browserbench.org/Speedometer3.1/about.html), higher is better |
 |---|---:|---:|---:|---:|---:|
