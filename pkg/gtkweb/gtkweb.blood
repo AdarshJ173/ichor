@@ -89,6 +89,14 @@ pub const EV_WHEEL: u32 = 52
 /// The person wants page `id` opened, though nobody vouches for its certificate. `text` is the certificate's fingerprint,
 /// a space and the address. `welcome` does it.
 pub const EV_CERT: u32 = 53
+/// What another browser had is here. `a` is the kind: for `BRING_KEYS`, `b` passwords are new in the keyring (-1: that was
+/// no such file) and the text says how many were known, how many had no place, and the file's name. For bookmarks, `b` is
+/// how much `brought` will hand over, or -1.
+pub const EV_BROUGHT: u32 = 54
+pub const BRING_TREE: i64 = 0
+pub const BRING_PLACES: i64 = 1
+pub const BRING_PAGE: i64 = 2
+pub const BRING_KEYS: i64 = 3
 /// The person left the field.
 pub const LOGIN_AWAY: i64 = 0
 /// They are in a field Ichor knows something for: on the first line where it is over the page and how big that is, then
@@ -305,6 +313,13 @@ pub extern service Sys {
     fn clear(jar: i32, sites: i32) = "ic_clear"
     fn ask_folder(id: u32, now: [u8]) = "ic_ask_folder"
     fn ask_place(id: u32, path: [u8]) = "ic_ask_place"
+    fn ask_file(id: u32, title: [u8], ending: [u8]) = "ic_ask_file"
+    fn bring_sources(mut out: [u8]) -> u64 = "ic_bring_sources"
+    fn bring(kind: i32, path: [u8]) = "ic_bring"
+    fn brought(mut out: [u8]) -> u64 = "ic_brought"
+    fn bring_keys(path: [u8]) = "ic_bring_keys"
+    fn bring_wipe() -> i32 = "ic_bring_wipe"
+    fn save_text(path: [u8], text: [u8]) -> i32 = "ic_save_text"
     fn default_browser(make: i32) -> i32 = "ic_default_browser"
     fn versions(mut out: [u8]) -> u64 = "ic_versions"
     fn list_updates(on: i32) = "ic_list_updates"

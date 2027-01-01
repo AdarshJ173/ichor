@@ -81,6 +81,7 @@ enum {
     EV_REFUSED = 51,
     EV_WHEEL = 52,
     EV_CERT = 53,
+    EV_BROUGHT = 54,
 };
 
 static GArray *g_events;
@@ -673,6 +674,7 @@ void ic_mute(uint32_t id, int32_t on) {
 #include "find.h"
 #include "permits.h"
 #include "logins.h"
+#include "bring.h"
 
 static void wire_view(uint32_t id, GtkWidget *v) {
     connect_tab_icon(WEBKIT_WEB_VIEW(v), id);

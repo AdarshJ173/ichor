@@ -1,0 +1,155 @@
+/// Bookmarks that come from another browser: its own file, or the page every browser can save them as. What is in there is
+/// only ever data, so each address has to be one that Ichor would keep itself.
+namespace core.bring
+
+/// Chrome, Brave, Edge and the like keep a tree in `Bookmarks`.
+@derive(std.Json)
+priv struct Node { name: str = "", url: str = "", children: Vec<Node> = [] }
+
+@derive(std.Json)
+priv struct Roots { bookmark_bar: Node = Node {}, other: Node = Node {}, synced: Node = Node {} }
+
+@derive(std.Json)
+priv struct Tree { roots: Roots = Roots {} }
+
+/// Folders deeper than this are nobody's idea of order.
+priv const DEEP: u64 = 32
+
+pub fn from_tree(json: str) -> Vec<core.bookmarks.Mark> {
+    let tree = std.json.decode<Tree>(json) ?? Tree {}
+    let out: Vec<core.bookmarks.Mark> = []
+    // What the browser calls its bar is no folder somebody made.
+    for root in [tree.roots.bookmark_bar, tree.roots.other, tree.roots.synced] { gather(root, "", 0, mut out) }
+    out
+}
+
+priv fn gather(at: Node, path: str, depth: u64, mut out: Vec<core.bookmarks.Mark>) {
+    if depth > DEEP { return }
+    for n in at.children {
+        if !n.url.is_empty() { keep(n.url, n.name, path, mut out) }
+        else { gather(n, if path.is_empty() { plain(n.name) } else { "$path/${plain(n.name)}" }, depth + 1, mut out) }
+    }
+}
+
+/// A name may hold a slash, but here that parts folders.
+priv fn plain(name: str) -> str { std.text.join(name.split("/"), "-") }
+
+priv fn keep(url: str, title: str, folder: str, mut out: Vec<core.bookmarks.Mark>) {
+    if out.len() < core.bookmarks.LIMIT && core.bookmarks.allowed(url) { out.push(core.bookmarks.mark(url, title, folder)) }
+}
+
+/// Firefox, Zen and the like: one line each, with the address, the name and the folders.
+pub fn from_lines(text: str) -> Vec<core.bookmarks.Mark> {
+    let out: Vec<core.bookmarks.Mark> = []
+    for line in text.split("\n") {
+        let parts = line.split("\t")
+        if parts.len() == 3 { keep(parts[0], parts[1], parts[2], mut out) }
+    }
+    out
+}
+
+/// The page browsers have saved bookmarks as since Netscape: `<DL>` opens a folder, the `<H3>` before it names it.
+pub fn from_page(html: str) -> Vec<core.bookmarks.Mark> {
+    let out: Vec<core.bookmarks.Mark> = []
+    let low = std.text.ascii_lower_str(html)
+    let folders: Vec<str> = []
+    let named = ""
+    let at: u64 = 0
+    loop {
+        at = low.find_from("<", at) catch { NotFound { .. } => { break } }
+        let end = low.find_from(">", at) catch { NotFound { .. } => { break } }
+        let tag = low[at + 1..end].clone()
+        if tag == "h3" || tag.starts_with("h3 ") {
+            let close = low.find_from("</h3", end) catch { NotFound { .. } => { break } }
+            named = plain(readable(html[end + 1..close]))
+            // The bar is where they lay, not what they are about.
+            if tag.contains("personal_toolbar_folder=\"true\"") || tag.contains("unfiled_bookmarks_folder=\"true\"") { named = "" }
+            at = close
+        } else if tag == "dl" || tag.starts_with("dl ") {
+            folders.push(named.clone())
+            named = ""
+            at = end
+        } else if tag == "/dl" {
+            let _shut = folders.pop() ?? ""
+            at = end
+        } else if tag.starts_with("a ") {
+            let close = low.find_from("</a", end) catch { NotFound { .. } => { break } }
+            let from = low.find_from("href=\"", at) ?? close
+            if from < end {
+                let stop = low.find_from("\"", from + 6) ?? from + 6
+                keep(readable(html[from + 6..stop]), readable(html[end + 1..close]), std.text.join([f.clone() for f in folders if !f.is_empty()], "/"), mut out)
+            }
+            at = close
+        } else { at = end }
+    }
+    out
+}
+
+/// Words out of a page: no tags are expected in them, only the five signs that have to be written differently.
+priv fn readable(text: str) -> str {
+    let out = text.trim().clone()
+    for (sign, means) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&#x27;", "'"), ("&amp;", "&")] {
+        if out.contains(sign) { out = std.text.join(out.split(sign), means) }
+    }
+    out
+}
+
+priv fn written(text: str) -> str {
+    let out = text.clone()
+    for (means, sign) in [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\"", "&quot;")] {
+        if out.contains(means) { out = std.text.join(out.split(means), sign) }
+    }
+    out
+}
+
+/// The same page the other way round, for any browser to read.
+pub fn to_page(s: core.bookmarks.Library) -> str {
+    let out = "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n"
+    let sorted = s.items.clone()
+    sorted.sort_by_key(|m| m.folder.clone())
+    let open: Vec<str> = []
+    for m in sorted {
+        let path: Vec<str> = if m.folder.is_empty() { [] } else { m.folder.split(" / ") }
+        let same: u64 = 0
+        while same < open.len() && same < path.len() && open[same] == path[same] { same += 1 }
+        while open.len() > same { let _shut = open.pop() ?? ""; out.push("</DL><p>\n") }
+        while open.len() < path.len() {
+            out.push("<DT><H3>${written(path[open.len()])}</H3>\n<DL><p>\n")
+            open.push(path[open.len()].clone())
+        }
+        out.push("<DT><A HREF=\"${written(m.url)}\">${written(m.title)}</A>\n")
+    }
+    for _f in open { out.push("</DL><p>\n") }
+    out.push("</DL><p>\n")
+    out
+}
+
+test "bookmarks come out of the tree of a Chrome" {
+    let all = from_tree(r#"{"checksum":"x","roots":{"bookmark_bar":{"children":[{"date_added":"13","id":"5","name":"A & b","type":"url","url":"https://a.org/","meta_info":{"x":"y"}},{"name":"Read/later","type":"folder","children":[{"name":"","type":"url","url":"https://b.org/x?y=1#z"},{"name":"bad","type":"url","url":"javascript:alert(1)"},{"name":"Deep","children":[{"name":"C","url":"http://c.org/"}]}]}],"name":"Bar","type":"folder"},"other":{"children":[{"name":"O","url":"https://o.org/"}],"name":"O","type":"folder"}},"version":1}"#)
+    assert std.text.join([m.url.clone() for m in all], " ") == "https://a.org/ https://b.org/x?y=1#z http://c.org/ https://o.org/"
+    assert all[0].title == "A & b" && all[0].folder.is_empty() && all[1].folder == "Read-later" && all[2].folder == "Read-later / Deep" && !all[1].title.is_empty()
+    for odd in ["", "null", "[]", "{\"roots\":[]}", "{\"roots\":{\"other\":{\"children\":{}}}}"] { assert from_tree(odd).is_empty() }
+}
+
+test "bookmarks come out of the lines of a Firefox" {
+    let all = from_lines("https://a.org/\tEine Seite\t\nhttps://b.org/\t\tA / B\nplace:sort=8\tRecent\t\nhttps://c.org/\ttoo\tmany\tparts\nnothing")
+    assert all.len() == 2 && all[0].title == "Eine Seite" && all[1].folder == "A / B"
+}
+
+test "bookmarks go out as a page and come back the same" {
+    let old = from_page("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><H3 ADD_DATE=\"1\" PERSONAL_TOOLBAR_FOLDER=\"true\">Bar</H3>\n<DL><p><DT><A HREF=\"https://a.org/?x=1&amp;y=2\" ICON=\"data:x\">Tom &amp; Jerry &lt;3</A>\n<DT><H3>News</H3><DL><p><dt><a href=\"https://n.org/\">N</a></DL><p></DL><p><DT><A HREF=\"javascript:x\">bad</A><DT><A HREF=\"https://z.org/\">Z</A></DL>")
+    assert std.text.join([m.url.clone() for m in old], " ") == "https://a.org/?x=1&y=2 https://n.org/ https://z.org/"
+    assert old[0].title == "Tom & Jerry <3" && old[0].folder.is_empty() && old[1].folder == "News" && old[2].folder.is_empty()
+    let s = core.bookmarks.Library { items: old }
+    s.items.push(core.bookmarks.mark("https://deep.org/", "\"Quoted\"", "News / Old / Older"))
+    let back = from_page(to_page(s))
+    assert back.len() == 4
+    for m in s.items {
+        let found = [b.url.clone() for b in back if b.url == m.url && b.title == m.title && b.folder == m.folder]
+        assert found.len() == 1
+    }
+    // Cut off anywhere, it stays a list and never a crash.
+    let whole = to_page(s)
+    for n in 0..whole.len() { if whole.is_char_boundary(n) { let _some = from_page(whole[0..n]) } }
+    assert from_page("<<<>>><a href=\"").is_empty() && from_page("<a href=").is_empty()
+}

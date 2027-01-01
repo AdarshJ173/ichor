@@ -53,6 +53,8 @@ pub fn build_books() needs { gtkweb.Sys } {
               <property name='spacing'>7</property>
               <style><class name='past-head'/></style>
               <child><object class='GtkLabel'><property name='label'>Bookmarks</property><property name='xalign'>0</property><property name='hexpand'>1</property><property name='ellipsize'>end</property><style><class name='todo-title'/></style></object></child>
+              ${book_button(shell.ids.BOOK_IMPORT, "Bring over…")}
+              ${book_button(shell.ids.BOOK_EXPORT, "Save as a file…")}
               ${book_button(shell.ids.BOOK_ADD, "Add")}
             </object></child>
             <child><object class='GtkBox'>

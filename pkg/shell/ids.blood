@@ -362,6 +362,8 @@ pub const BOOK_UNDO: u32 = BOOKS + 16
 pub const BOOK_SAVED: u32 = BOOKS + 17
 pub const BOOK_IMPORT: u32 = BOOKS + 18
 pub const BOOK_EXPORT: u32 = BOOKS + 19
+/// Takes back what came from another browser.
+pub const BOOK_BACK: u32 = BOOKS + 20
 pub const BOOK_ROWS: u32 = BOOKS + 256
 pub const BOOK_BLOCK: u32 = 8
 pub fn book(row: u32) -> u32 { BOOK_ROWS + row * BOOK_BLOCK }
@@ -372,6 +374,9 @@ pub const LOGINS: u32 = 0x7400_0000
 pub const LOGIN_ALL: u32 = LOGINS + 1
 /// Yes, forget that one.
 pub const LOGIN_GONE: u32 = LOGINS + 2
+/// Choosing the file passwords come from, and deleting it afterwards.
+pub const LOGIN_FILE: u32 = LOGINS + 3
+pub const LOGIN_WIPE: u32 = LOGINS + 4
 pub const LOGIN: u32 = LOGINS + 16
 pub const LOGIN_ROWS: u32 = LOGINS + 256
 pub const LOGIN_COPY: u32 = 0

@@ -359,13 +359,14 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_AI => b.ai_heard(ev.id, ev.a, text)
         gtkweb.EV_REMIND => b.remind_at(ev.id, ev.a)
         gtkweb.EV_RECEIPTS => b.receipts()
-        gtkweb.EV_CHOSEN => { if shell.ids.is_file(ev.id) { b.file_placed(shell.ids.file_of(ev.id), text) } else if ev.a != 0 { b.folder_chosen(text) } }
+        gtkweb.EV_CHOSEN => { if shell.ids.is_file(ev.id) { b.file_placed(shell.ids.file_of(ev.id), text) } else if ev.a == 0 { } else if shell.ids.is_book(ev.id) || shell.ids.is_login(ev.id) { b.bring_chosen(ev.id, text) } else { b.folder_chosen(text) } }
         gtkweb.EV_MIC => b.dictate(ev.id)
         gtkweb.EV_SPEECH => b.transcribed(ev.a.to_u32(), text)
         gtkweb.EV_LET_GO => { b.walk = [] }
         gtkweb.EV_TURNED => b.turn(ev.a != 0)
         gtkweb.EV_WANT => b.wanted(ev, text)
         gtkweb.EV_LOGIN => b.login_heard(ev, text)
+        gtkweb.EV_BROUGHT => b.brought(ev, text)
         gtkweb.EV_SHORT => b.short_of_memory()
         gtkweb.EV_STARTED => b.started(text)
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }

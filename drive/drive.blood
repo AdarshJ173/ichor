@@ -115,6 +115,14 @@ priv fn obey(mut b: shell.Browser, mut asked: Vec<Asked>, marks: Marks, line: st
     if line == "state" { return .Some(std.json.encode(state(b, marks))) }
     if line == "quit" { b.running = false; return .Some("{\"ok\":true}") }
     if line.starts_with("open ") { b.open(line[5..].clone(), true); return .Some("{\"ok\":true}") }
+    // A button in a toast or a question, and an answer from a dialog that belongs to the desktop.
+    if line.starts_with("click ") { b.on(gtkweb.RawEvent { kind: gtkweb.EV_CLICK, id: std.json.decode<u32>(line[6..]) ?? 0 }, ""); return .Some("{\"ok\":true}") }
+    if line.starts_with("chosen ") {
+        let rest = line[7..].clone()
+        let gap = rest.find(" ") ?? rest.len()
+        if gap < rest.len() { b.on(gtkweb.RawEvent { kind: gtkweb.EV_CHOSEN, id: std.json.decode<u32>(rest[0..gap]) ?? 0, a: 1 }, rest[gap + 1..].clone()) }
+        return .Some("{\"ok\":true}")
+    }
     if line.starts_with("show ") {
         let at = std.json.decode<u64>(line[5..]) ?? 0
         if at < b.tabs.len() { b.show(at) }

@@ -1,0 +1,99 @@
+/// Bringing bookmarks and passwords over from another browser, and taking bookmarks out again. Only ever on a click.
+namespace shell
+
+/// The last entry of the menu: a file instead of a browser.
+priv const FROM_FILE: u32 = 1000
+
+/// Asks where the bookmarks should come from.
+pub fn Browser.ask_bring(mut b: Browser) needs { gtkweb.Sys } {
+    if b.private_window || b.books.broken { return }
+    let bytes = Vec.filled<u8>(16384, 0)
+    let n = gtkweb.Sys.bring_sources(mut bytes)
+    b.books.sources = []
+    let items: Vec<str> = []
+    for line in (std.text.from_utf8_slice(bytes.view_of()[0..n]) ?? "").split("\n") {
+        let parts = line.split("\t")
+        if parts.len() != 3 { continue }
+        items.push(shell.menus.item("From ${parts[2]}", b.books.sources.len().to_u32()))
+        b.books.sources.push((if parts[0] == "0" { gtkweb.BRING_TREE } else { gtkweb.BRING_PLACES }, parts[1].clone()))
+    }
+    let file = shell.menus.section([shell.menus.item("From a file…", FROM_FILE)])
+    gtkweb.Sys.popup(shell.ids.BOOK_IMPORT, -1, -1, shell.menus.menu([shell.menus.section(items), file]), [])
+}
+
+pub fn Browser.bring_choice(mut b: Browser, action: u32) needs { gtkweb.Sys } {
+    if action == FROM_FILE { gtkweb.Sys.ask_file(shell.ids.BOOK_IMPORT, "Bookmarks saved by another browser", "html"); return }
+    if action.to_u64() >= b.books.sources.len() { return }
+    let (kind, path) = b.books.sources[action.to_u64()].clone()
+    gtkweb.Sys.bring(kind.to_i32(), path)
+}
+
+/// A file was chosen, or a place for one.
+pub fn Browser.bring_chosen(mut b: Browser, id: u32, path: str) needs { gtkweb.Sys } {
+    match id {
+        x if x == shell.ids.BOOK_IMPORT => gtkweb.Sys.bring(gtkweb.BRING_PAGE.to_i32(), path)
+        x if x == shell.ids.BOOK_EXPORT => {
+            let done = gtkweb.Sys.save_text(path, core.bring.to_page(b.books.data)) != 0
+            gtkweb.Sys.toast(if done { "Saved ${count(b.books.data.items.len(), "bookmark")}. Every browser can read that file." } else { "Couldn’t write that file" })
+        }
+        x if x == shell.ids.LOGIN_FILE => { gtkweb.Sys.toast("Bringing your passwords over…"); gtkweb.Sys.bring_keys(path) }
+        _ => ()
+    }
+}
+
+pub fn Browser.ask_save_books(b: Browser) needs { gtkweb.Sys } {
+    if b.private_window || b.books.broken { return }
+    if b.books.data.items.is_empty() { gtkweb.Sys.toast("There are no bookmarks yet"); return }
+    gtkweb.Sys.ask_place(shell.ids.BOOK_EXPORT, "${b.folder()}/Bookmarks.html")
+}
+
+priv fn count(n: u64, what: str) -> str { if n == 1 { "1 $what" } else { "$n ${what}s" } }
+
+pub fn Browser.brought(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
+    if ev.a == gtkweb.BRING_KEYS { b.brought_keys(ev.b, ev.id != 0, text); return }
+    if b.private_window { return }
+    b.load_books()
+    if b.books.broken { gtkweb.Sys.toast("This bookmark file needs repair"); return }
+    if ev.b < 0 { gtkweb.Sys.toast("Couldn’t read the bookmarks there"); return }
+    let bytes = Vec.filled<u8>(ev.b.to_u64(), 0)
+    let n = gtkweb.Sys.brought(mut bytes)
+    let all = std.text.from_utf8_slice(bytes.view_of()[0..n]) ?? ""
+    let marks = match ev.a {
+        gtkweb.BRING_TREE => core.bring.from_tree(all)
+        gtkweb.BRING_PLACES => core.bring.from_lines(all)
+        _ => core.bring.from_page(all)
+    }
+    if marks.is_empty() { gtkweb.Sys.toast("There are no bookmarks in there"); return }
+    let next = b.books.data.clone()
+    let before = next.items.len()
+    let asked = marks.len()
+    let fresh = next.merge(core.bookmarks.Library { items: marks })
+    if fresh == 0 { gtkweb.Sys.toast("All ${count(asked, "bookmark")} were here already"); return }
+    let came = [m.url.clone() for m in next.items[before..]]
+    if !b.save_books(next) { return }
+    b.books.came = came
+    gtkweb.Sys.offer(shell.ids.BOOK_BACK, "${count(fresh, "bookmark")} came over", "Undo")
+}
+
+/// Takes out again what came last. What was here before, or was added since, stays.
+pub fn Browser.bring_back(mut b: Browser) needs { gtkweb.Sys } {
+    let gone = Map.new<str, u64>()
+    for url in b.books.came { gone.insert(url.clone(), 1) }
+    let items: Vec<core.bookmarks.Mark> = []
+    for m in b.books.data.items { if gone.lookup_str(m.url).is_none() { items.push(m.clone()) } }
+    if b.save_books(core.bookmarks.Library { items }) { b.books.came = [] }
+}
+
+priv fn Browser.brought_keys(mut b: Browser, fresh: i64, refused: bool, text: str) needs { gtkweb.Sys } {
+    let parts = text.split("\n")
+    if parts.len() < 3 { return }
+    if fresh < 0 { gtkweb.Sys.toast("That is no file with passwords, or its first line doesn’t name the columns"); return }
+    gtkweb.Sys.login_list()
+    if refused { gtkweb.Sys.toast("Your keyring stopped taking them after ${count(fresh.to_u64(), "password")}"); return }
+    let known = std.json.decode<u64>(parts[0]) ?? 0
+    let odd = std.json.decode<u64>(parts[1]) ?? 0
+    let says = "${count(fresh.to_u64(), "password")} came over."
+    if known > 0 { says.push(" $known ${if known == 1 { "was" } else { "were" }} here already, and yours stayed.") }
+    if odd > 0 { says.push(" $odd ${if odd == 1 { "line has" } else { "lines have" }} no website or no password, so ${if odd == 1 { "it was" } else { "they were" }} left out.") }
+    gtkweb.Sys.confirm(shell.ids.LOGIN_WIPE, "Delete the file with your passwords?", "$says “${core.downloads.brief(parts[2], 60)}” still holds all of them for anybody to read.", "Delete file", 1)
+}

@@ -17,6 +17,9 @@ pub struct Books {
     pub original: str = ""
     pub saved: str = ""
     pub gone: Option<core.bookmarks.Mark> = .None
+    /// The browsers on this computer that have bookmarks, as the menu lists them, and the addresses that came from one last.
+    pub sources: Vec<(i64, str)> = []
+    pub came: Vec<str> = []
 }
 
 priv fn Books.reindex(mut books: Books) { books.index = [m.words() for m in books.data.items] }
@@ -135,6 +138,9 @@ pub fn Browser.book_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     if b.private_window || b.books.broken { return }
     if id == shell.ids.BOOK_SAVED { let url = b.books.saved.clone(); b.open_books(""); b.edit_book(url); return }
     if id == shell.ids.BOOK_ADD { b.edit_book(""); return }
+    if id == shell.ids.BOOK_IMPORT { b.ask_bring(); return }
+    if id == shell.ids.BOOK_EXPORT { b.ask_save_books(); return }
+    if id == shell.ids.BOOK_BACK { b.bring_back(); return }
     if id == shell.ids.BOOK_CANCEL || id == shell.ids.BOOK_SAVE { b.finish_book(id == shell.ids.BOOK_SAVE); return }
     if id == shell.ids.BOOK_BEFORE || id == shell.ids.BOOK_AFTER {
         if id == shell.ids.BOOK_AFTER { b.books.offset += BOOK_PAGE_SIZE }
@@ -193,7 +199,7 @@ priv fn Browser.draw_books(mut b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.add(shell.ids.BOOK_HOLD, shell.ids.BOOK_LIST)
     for k in 0..b.books.rows.len() { gtkweb.Sys.page_icon(shell.ids.book(k.to_u32()) + 1, b.books.data.items[b.books.rows[k]].url) }
     let count = if b.books.broken { "Your library couldn’t be read. The original file is untouched." }
-        else if b.books.data.items.is_empty() { "Press Ctrl D on a page to save it here." }
+        else if b.books.data.items.is_empty() { "Press Ctrl D on a page to save it here, or bring them over from another browser." }
         else if hits.is_empty() { "No matching bookmarks" }
         else if hits.len() == 1 { "1 bookmark" }
         else if hits.len() <= BOOK_PAGE_SIZE { "${hits.len()} bookmarks" }

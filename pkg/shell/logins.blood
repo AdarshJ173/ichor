@@ -56,6 +56,7 @@ pub fn Browser.login_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         gtkweb.Sys.confirm(shell.ids.LOGIN_GONE, "Forget this password?", "${k.name} on ${k.site}. It leaves your keyring, and nobody can bring it back.", "Forget", 1)
         return
     }
+    if id == shell.ids.LOGIN_WIPE { gtkweb.Sys.toast(if gtkweb.Sys.bring_wipe() != 0 { "The file is gone" } else { "Couldn’t delete it. Please do that yourself." }); return }
     if id == shell.ids.LOGIN_GONE { gtkweb.Sys.login_do(b.key_gone, 0); return }
     if b.login_tab == 0 || gtkweb.Sys.ticks() - b.login_since < LURED { return }
     gtkweb.Sys.login_fill(id - shell.ids.LOGIN)
