@@ -16,7 +16,7 @@ pub fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys }
             b.apply_sidebar()
             if b.prefs.zen { gtkweb.Sys.toast("Zen mode  ·  Ctrl+Alt+Z to leave") }
         }
-        .Restore => { b.changed(); b.flush() }
+        .Restore | .History => { b.sweep_trails(); b.changed(); b.flush() }
         .Nap => b.watch_naps()
         .Dense => gtkweb.Sys.class(shell.ids.WINDOW, "dense", if b.prefs.dense { 1 } else { 0 })
         .Calm => gtkweb.Sys.calm(if b.prefs.calm { 1 } else { 0 })

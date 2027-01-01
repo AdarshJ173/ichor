@@ -125,3 +125,14 @@ test "folders hold pins that stand together, whatever a damaged file says" {
     assert [t.folder for t in s.tabs] == [3u32, 3, 0, 0, 4, 0, 0]
     assert ["${f.id} ${f.name} ${f.shut}" for f in s.folders] == ["3 Work true", "4 Folder false"]
 }
+
+test "closed tabs, ways back and the window come back, whatever a damaged file says" {
+    let s = decode(r#"{"spaces":[{"id":1}],"wide":90000,"tall":3,"full":true,
+        "tabs":[{"url":"https://a.test/","title":"A","space":1,"trail":77},{"url":"https://b.test/","title":"B","space":1,"trail":77},{"url":"https://c.test/","title":"C","space":1,"trail":18000000000000000000}],
+        "closed":[{"tab":{"url":"file:///etc/passwd","title":"No"}},{"tab":{"url":"https://d.test/","title":"D","space":9,"trail":78,"folder":5},"place":9999999,"batch":3,"when":-5},
+        {"tab":{"url":"https://e.test/","title":"E","kind":3}},{"tab":{"url":"https://f.test/","title":"F","trail":77},"batch":3}]}"#)
+    assert [t.trail for t in s.tabs] == [77u64, 0, 0]
+    assert ["${c.tab.title} ${c.tab.trail} ${c.tab.folder} ${c.place} ${c.batch} ${c.when}" for c in s.closed] == ["D 78 0 512 3 0", "F 0 0 0 3 0"]
+    assert s.wide == 16384 && s.tall == 240 && s.full
+    assert decode("{}").wide == 0 && decode("{}").closed.is_empty()
+}

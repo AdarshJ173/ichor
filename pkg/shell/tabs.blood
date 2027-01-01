@@ -28,6 +28,10 @@ pub struct Tab {
     pub uses: u32 = 0
     pub paused: bool = false
     /// Percent, or 0 for the usual size.
+    /// The number of its way back on disk, or 0. `moved` while there is more of it than there, `hushed` when none may be.
+    pub trail: u64 = 0
+    pub moved: bool = false
+    pub hushed: bool = false
     /// The page in it has said what it is called.
     pub titled: bool = false
     /// The size of a private tab or a file, in percent, or 0. All others belong to the site, see `core.preferences.Size`.
@@ -55,7 +59,7 @@ pub struct Tab {
 }
 
 /// What it takes to bring a closed tab back where it was. Tabs closed in one go share a `batch`.
-pub struct Closed { pub tab: Tab, pub place: u64, pub batch: u64 }
+pub struct Closed { pub tab: Tab, pub place: u64, pub batch: u64, pub when: i64 = 0 }
 
 pub fn Tab.label(t: Tab) -> str { if !t.name.is_empty() { t.name.clone() } else if t.title.is_empty() { t.url.clone() } else { t.title.clone() } }
 
@@ -240,7 +244,7 @@ pub fn Browser.wake(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.size_up(at)
     if !b.tabs[at].url.is_empty() {
         b.tabs[at].loading = true
-        if gtkweb.Sys.view_resume(view) == 0 { gtkweb.Sys.view_load(view, b.tabs[at].url) }
+        if gtkweb.Sys.view_resume(view, b.tabs[at].trail, b.tabs[at].url) == 0 { gtkweb.Sys.view_load(view, b.tabs[at].url) }
     }
     shell.chrome.settle(b.tabs[at])
 }
@@ -339,26 +343,30 @@ priv fn Browser.remove_tab(mut b: Browser, at: u64, remember: bool) needs { gtkw
     b.ai_gone(t.key)
     b.walk = []
     if t.live && !t.own() {
-        if remember && !t.ephemeral { gtkweb.Sys.view_keep(t.view()) }
+        if remember && !t.ephemeral { gtkweb.Sys.view_keep(t.view()); t.trail = b.trail_of(t) }
         gtkweb.Sys.view_end(t.view())
     }
     t.live = false
     t.loading = false
     t.sounds = false
     t.uses = 0
-    if !remember || t.ephemeral { forget(t); return }
+    if !remember || t.ephemeral { forget(mut t); return }
     // A preview comes back as a tab.
     if t.kind == core.session.PEEK { t.kind = core.session.TAB; if b.index_of(t.from) is .Some(i) && b.tabs[i].kind == core.session.TAB { place = b.place_of(i) + 1 } }
-    b.closed.push(Closed { tab: move t, place, batch: b.batch })
-    if b.closed.len() > 100 { let old = b.closed.remove(0) catch { NotFound { .. } => { return } }; forget(old.tab) }
+    b.closed.push(Closed { tab: move t, place, batch: b.batch, when: gtkweb.Sys.now() })
+    if b.closed.len() > 100 { let old = b.closed.remove(0) catch { NotFound { .. } => { return } }; let gone = move old.tab; forget(mut gone) }
 }
 
 /// Nothing is left of what the page of a tab was up to.
-pub fn forget(t: Tab) needs { gtkweb.Sys } { gtkweb.Sys.view_forget(shell.ids.of(t.key, shell.ids.PART_VIEW)) }
+pub fn forget(mut t: Tab) needs { gtkweb.Sys } {
+    gtkweb.Sys.view_forget(shell.ids.of(t.key, shell.ids.PART_VIEW))
+    gtkweb.Sys.trail_drop(t.trail)
+    t.trail = 0
+}
 
 /// A saved view may contain history and form data from a different set of sign-ins.
-pub fn Browser.detach_history(b: Browser, space: u32) needs { gtkweb.Sys } {
-    for item in b.closed { if item.tab.space == space { forget(item.tab) } }
+pub fn Browser.detach_history(mut b: Browser, space: u32) needs { gtkweb.Sys } {
+    for item in mut b.closed { if item.tab.space == space { forget(mut item.tab) } }
 }
 
 pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
@@ -370,9 +378,9 @@ pub fn Browser.reopen(mut b: Browser) needs { gtkweb.Sys } {
         let last = b.closed.pop() catch { NotFound { .. } => { break } }
         let t = move last.tab
         // Its space may be gone by now.
-        if t.kind != core.session.STAR && b.find_space(t.space).is_none() { forget(t); t.space = b.here() }
+        if t.kind != core.session.STAR && b.find_space(t.space).is_none() { forget(mut t); t.space = b.here() }
         if t.kind == core.session.STAR && (!b.has_room(t.space) || (t.space != 0 && (b.find_space(t.space).is_none() || b.jar(b.find_space(t.space) ?? 0) != t.space))) {
-            forget(t)
+            forget(mut t)
             t.kind = core.session.TAB
             t.space = b.here()
             t.home = ""
@@ -425,7 +433,7 @@ pub fn Browser.rest(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 /// Ends the page of a tab for good: what comes next begins without a past, and a pin or favorite on its own page.
 pub fn Browser.start_over(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.sleep(at)
-    forget(b.tabs[at])
+    forget(mut b.tabs[at])
     b.tabs[at].rested = false
     if b.tabs[at].kind == core.session.TAB { return }
     b.tabs[at].url = b.tabs[at].home.clone()
@@ -440,6 +448,7 @@ pub fn Browser.sleep(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     let key = b.tabs[at].key
     if !b.tabs[at].own() {
         gtkweb.Sys.view_keep(b.tabs[at].view())
+        b.tabs[at].trail = b.trail_of(b.tabs[at])
         gtkweb.Sys.view_end(b.tabs[at].view())
         b.tabs[at].rested = true
     }

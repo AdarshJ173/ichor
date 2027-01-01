@@ -9,6 +9,8 @@ pub const SPACES: u64 = 24
 /// Favorites in one grid. More than this stops being a shortcut.
 pub const STARS: u64 = 16
 pub const TINTS: u32 = 10
+/// So many closed tabs can come back after a restart.
+pub const SHUT: u64 = 25
 
 /// An open tab goes away when it is closed. A pin and a favorite stay, and only go to sleep.
 pub const TAB: u32 = 0
@@ -30,7 +32,13 @@ pub struct Entry {
     pub name: str = ""
     /// The folder a pin is in, or 0.
     pub folder: u32 = 0
+    /// The number of its way back on disk, or 0.
+    pub trail: u64 = 0
 }
+
+/// A closed tab, for Ctrl+Shift+T. Those with the same `batch` went in one go.
+@derive(std.Json)
+pub struct Shut { pub tab: Entry, pub place: u64 = 0, pub batch: u64 = 0, pub when: i64 = 0 }
 
 /// A name over pins that stand next to each other. It is there as long as it has any.
 @derive(std.Json)
@@ -63,6 +71,11 @@ pub struct Shape {
     pub space: u64 = 0
     pub pairs: Vec<Pair> = []
     pub folders: Vec<Folder> = []
+    pub closed: Vec<Shut> = []
+    /// The window, when nothing stretches it, and whether it filled the screen. 0 for the usual size.
+    pub wide: i32 = 0
+    pub tall: i32 = 0
+    pub full: bool = false
 }
 
 /// Local files, inline documents and addresses carrying user info are never auto-opened.
@@ -119,8 +132,18 @@ pub fn decode(text: str) -> Shape {
         }
         let home = if kind == TAB { "" } else if restorable(item.home) { item.home.clone() } else { item.url.clone() }
         let folder = if kind == PIN { result.folder(saved.folders, item.folder, space) } else { 0 }
-        result.tabs.push(Entry { url: item.url.clone(), title: caption(item.title), kind, space, home, name: short(item.name, 128), folder })
+        result.tabs.push(Entry { url: item.url.clone(), title: caption(item.title), kind, space, home, name: short(item.name, 128), folder, trail: result.trail(item.trail) })
     }
+    for c in saved.closed {
+        let t = c.tab
+        if result.closed.len() >= SHUT { break }
+        if !restorable(t.url) || core.address.is_own(t.url) || t.kind > STAR { continue }
+        let home = if t.kind == TAB { "" } else if restorable(t.home) { t.home.clone() } else { t.url.clone() }
+        let folder = if [f.id for f in result.folders].contains(t.folder) { t.folder } else { 0 }
+        let tab = Entry { url: t.url.clone(), title: caption(t.title), kind: t.kind, space: t.space, home, name: short(t.name, 128), folder, trail: result.trail(t.trail) }
+        result.closed.push(Shut { tab, place: std.num.min(c.place, LIMIT), batch: std.num.min(c.batch, 1_000_000_000), when: std.num.clamp(c.when, 0, LAST) })
+    }
+    if saved.wide > 0 && saved.tall > 0 { result.wide = std.num.clamp(saved.wide, 360, 16384); result.tall = std.num.clamp(saved.tall, 240, 16384); result.full = saved.full }
     for p in saved.pairs {
         if p.left >= kept.len() || p.right >= kept.len() || kept[p.left] < 0 || kept[p.right] < 0 { continue }
         let (left, right) = (kept[p.left].to_u64(), kept[p.right].to_u64())
@@ -131,6 +154,14 @@ pub fn decode(text: str) -> Shape {
     let front = result.spaces[result.space].last
     result.active = if front >= 0 { front.to_u64() } else { result.tabs.len() }
     result
+}
+
+/// A way back belongs to one tab only.
+priv fn Shape.trail(s: Shape, wanted: u64) -> u64 {
+    if wanted >= 1 << 53 { return 0 }
+    for t in s.tabs { if t.trail == wanted { return 0 } }
+    for c in s.closed { if c.tab.trail == wanted { return 0 } }
+    wanted
 }
 
 pub fn named(name: str) -> str {

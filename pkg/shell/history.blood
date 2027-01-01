@@ -25,6 +25,7 @@ pub fn Browser.forget_past(mut b: Browser, moment: i64) needs { gtkweb.Sys } {
     b.past.forget_since(moment)
     b.rewrite_past()
     b.past_changed()
+    b.forget_trails(moment, "")
 }
 
 /// The page of a tab is there: after a load, or because an app changed its own address.

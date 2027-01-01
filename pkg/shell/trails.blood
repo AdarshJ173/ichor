@@ -1,0 +1,63 @@
+/// The way back of each tab on disk, so that it is still there after a restart. The session has a number for it, and the
+/// file is only read when the tab is opened.
+namespace shell
+
+pub const TRAILS: u32 = 22
+priv const TRAILS_MS: u32 = 4000
+
+/// What stays after a restart. Somebody who keeps no history wants no list of pages on disk in another place.
+priv fn Browser.leaves_trail(b: Browser, t: Tab) -> bool {
+    !b.private_window && b.prefs.history && !t.ephemeral && !t.hushed && !t.own() && t.kind != core.session.PEEK && (b.prefs.restore || t.kind != core.session.TAB)
+}
+
+/// Somebody went on in a tab. A whole walk is written once.
+pub fn Browser.moved(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if b.tabs[at].moved || !b.leaves_trail(b.tabs[at]) { return }
+    b.tabs[at].moved = true
+    if b.trailing { return }
+    b.trailing = true
+    gtkweb.Sys.timer(TRAILS, TRAILS_MS)
+}
+
+/// Writes the way back of the tabs that moved, or of `all` that have a page.
+pub fn Browser.save_trails(mut b: Browser, all: bool) needs { gtkweb.Sys } {
+    b.trailing = false
+    for i in 0..b.tabs.len() {
+        if !b.tabs[i].live || !(all || b.tabs[i].moved) { continue }
+        b.tabs[i].moved = false
+        if b.leaves_trail(b.tabs[i]) { b.tabs[i].trail = b.trail_of(b.tabs[i]) }
+    }
+}
+
+/// Writes the way back of a tab whose page is about to end. Returns the number for it.
+pub fn Browser.trail_of(mut b: Browser, t: Tab) -> u64 needs { gtkweb.Sys } {
+    if !b.leaves_trail(t) { return t.trail }
+    let now = gtkweb.Sys.trail_save(t.view(), t.trail)
+    if now != t.trail { b.changed() }
+    now
+}
+
+/// Only what some tab still points at stays on disk.
+pub fn Browser.sweep_trails(mut b: Browser) needs { gtkweb.Sys } {
+    if b.private_window { return }
+    for t in mut b.tabs { if t.trail != 0 && !(b.prefs.history && (b.prefs.restore || t.kind != core.session.TAB)) { t.trail = 0 } }
+    let used = ["${t.trail}" for t in b.tabs if t.trail != 0]
+    if b.keeps_closed() { for c in b.closed { if c.tab.trail != 0 { used.push("${c.tab.trail}") } } }
+    gtkweb.Sys.trail_sweep(std.text.join(used, "\n"))
+}
+
+pub fn Browser.keeps_closed(b: Browser) -> bool { b.prefs.restore && b.prefs.history && !b.private_window }
+
+/// The history goes, from a moment on, or one `page` of it. The open tabs can still go back until Ichor ends, but leave nothing on disk any more.
+pub fn Browser.forget_trails(mut b: Browser, moment: i64, page: str) needs { gtkweb.Sys } {
+    for t in mut b.tabs { t.hushed = true; t.trail = 0 }
+    let i: u64 = 0
+    while i < b.closed.len() {
+        if b.closed[i].when < moment && (page.is_empty() || core.history.page_of(b.closed[i].tab.url) != page) { b.closed[i].tab.trail = 0; i += 1; continue }
+        let gone = b.closed.remove(i) catch { NotFound { .. } => { break } }
+        let t = move gone.tab
+        forget(mut t)
+    }
+    b.sweep_trails()
+    b.changed()
+}

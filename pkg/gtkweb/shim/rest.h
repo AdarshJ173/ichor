@@ -1,6 +1,8 @@
 // What a page was up to: where its tab had been before, and how far down it was. Kept while the tab sleeps or is closed.
 static GHashTable *kept;  // the number of the view -> its serialized state
 
+#include "trail.h"
+
 void ic_view_keep(uint32_t id) {
     WebKitWebView *v = VIEW(id);
     if (!v || !webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(v))) return;
@@ -14,16 +16,20 @@ void ic_view_keep(uint32_t id) {
 
 void ic_view_forget(uint32_t id) { if (kept) g_hash_table_remove(kept, DATA(id)); }
 
-// Takes a new view to where the old one was. 0 when nothing is known about that.
-int32_t ic_view_resume(uint32_t id) {
+// Takes a new view to where the old one was: one from this run, or the way back on disk, which must lead to this address. 0
+// when nothing is known about that.
+int32_t ic_view_resume(uint32_t id, uint64_t trail, const uint8_t *url, size_t n) {
     WebKitWebView *v = VIEW(id);
-    GBytes *bytes = kept && v ? g_hash_table_lookup(kept, DATA(id)) : NULL;
+    g_autofree char *wanted = DUP(url, n);
+    GBytes *fresh = kept && v ? g_hash_table_lookup(kept, DATA(id)) : NULL;
+    g_autoptr(GBytes) bytes = fresh ? g_bytes_ref(fresh) : v ? read_trail(trail) : NULL;
     WebKitWebViewSessionState *state = bytes ? webkit_web_view_session_state_new(bytes) : NULL;
     ic_view_forget(id);
     if (!state) return 0;
     webkit_web_view_restore_session_state(v, state);
     webkit_web_view_session_state_unref(state);
     WebKitBackForwardListItem *here = webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(v));
+    if (!fresh && here && g_strcmp0(webkit_back_forward_list_item_get_uri(here), wanted)) return 0;
     g_object_set_data(G_OBJECT(v), "ic-resumed", here);
     if (here) webkit_web_view_go_to_back_forward_list_item(v, here);
     return here != NULL;

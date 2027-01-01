@@ -100,6 +100,7 @@ pub fn Browser.past_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     let url = b.past_rows[row].clone()
     if shell.ids.past_part(id) == shell.ids.PAST_ROW { b.open(url, true); return }
     b.past.forget(url)
+    b.forget_trails(core.session.LAST, url)
     b.rewrite_past()
     b.draw_past()
 }

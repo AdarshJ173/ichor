@@ -5,6 +5,8 @@ pub struct Browser {
     /// Every tab of every space, favorites and pins too. Within a section, the order here is the order on screen.
     pub tabs: Vec<Tab> = []
     pub closed: Vec<Closed> = []
+    /// The ways back are about to be written.
+    pub trailing: bool = false
     pub spaces: Vec<Space> = []
     /// Which space is in front.
     pub space: u64 = 0
@@ -413,6 +415,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
         ROOM => b.more_room()
         LATE => b.ai_late()
         VISITS => b.save_visits()
+        TRAILS => b.save_trails(false)
         _ => ()
     }
 }
@@ -422,9 +425,12 @@ pub fn Browser.finish(mut b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.voice_cancel()
     b.stop_files()
     b.note_share()
+    b.save_trails(true)
+    b.dirty = true  // The window may have another size now.
     b.flush()
     b.save_visits()
     b.todo_flush()
+    gtkweb.Sys.trail_finish()
 }
 
 priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
@@ -534,6 +540,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         gtkweb.EV_URI => {
             if text.is_empty() || !b.tabs[at].live { return }
             b.tabs[at].url = text.clone()
+            b.moved(at)
             shell.chrome.settle(b.tabs[at])
             if front { b.location() }
             if !b.tabs[at].ephemeral { b.changed() }
@@ -549,6 +556,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
             if ev.a == gtkweb.LOAD_FINISHED && !b.tabs[at].failed { gtkweb.Sys.view_read(ev.id, 0, ARTICLE) }
             if ev.a == gtkweb.LOAD_FINISHED && !b.tabs[at].failed && !b.tabs[at].titled && b.tabs[at].arrived { b.call_page(at, core.session.caption(core.downloads.page_name(b.tabs[at].url))) }
             if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].titled = false; b.tabs[at].article = false; b.tabs[at].reading = false; b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut(); b.login_away() }; b.drop_wants(key, false); b.size_up(at); b.landed(at) }
+            if ev.a == gtkweb.LOAD_FINISHED { b.moved(at) }
             shell.chrome.busy(key, b.tabs[at].loading)
             if front { b.location() }
             b.ai_load(key, ev.a)

@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:37 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:45 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -230,8 +230,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] Zoom belongs to the site and lasts, Ctrl and the wheel zoom
 - [x] The mouse's back and forward buttons
 - [x] Developer tools: F12 and "Inspect". Today Ctrl+Shift+I opens GTK's own debugger
-- [ ] After a restart: the way back, closed tabs, the window's size
-  - How: `ic_view_keep` (`rest.h`) already packs the way back into bytes. Write them to a file for each tab at the end
+- [x] After a restart: the way back, closed tabs, the window's size
 - [x] Shortcuts people know: Alt+D, F6, Ctrl+K, Ctrl+F4, Ctrl+F5, Ctrl+Shift+Delete, Escape stops loading
 - [x] A PDF, a picture or a text file gets its own name as the title
 - [x] Medium-sized downloads no longer ask for a few bytes at a time. The engine's speed estimate is used immediately, and splitting keeps at least 64 KiB on each side.
@@ -314,7 +313,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 18:37 | *this one* | `on_certificate` in `trouble.h` decides inside the engine's callback (later would add a step to the way back), `core.preferences.may_vouch` has the last word. Pinned by host, port and SHA-256. `tries_again` in `links.h`: a reload that changes the process counted as a new visit, for every failed page on another site |
+| 18:45 | *this one* | `trail.h`, `trails.blood`: one file a tab in `trails/`, read when the tab is opened, written on a thread of its own. Form data and typed words are taken out first, and an unknown format is never written. 25 closed tabs. All of it goes with the history. Known gap, older than this: the engine loses `history.state` of a restored tab (also after Ctrl+Shift+T), though it is in the saved data |
+| 18:37 | `40fda72` | `on_certificate` in `trouble.h` decides inside the engine's callback (later would add a step to the way back), `core.preferences.may_vouch` has the last word. Pinned by host, port and SHA-256. `tries_again` in `links.h`: a reload that changes the process counted as a new visit, for every failed page on another site |
 | 18:28 | `94a11c3` | `pdf.h` and `viewer` in `blocker/extension.c` (run `tools/filters.sh` after a change there). Ichor's find bar asks the engine's PDF viewer, the printer gets the bytes that came: the test compares them |
 | 18:23 | `4e296c5` | The engine's own tools, below the page. Switched on at the first use only, so no page pays for them before. Checked with the repaired engine as well |
 | 18:21 | `0c7bc9f` | Zoom per site (`sizes` in the preferences, `ui/wheel.js`), private tabs leave nothing. Shortcuts of `6fa596b` are in. Two tests were races on a busy computer and had nothing to do with the changes: `parallel.py` clicked on a file that was already done, `names.py` pressed Escape before the load had begun (3 of 6 failed with the version before, too) |

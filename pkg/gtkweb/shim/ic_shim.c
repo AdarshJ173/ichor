@@ -343,6 +343,22 @@ void ic_window_chord(uint32_t key, uint32_t mods, int32_t on) {
     else g_hash_table_remove(chords, CHORD(key, mods));
 }
 
+// How wide (0) and tall (1) the window is when nothing stretches it, and whether it fills the screen (2).
+int32_t ic_window_size(uint32_t id, int32_t which) {
+    GtkWidget *w = WIDGET(id);
+    int size[2] = {0, 0};
+    if (!w) return 0;
+    gtk_window_get_default_size(GTK_WINDOW(w), &size[0], &size[1]);
+    return which == 2 ? gtk_window_is_maximized(GTK_WINDOW(w)) : size[which & 1];
+}
+
+void ic_window_shape(uint32_t id, int32_t width, int32_t height, int32_t full) {
+    GtkWidget *w = WIDGET(id);
+    if (!w) return;
+    gtk_window_set_default_size(GTK_WINDOW(w), width, height);
+    if (full) gtk_window_maximize(GTK_WINDOW(w));
+}
+
 void ic_window_present(uint32_t id) {
     GtkWidget *w = WIDGET(id);
     if (w && GTK_IS_WINDOW(w)) gtk_window_present(GTK_WINDOW(w));
