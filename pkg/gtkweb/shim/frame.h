@@ -360,6 +360,8 @@ void ic_fullscreen(void) {
     else gtk_window_fullscreen(window);
 }
 
+#include "pdf.h"
+
 static gboolean choosing_printer;
 
 static void on_print_failed(WebKitPrintOperation *job, GError *why, gpointer data) {
@@ -373,6 +375,7 @@ static void on_printer(GObject *dialog, GAsyncResult *r, gpointer view) {
     g_autoptr(GtkPrintSetup) how = gtk_print_dialog_setup_finish(GTK_PRINT_DIALOG(dialog), r, NULL);
     choosing_printer = FALSE;
     if (!how) return;
+    if (is_pdf(web)) { print_pdf(web, GTK_PRINT_DIALOG(dialog), how); return; }
     WebKitPrintOperation *job = webkit_print_operation_new(web);
     webkit_print_operation_set_print_settings(job, gtk_print_setup_get_print_settings(how));
     webkit_print_operation_set_page_setup(job, gtk_print_setup_get_page_setup(how));

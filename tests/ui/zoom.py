@@ -70,6 +70,8 @@ if __name__ == "__main__":
             shows(120)
             assert b.eval("scrollY") == 0, b.eval("scrollY")
             go(one + "/frame", "frame")
+            b.until("the page in the frame", lambda _: b.eval("frames[0].document.readyState + frames[0].document.title") == "completeplain")
+            time.sleep(.3)
             turn(-1)
             shows(130)
             # A map has its own use for it.

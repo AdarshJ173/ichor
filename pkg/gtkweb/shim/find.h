@@ -13,13 +13,14 @@ static void on_missed(WebKitFindController *f, gpointer id) {
 void ic_find(uint32_t id, const uint8_t *text, size_t n, int32_t step) {
     WebKitWebView *web = VIEW(id);
     if (!web) return;
+    g_autofree char *words = DUP(text, n);
+    if (find_in_pdf(web, words, step)) return;
     WebKitFindController *f = webkit_web_view_get_find_controller(web);
     if (!g_object_get_data(G_OBJECT(f), "ic-wired")) {
         g_object_set_data(G_OBJECT(f), "ic-wired", f);
         g_signal_connect(f, "found-text", G_CALLBACK(on_found), DATA(id));
         g_signal_connect(f, "failed-to-find-text", G_CALLBACK(on_missed), DATA(id));
     }
-    g_autofree char *words = DUP(text, n);
     if (!n) webkit_find_controller_search_finish(f);
     else if (step > 0) webkit_find_controller_search_next(f);
     else if (step < 0) webkit_find_controller_search_previous(f);

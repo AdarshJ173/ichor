@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:23 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:28 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -225,8 +225,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **Files dropped on a page never arrive** (mail attachments, chats). Also Ctrl+V of a copied file. The fault is in WebKitGTK
 - [x] **Closing a tab or quitting throws typed text away** without asking, even when the page asks to be asked
 - [x] **Ichor takes keys that web apps need:** Ctrl+B, Ctrl+S, Ctrl+M, F2 and more. The page should get them first
-- [ ] **PDF:** Ctrl+P prints one cut-off picture, Ctrl+F doesn't find words on pages that are not drawn yet
-  - How: for `application/pdf` leave Ctrl+P to the viewer, and send the search to it with `PDFViewerApplication.eventBus.dispatch('find', …)` from the page module
+- [x] **PDF:** Ctrl+P prints one cut-off picture, Ctrl+F doesn't find words on pages that are not drawn yet
 - [ ] **Devices at home** with their own certificate (router, NAS, printer) can't be opened. "Open anyway", only for local addresses
   - How: `load-failed-with-tls-errors`, then `webkit_network_session_allow_tls_certificate_for_host`. The check for local addresses is in `no_https`
 - [x] Zoom belongs to the site and lasts, Ctrl and the wheel zoom
@@ -235,7 +234,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [ ] After a restart: the way back, closed tabs, the window's size
   - How: `ic_view_keep` (`rest.h`) already packs the way back into bytes. Write them to a file for each tab at the end
 - [x] Shortcuts people know: Alt+D, F6, Ctrl+K, Ctrl+F4, Ctrl+F5, Ctrl+Shift+Delete, Escape stops loading
-- [ ] A PDF, a picture or a text file gets its own name as the title
+- [x] A PDF, a picture or a text file gets its own name as the title
 - [x] Medium-sized downloads no longer ask for a few bytes at a time. The engine's speed estimate is used immediately, and splitting keeps at least 64 KiB on each side.
 - [ ] Spell checking. Also needs `hunspell` and a dictionary on the computer
 - [ ] "Open in another browser", for protected video and passkeys, which WebKitGTK doesn't have
@@ -316,7 +315,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 18:23 | *this one* | The engine's own tools, below the page. Switched on at the first use only, so no page pays for them before. Checked with the repaired engine as well |
+| 18:28 | *this one* | `pdf.h` and `viewer` in `blocker/extension.c` (run `tools/filters.sh` after a change there). Ichor's find bar asks the engine's PDF viewer, the printer gets the bytes that came: the test compares them |
+| 18:23 | `4e296c5` | The engine's own tools, below the page. Switched on at the first use only, so no page pays for them before. Checked with the repaired engine as well |
 | 18:21 | `0c7bc9f` | Zoom per site (`sizes` in the preferences, `ui/wheel.js`), private tabs leave nothing. Shortcuts of `6fa596b` are in. Two tests were races on a busy computer and had nothing to do with the changes: `parallel.py` clicked on a file that was already done, `names.py` pressed Escape before the load had begun (3 of 6 failed with the version before, too) |
 | 18:16 | `6fa596b` | Alt+D, F6, Ctrl+K, Ctrl+N, Ctrl+F4, Ctrl+F5 and Ctrl+Shift+Delete do what people know, Escape stops loading, and the mouse goes back and forward |
 | 18:13 | `2e711dd` | Instagram Reels work for the owner. The test sign-in is deleted. `parallel.py`: each test starts from an empty profile, so GStreamer made its list of plugins at the first file (0.3 s, 0.9 s with six tests at once), and by then too little was left to split. 72 of 72 split now, 66 of 72 before. The keys had nothing to do with it. Seven test files also waited 5 s because they plugged in the keyboard late |

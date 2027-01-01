@@ -85,6 +85,14 @@ priv fn tame(text: str) -> str {
     out.trim_bytes({ b => b == '.' || b == ' ' })
 }
 
+/// What to call a page that doesn't say: the name of the file it is, or else its address.
+pub fn page_name(url: str) -> str {
+    let name = tame(from_address(url))
+    if ending(name) > 0 && ending(name) < name.len() { return name }
+    let bare = if url.starts_with("https://") { url[8..].clone() } else if url.starts_with("http://") { url[7..].clone() } else { url.clone() }
+    if bare.ends_with("/") { bare[0..bare.len() - 1].clone() } else { bare }
+}
+
 /// The last part of a web address, for files that come without a name.
 priv fn from_address(url: str) -> str {
     let start: u64 = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { return "" }

@@ -305,6 +305,16 @@ pub fn Browser.act(mut b: Browser, what: i32) needs { gtkweb.Sys } {
     gtkweb.Sys.view_do(b.tabs[i].view(), what)
 }
 
+/// The page in a tab has this name now.
+priv fn Browser.call_page(mut b: Browser, at: u64, title: str) needs { gtkweb.Sys } {
+    b.tabs[at].title = title.clone()
+    if b.tabs[at].url == b.tabs[at].home { b.tabs[at].home_title = b.tabs[at].title.clone() }
+    b.titled(at)
+    shell.chrome.name(b.tabs[at].key, b.tabs[at].label())
+    if b.tabs[at].key == b.shown { gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].label()) }
+    if !b.tabs[at].ephemeral { b.changed() }
+}
+
 /// One event from GTK or WebKit.
 pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb.Sys } {
     match ev.kind {
@@ -518,12 +528,8 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         gtkweb.EV_FOUND => { if front { b.find_count(ev.a) } }
         gtkweb.EV_TITLE => {
             if text.is_empty() { return }
-            b.tabs[at].title = core.session.caption(text)
-            if b.tabs[at].url == b.tabs[at].home { b.tabs[at].home_title = b.tabs[at].title.clone() }
-            b.titled(at)
-            shell.chrome.name(key, b.tabs[at].label())
-            if front { gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].label()) }
-            if !b.tabs[at].ephemeral { b.changed() }
+            b.tabs[at].titled = true
+            b.call_page(at, core.session.caption(text))
         }
         gtkweb.EV_URI => {
             if text.is_empty() || !b.tabs[at].live { return }
@@ -541,7 +547,8 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         gtkweb.EV_LOAD => {
             b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
             if ev.a == gtkweb.LOAD_FINISHED && !b.tabs[at].failed { gtkweb.Sys.view_read(ev.id, 0, ARTICLE) }
-            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].article = false; b.tabs[at].reading = false; b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut(); b.login_away() }; b.drop_wants(key, false); b.size_up(at); b.landed(at) }
+            if ev.a == gtkweb.LOAD_FINISHED && !b.tabs[at].failed && !b.tabs[at].titled && b.tabs[at].arrived { b.call_page(at, core.session.caption(core.downloads.page_name(b.tabs[at].url))) }
+            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].titled = false; b.tabs[at].article = false; b.tabs[at].reading = false; b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut(); b.login_away() }; b.drop_wants(key, false); b.size_up(at); b.landed(at) }
             shell.chrome.busy(key, b.tabs[at].loading)
             if front { b.location() }
             b.ai_load(key, ev.a)

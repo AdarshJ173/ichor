@@ -28,6 +28,8 @@ pub struct Tab {
     pub uses: u32 = 0
     pub paused: bool = false
     /// Percent, or 0 for the usual size.
+    /// The page in it has said what it is called.
+    pub titled: bool = false
     /// The size of a private tab or a file, in percent, or 0. All others belong to the site, see `core.preferences.Size`.
     pub zoom: i32 = 0
     /// Monotonic milliseconds when it left the front. The test driver can move this before boot.

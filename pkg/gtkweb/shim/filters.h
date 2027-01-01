@@ -81,6 +81,8 @@ void ic_protect(uint32_t id) {
     tell_page(web);
 }
 
+static guint pages_printed;  // since the person last did something, see bars.h
+
 static gboolean on_filter_message(WebKitWebView *view, WebKitUserMessage *msg, gpointer data) {
     GVariant *v = webkit_user_message_get_parameters(msg);
     if (!v || !g_variant_is_of_type(v, G_VARIANT_TYPE_UINT32)) return FALSE;
@@ -93,6 +95,13 @@ static gboolean on_filter_message(WebKitWebView *view, WebKitUserMessage *msg, g
         if ((let_through && *let_through) || (call_sites && *call_sites)) tell_page(view);
     } else if (!strcmp(name, "ichor-count")) {
         g_object_set_data(G_OBJECT(view), "ic-blocked", GUINT_TO_POINTER(value));
+    } else if (!strcmp(name, "ichor-found")) {
+        push(EV_FOUND, ID(data), value, 0, NULL);
+        return TRUE;
+    } else if (!strcmp(name, "ichor-print")) {
+        // The printer in the bar of the PDF viewer.
+        if (gtk_widget_get_mapped(GTK_WIDGET(view)) && !pages_printed++) push(EV_KEY, 0, 'p', GDK_CONTROL_MASK, NULL);
+        return TRUE;
     } else return FALSE;
     push(EV_FILTER, ID(data), value, 0, NULL);
     return TRUE;

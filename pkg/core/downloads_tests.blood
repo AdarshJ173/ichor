@@ -71,3 +71,10 @@ test "the saved list is checked like anything else from disk" {
     let kept = decode(std.json.encode(many))
     assert kept.len() == LIMIT && kept[0].name == "5.txt"
 }
+
+test "a page without a title is called by its file or its address" {
+    assert page_name("https://x.example/a/My%20trip.pdf?dl=1#page=3") == "My trip.pdf"
+    assert page_name("http://127.0.0.1:8000/notes.txt") == "notes.txt"
+    assert page_name("https://x.example/a/b/") == "x.example/a/b" && page_name("https://x.example/") == "x.example"
+    assert page_name("https://x.example/.env") == "x.example/.env"
+}

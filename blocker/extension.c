@@ -138,9 +138,42 @@ static void take(char ***list, const char *lines) {
     *list = *lines ? g_strsplit(lines, "\n", -1) : NULL;
 }
 
+// The engine's PDF viewer, when a PDF is the whole page. Ichor's own find bar searches in it, and its printer button asks
+// Ichor, which prints the file itself. It gets the keys at once, so the arrows move the pages without a click.
+static const char viewer[] =
+    "(say => { if (window.parent !== window.top) return; const ours = () => say(-1);"
+    " Object.defineProperty(window, 'print', { get: () => ours, set() {} });"
+    " addEventListener('load', () => window.focus());"
+    " let bus; return (words, step) => { if (!bus) { if (!(bus = window.PDFViewerApplication?.eventBus)) return;"
+    " bus.on('updatefindmatchescount', e => say(e.matchesCount.total));"
+    " bus.on('updatefindcontrolstate', e => { if (e.state !== 3) say(e.matchesCount.total); }); }"
+    " if (!words) bus.dispatch('findbarclose', { source: window });"
+    " else bus.dispatch('find', { source: window, type: step ? 'again' : '', query: words, caseSensitive: false, entireWord: false,"
+    " highlightAll: true, findPrevious: step < 0, matchDiacritics: false }); }; })";
+
+static void viewer_says(int n, gpointer page) { report(page, n < 0 ? "ichor-print" : "ichor-found", (guint)MAX(n, 0)); }
+
+static void meet_viewer(WebKitWebPage *page, JSCContext *ctx) {
+    g_autoptr(JSCValue) make = jsc_context_evaluate(ctx, viewer, sizeof viewer - 1);
+    g_autoptr(JSCValue) say = jsc_value_new_function(ctx, "say", G_CALLBACK(viewer_says), g_object_ref(page), g_object_unref, G_TYPE_NONE, 1, G_TYPE_INT);
+    JSCValue *find = jsc_value_function_call(make, JSC_TYPE_VALUE, say, G_TYPE_NONE);
+    if (jsc_value_is_function(find)) g_object_set_data_full(G_OBJECT(page), "ichor-viewer", find, g_object_unref);
+    else g_object_unref(find);
+}
+
 static gboolean on_message(WebKitWebPage *page, WebKitUserMessage *msg, gpointer data) {
-    (void)page; (void)data;
+    (void)data;
     const char *name = webkit_user_message_get_name(msg);
+    JSCValue *find = g_object_get_data(G_OBJECT(page), "ichor-viewer");
+    if (!strcmp(name, "ichor-find")) {
+        const char *words;
+        int step;
+        GVariant *asked = webkit_user_message_get_parameters(msg);
+        if (!find || !asked || !g_variant_is_of_type(asked, G_VARIANT_TYPE("(si)"))) return FALSE;
+        g_variant_get(asked, "(&si)", &words, &step);
+        g_autoptr(JSCValue) done = jsc_value_function_call(find, G_TYPE_STRING, words, G_TYPE_INT, step, G_TYPE_NONE);
+        return TRUE;
+    }
     char ***list = !strcmp(name, "ichor-open") ? &open_hosts : !strcmp(name, "ichor-calls") ? &call_sites : NULL;
     GVariant *param = webkit_user_message_get_parameters(msg);
     if (!list || !param || !g_variant_is_of_type(param, G_VARIANT_TYPE_STRING)) return FALSE;
@@ -191,8 +224,12 @@ static gboolean is_tube(const char *url) {
 
 static void new_window(WebKitScriptWorld *scope, WebKitWebPage *page, WebKitFrame *frame, gpointer unused) {
     (void)unused;
-    if (webkit_frame_is_main_frame(frame)) g_object_set_data_full(G_OBJECT(page), "ichor-main", g_object_ref(frame), g_object_unref);
+    if (webkit_frame_is_main_frame(frame)) {
+        g_object_set_data_full(G_OBJECT(page), "ichor-main", g_object_ref(frame), g_object_unref);
+        g_object_set_data(G_OBJECT(page), "ichor-viewer", NULL);
+    }
     g_autoptr(JSCContext) ctx = webkit_frame_get_js_context_for_script_world(frame, scope);
+    if (g_str_has_prefix(webkit_frame_get_uri(frame) ? webkit_frame_get_uri(frame) : "", "webkit-pdfjs-viewer://")) { meet_viewer(page, ctx); return; }
     g_autoptr(JSCValue) guard = jsc_context_evaluate(ctx, shy, sizeof shy - 1);
     g_autoptr(JSCValue) may = jsc_value_new_function(ctx, "may", G_CALLBACK(may_call), g_object_ref(page), g_object_unref, G_TYPE_BOOLEAN, 0);
     g_autoptr(JSCValue) done = jsc_value_function_call(guard, JSC_TYPE_VALUE, may, G_TYPE_NONE);
