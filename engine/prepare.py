@@ -178,6 +178,30 @@ edit("WebCore/html/MediaElementSession.cpp", "212620036b5cca8868ec5365c7e8e8e7f5
         && document->mediaState().contains(MediaProducerMediaState::HasUserInteractedWithMediaElement);
 """ + audio_check.replace("if (", "if (!continuingVideo && ")))
 
+# One picture a decoder can't show ended the whole video: WebKit allows no
+# error at all. Graphics cards refuse pictures that refer to one that was lost
+# in a seek or a change of quality, and Instagram then says "we're having
+# trouble with playing this video". Skip them, as GStreamer does by itself and
+# the software decoder always did. One lost picture takes all with it that build
+# on it, until the next whole one, which can be 300 later. A decoder that only
+# fails gets through 600 in a moment, and then the video still ends.
+edit("WebCore/platform/graphics/gstreamer/MediaPlayerPrivateGStreamer.cpp",
+     "12d119807b1578bb23ec5d8b63b91085ad538cb46de358c6ceb204693fd473d8",
+     ('g_object_set(decoder, "max-errors", 0, nullptr);', 'g_object_set(decoder, "max-errors", 600, nullptr);'))
+
+# A jump inside a video that still loads could stop its page for good, see flush.h.
+mse = "WebCore/platform/graphics/gstreamer/mse/"
+changes[source / mse / "IchorFlush.h"] = (here / "flush.h").read_bytes()
+edit(mse + "WebKitMediaSourceGStreamer.cpp",
+     "c779875f90c1513b5c37554ef66b1758c2a3de44d3a905691cd43edeac7d08ab",
+     ('#include "WebKitMediaSourceGStreamer.h"\n', '#include "WebKitMediaSourceGStreamer.h"\n\n#include "IchorFlush.h"\n'),
+     ("""        gst_pad_push_event(stream->pad.get(), gst_event_new_flush_start());
+""", """        auto ichorKind = stream->track->type() == GStreamerTrackType::Video ? "video" : stream->track->type() == GStreamerTrackType::Audio ? "audio" : nullptr;
+        auto ichorFlush = IchorFlush::start(GST_ELEMENT_CAST(stream->source), ichorKind);
+        gst_pad_push_event(stream->pad.get(), gst_event_new_flush_start());
+        ichorFlush->finish();
+"""))
+
 # Files from another program. WebKitGTK hides dropped and copied files from
 # every page (webkit.org/b/271957), because a page can name a file itself, put
 # the name on the clipboard or in a drag, and read it after the next paste.

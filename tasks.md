@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:42 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 15:06 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Find why Instagram Reels fail when signed in. The owner signs in to a separate test profile, then the real feed can be measured |
+| Resume here | Install this version, then the owner tries Instagram Reels and Claude artifacts. After that the first open point of [To do](#to-do) |
 | Installed | `a5217fa`, since 14:41 on 1 January. Quit Ichor completely and open it again after an install |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -22,7 +22,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 | Problem | Cause | State |
 |---|---|---|
 | Claude artifacts don't show on the Claude website | The artifact's frame never got its sign-in cookie, because the engine blocks all cookies of embedded sites | Fixed in our repaired engine: embedded sites get their own cookies, separate for each site they are embedded in. Works on test pages. **Not yet tried with a real sign-in** |
-| Instagram Reels lag and some show a player error | **Not found yet. The owner saw it again on 1 January, 14:31, signed in, with `e9232ab`:** "Sorry, we're having trouble with playing this video", the page stuck, fans at full speed. The page's process still hung 8 s after Ichor was closed | **Open, comes first.** Ruled out by measurement: NVIDIA decoding (the AMD chip does it), a busy graphics chip (five feeds at once are fine), the switch from 360p to 720p and HE-AAC sound (`tests/engine/reels.py`), single public Reels without a sign-in (play fine), the memory limit per page (3 GB, Ichor had 1.3). Left: whatever only happens signed in. `SourceBuffer.changeType` is off in WebKitGTK and on in Chrome, not proven to matter |
+| Instagram Reels lag and some show a player error | **Two faults, both in the engine, both measured on the owner's signed-in feed.** 1. *The page froze for good.* Instagram builds up to 15 players at once and jumps in each while it still loads. For a jump, WebKit's main thread empties the pipeline and waits for GStreamer's queue thread. That one was parked inside `playsink`, which holds the first track until the second is there, and the second only comes through the main thread. 2. *Videos died.* The graphics chip refuses a picture now and then, mostly the first one after a jump (`frame_num 2, poc 4`), and WebKit ended the video at the first refusal | **Repaired**, in `engine/flush.h` and in the `max-errors` edit of `engine/prepare.py`. Ichor also allows itself 65,536 open files now, a feed with 15 players used over 1,080 and a desktop allows 1,024. Signed-in feed, hidden window: 15 of 15 and then 22 of 22 Reels played, about 29 pictures per second, slowest answer of the page 150 ms. Before: about 8 of 22 failed, or the page froze. `tests/engine/crowd.py` does the same offline and froze the old engine every time. **Not yet confirmed by the owner in the installed version.** Why the chip refuses those pictures is unknown, they are skipped |
 
 After an install: quit Ichor completely, open it again.
 
@@ -94,6 +94,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 | All click tests | `JOBS=7 tools/test-ui.sh` | about a minute |
 | One of them, with its output | `tools/headless.sh python3 tests/ui/links.py` | |
 | Engine tests | `tools/test-engine.sh` after building the driver and matching libraries. Checks both processes actually loaded them | |
+| A page that froze | `STACKS=1 ROUND=400 tools/headless.sh tools/test-sound.sh python3 tests/engine/crowd.py` with `ICHOR_TEST_BINARY` set prints what every thread of the frozen page does. `STACKS=file.py` runs that gdb script on it instead. To find who holds a lock, read its third number: that is the owner's thread as the sandbox counts it, `NSpid` in `/proc/PID/task/*/status` translates it. `ENGINE_LOG=file GST_DEBUG=2` keeps the engine's own messages | Only a program above the page may look into it, so the test starts Ichor from a child |
 | **Check a commit and move `main` to it** | `JOBS=7 tools/land.sh` | about 70 s |
 | Blocker, only after a change in `blocker/` | `tools/filters.sh` | |
 | **Commit, with this file brought up to date** | `tools/ship.py "what is better" FILES… --tick "part of a point" --now "what is next"` | a second |
@@ -294,12 +295,14 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 
 ## 7. Built, but never tested for real
 
-- [ ] Claude artifacts and Instagram Reels while signed in, with the installed version
+- [ ] Claude artifacts while signed in, with the installed version
+- [ ] Instagram Reels in the installed version, by the owner. The same engine was measured on the signed-in feed in a hidden window
 - [ ] A real video call with camera, microphone and screen
 - [ ] YouTube while signed in
 - [ ] Saving passwords on real public sites, and with a locked keyring
 - [ ] Link preview on real public sites
 - [ ] Start time on the real desktop. All start times come from the hidden test screen
+- [ ] Why the AMD graphics chip refuses some pictures right after a jump (`vaEndPicture: operation failed`). They are skipped now, which costs a few pictures. Not reproduced offline
 
 ## 8. Only if you want them
 
@@ -316,7 +319,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 14:42 | *this one* | Installed `a5217fa`. Instagram Reels still fail for the owner when signed in. Five possible causes ruled out by measurement, see the table at the top. New test `tests/engine/reels.py` has the shape real Reels have |
+| 15:06 | *this one* | Instagram Reels play: a jump in a video that still loads no longer freezes the page, and one refused picture no longer ends a video |
+| 14:42 | `049da8b` | Installed `a5217fa`. Instagram Reels still fail for the owner when signed in. Five possible causes ruled out by measurement, see the table at the top. New test `tests/engine/reels.py` has the shape real Reels have |
 | 14:32 | `a5217fa` | WebKitGTK hides dropped and copied files from every page, because a page could name a file itself. The repaired engine lets through only files of another program, grants exactly these, and waits for the grant. Eight hostile tries (own drag, own clipboard, marks of Chrome, Firefox and WebKit) got nothing. After one mouse move on a long page the window drew for over 5 s, now for 1 s. New: `engine/files.h`, `engine/again.sh`, test `dropped` |
 | 14:32 | `608227f` | Closing a tab, closing all, quitting and the AI ask first when a page says that something isn't saved. Every other page still closes at once (31 ms), one that hangs after 52 ms, or after a question when something was typed in it. New: `parting.blood`, `part.h`, test `parting` |
 | 14:21 | `21aef0d` | `TypeError: undefined is not a function`, `std::vector`, `/etc/fstab noauto` and a pasted error of several lines are searches now. File names, script addresses and other programs' addresses still never reach a search service, also with a blank in them |

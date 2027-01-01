@@ -45,7 +45,7 @@ for lib in libwebkitgtk-6.0.so.4 libjavascriptcoregtk-6.0.so.1; do
     "${STRIP:-strip}" --strip-unneeded "$stage/$lib"
 done
 engine/system.sh | cmp - "$stage/system"
-sha256sum engine/prepare.py engine/partitions.h engine/display.h engine/files.h engine/build.sh engine/system.sh >"$stage/inputs"
+sha256sum engine/prepare.py engine/partitions.h engine/display.h engine/files.h engine/flush.h engine/build.sh engine/system.sh >"$stage/inputs"
 if [[ -d $work/ready ]]; then mv "$work/ready" "$stage/previous"; fi
 mv -T "$stage" "$work/ready"
 rm -rf -- "$work/ready/previous"

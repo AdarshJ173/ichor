@@ -9,7 +9,7 @@ stage=$(mktemp -d "$PWD/build/.test-engine.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 engine/stage.sh build/ichor-driven "$stage"
 cp -a build/extensions "$stage/"
-unset ICHOR_HOME CLIPS FEED_NOFILE TRACE STAGGER
+unset ICHOR_HOME CLIPS FEED_NOFILE TRACE STAGGER STACKS ROUND ROUNDS ENGINE_LOG
 export ICHOR_TEST_BINARY="$stage/ichor" ICHOR_EXPECT_ENGINE="$stage/engine"
 
 # Run one media workload at a time so its peak resource readings are useful.
@@ -22,4 +22,7 @@ for test in playlist formats streams feed; do
 done
 STAGGER=1 CLIPS=15 timeout 90 tools/headless.sh tools/test-sound.sh python3 tests/engine/feed.py
 CLIPS=12 timeout 90 tools/headless.sh tools/test-sound.sh python3 tests/engine/reels.py
+for pause in 400 900; do
+    ROUND=$pause ROUNDS=6 timeout 60 tools/headless.sh tools/test-sound.sh python3 tests/engine/crowd.py
+done
 echo "Bundled engine checks passed"

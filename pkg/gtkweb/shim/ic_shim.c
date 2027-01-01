@@ -11,6 +11,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include "search/shim.h"
 #include "protection.h"
@@ -145,8 +146,17 @@ static void put(uint32_t id, gpointer object) {
 #include "card.h"
 #include "start.h"
 
+// A desktop lets a program open 1024 files at first. A page with a feed of videos needs more, and its videos fail without.
+static void allow_many_files(void) {
+    struct rlimit files;
+    if (getrlimit(RLIMIT_NOFILE, &files) || files.rlim_cur >= 65536) return;
+    files.rlim_cur = MIN(files.rlim_max, 65536);
+    setrlimit(RLIMIT_NOFILE, &files);
+}
+
 int32_t ic_init(void) {
     if (g_objects) return 1;
+    allow_many_files();
     // Once there are threads, the kernel makes a program wait 10 ms for the room to open a 65th file. Now it is free.
     close(fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 1023));
     small_pages(TRUE);
