@@ -15,6 +15,7 @@ export ICHOR_TEST_BINARY="$stage/ichor" ICHOR_EXPECT_ENGINE="$stage/engine"
 # Run one media workload at a time so its peak resource readings are useful.
 timeout 90 tools/headless.sh python3 tests/engine/limits.py
 timeout 90 tools/headless.sh tests/engine/https.sh python3 tests/engine/partitions.py
+timeout 60 tools/headless.sh python3 tests/engine/dropped.py
 for test in playlist formats streams feed; do
     echo "Bundled engine: $test"
     timeout 120 tools/headless.sh tools/test-sound.sh python3 "tests/engine/$test.py"

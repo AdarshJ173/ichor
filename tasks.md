@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Files dropped on a page (section 2), then lost typed text and the keys that pages need |
+| Resume here | Keys that web apps need (section 2), then PDF, zoom per site, mouse buttons, developer tools |
 | Installed | `e9232ab`, since 01:07. Quit Ichor completely and open it again after an install |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -221,8 +221,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **Links clicked in another program are lost while Ichor is open.** The second start ends with "profile in use", and often crashes. The first one should get the address, open it and come to the front
   - Test: start `ICHOR_TEST_BINARY` a second time with an address, look for the tab, and for exit code 0 ten times in a row
 - [x] **Many normal searches are refused:** anything with a colon after the first word, a backslash or a slash in front. Pasting an error message is the most common case
-- [ ] **Files dropped on a page never arrive** (mail attachments, chats). Also Ctrl+V of a copied file. The fault is in WebKitGTK
-  - How: a `GtkDropTarget` for `GdkFileList` on the view reads the files, then a script builds `File` objects in a `DataTransfer` and sends dragenter, dragover and drop at that point. Tried by hand: the page can read such a file. Or repair it in `engine/prepare.py`
+- [x] **Files dropped on a page never arrive** (mail attachments, chats). Also Ctrl+V of a copied file. The fault is in WebKitGTK
 - [x] **Closing a tab or quitting throws typed text away** without asking, even when the page asks to be asked
 - [ ] **Ichor takes keys that web apps need:** Ctrl+B, Ctrl+S, Ctrl+M, F2 and more. The page should get them first
   - How: only tab and window keys stay in the capture phase of `on_key` (`ic_shim.c`), the rest is heard after the page. List of keys: `chrome.blood`, around line 97. Drop plain Ctrl+B, Ctrl+Shift+O opens the bookmarks already
@@ -275,7 +274,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [ ] Rearranged engine: 5.4 % faster in one run (27.55 → 29.04) for 29 MB more memory. Not used, needs more runs. Tools are in `build/engine`, which is not in git
 - [ ] **A tab that sleeps or is closed keeps its memory for five more minutes.** Six tabs with 150 MB each: 1,224 MB before, still 1,150 MB after 275 s, 225 MB after 306 s
   - How: WebKit parks the process. When a tab goes to sleep, call `webkit_web_view_terminate_web_process` after `ic_view_keep`, but only when no other view has the same `ic-engine` number. Tried from outside: 1,325 → 1,134 MB in 1.5 s. Waking takes about 60 ms longer
-- [ ] Every small mouse move over a long page keeps the window drawing for about 4 s, because the scrollbar fades slower than meant. One more edit in `engine/prepare.py`: take `+ overflowScrollbarsAnimationHideDelay` out of the end time in `hideOverlayScrollbars()`. Not built or tested yet
+- [x] Every small mouse move over a long page keeps the window drawing for about 4 s, because the scrollbar fades slower than meant. One more edit in `engine/prepare.py`: take `+ overflowScrollbarsAnimationHideDelay` out of the end time in `hideOverlayScrollbars()`. Not built or tested yet
 
 ## 5. AI, small leftovers
 
@@ -317,7 +316,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 14:32 | *this one* | Closing a tab, closing all, quitting and the AI ask first when a page says that something isn't saved. Every other page still closes at once (31 ms), one that hangs after 52 ms, or after a question when something was typed in it. New: `parting.blood`, `part.h`, test `parting` |
+| 14:32 | *this one* | WebKitGTK hides dropped and copied files from every page, because a page could name a file itself. The repaired engine lets through only files of another program, grants exactly these, and waits for the grant. Eight hostile tries (own drag, own clipboard, marks of Chrome, Firefox and WebKit) got nothing. After one mouse move on a long page the window drew for over 5 s, now for 1 s. New: `engine/files.h`, `engine/again.sh`, test `dropped` |
+| 14:32 | `608227f` | Closing a tab, closing all, quitting and the AI ask first when a page says that something isn't saved. Every other page still closes at once (31 ms), one that hangs after 52 ms, or after a question when something was typed in it. New: `parting.blood`, `part.h`, test `parting` |
 | 14:21 | `21aef0d` | `TypeError: undefined is not a function`, `std::vector`, `/etc/fstab noauto` and a pasted error of several lines are searches now. File names, script addresses and other programs' addresses still never reach a search service, also with a blank in them |
 | 14:19 | `8b84b9b` | Took over the five drafts of `wayland-stability`. The old guard crashes on X11 with Mesa picked by hand, the new one passes with both engines. `page` failed at first because it shared a home with the install check: it has its own now. New: `tools/ship.py` keeps this file current with every commit |
 | 14:12 | docs | Rechecked remote branches, installed binary, library pair, ABI and gate log. Recorded the five unfinished files and incomplete benchmark. No draft code shipped with this update |

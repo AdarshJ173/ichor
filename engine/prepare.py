@@ -178,5 +178,75 @@ edit("WebCore/html/MediaElementSession.cpp", "212620036b5cca8868ec5365c7e8e8e7f5
         && document->mediaState().contains(MediaProducerMediaState::HasUserInteractedWithMediaElement);
 """ + audio_check.replace("if (", "if (!continuingVideo && ")))
 
+# Files from another program. WebKitGTK hides dropped and copied files from
+# every page (webkit.org/b/271957), because a page can name a file itself, put
+# the name on the clipboard or in a drag, and read it after the next paste.
+# Names now count only when no page can have written them, and the files are
+# readable before the page hears of them. Otherwise the page could ask first
+# and be ended for it. Nothing but these files is granted, unless the browser
+# is about to open the file as a page.
+ui = "WebKit/UIProcess/"
+changes[source / ui / "gtk/IchorFiles.h"] = (here / "files.h").read_bytes()
+edit("WebCore/dom/DataTransfer.cpp", "0e4a60ae96eb9c13703556200311c2184512c380be9d2faecd7074c05498d886",
+     ("""    return !forDrag() && m_pasteboard && m_pasteboard->fileContentState() == Pasteboard::FileContentState::InMemoryImage;""",
+      """    if (forDrag())
+        return forFileDrag();
+    return m_pasteboard && m_pasteboard->fileContentState() != Pasteboard::FileContentState::NoFileOrImageData;"""))
+edit(ui + "API/gtk/DropTargetGtk4.cpp", "291b3d0b783a6d792066d879e5b1928c201455cea59e2aff1a83fde3ae68b59d",
+     ('#include "GtkUtilities.h"', '#include "GtkUtilities.h"\n#include "IchorFiles.h"'),
+     ("    if (DragSource::isWebViewDrag(gdk_drop_get_drag(m_drop.get())))",
+      "    if (DragSource::isWebViewDrag(gdk_drop_get_drag(m_drop.get())) || IchorFiles::writtenByPage(gdk_drop_get_formats(m_drop.get())))"))
+edit(ui + "gtk/ClipboardGtk4.cpp", "ca11e052c20fc23c2037600ecb61c614c765b182870d855797d0a4df57c5b3fa",
+     ('#include "GtkUtilities.h"', '#include "GtkUtilities.h"\n#include "IchorFiles.h"'),
+     ("    ClipboardTask::create(m_clipboard, readMode)->readFilePaths(WTF::move(completionHandler));",
+      """    if (gdk_clipboard_is_local(m_clipboard) || IchorFiles::writtenByPage(gdk_clipboard_get_formats(m_clipboard)))
+        return completionHandler({ });
+    ClipboardTask::create(m_clipboard, readMode)->readFilePaths(WTF::move(completionHandler));"""))
+edit(ui + "gtk/WebPasteboardProxyGtk.cpp", "0c4c803d2f1f86818bedc98e5bd24eeac9d21a132af41cc2f41fdf0304e784df",
+     ('#include "WebFrameProxy.h"', '#include "WebFrameProxy.h"\n#include "NetworkProcessMessages.h"\n#include "NetworkProcessProxy.h"\n#include "WebProcessProxy.h"\n#include "WebsiteDataStore.h"'),
+     ("    Clipboard::get(pasteboardName).readFilePaths(WTF::move(completionHandler), connection.inDispatchSyncMessageCount() > 1 ? Clipboard::ReadMode::Synchronous : Clipboard::ReadMode::Asynchronous);",
+      """    // The grant needs the main loop, which a nested message would hold up.
+    if (connection.inDispatchSyncMessageCount() > 1)
+        return completionHandler({ });
+    Clipboard::get(pasteboardName).readFilePaths([process = WebProcessProxy::fromConnection(connection), completionHandler = WTF::move(completionHandler)](Vector<String>&& paths) mutable {
+        RefPtr dataStore = process->websiteDataStore();
+        if (paths.isEmpty() || !dataStore)
+            return completionHandler({ });
+        auto granted = paths;
+        protect(dataStore->networkProcess())->sendWithAsyncReply(Messages::NetworkProcess::AllowFilesAccessFromWebProcess(process->coreProcessIdentifier(), WTF::move(granted)), [paths = WTF::move(paths), completionHandler = WTF::move(completionHandler)] mutable {
+            completionHandler(WTF::move(paths));
+        });
+    }, Clipboard::ReadMode::Asynchronous);"""))
+edit(ui + "WebPageProxy.cpp", "15b346cf9d816536fd59392d4d97ae40bd244b4c09c2a6d26c45234eed5bdca0",
+     ("""    if (url.protocolIsFile())
+        protect(legacyMainFrameProcess())->assumeReadAccessToBaseURL(*this, url.string(), [] { });
+    else if (!dragData.fileNames().isEmpty())
+        protect(protect(websiteDataStore())->networkProcess())->sendWithAsyncReply(Messages::NetworkProcess::AllowFilesAccessFromWebProcess(siteIsolatedProcess().coreProcessIdentifier(), dragData.fileNames()), [] { });
+
+    performDragControllerAction(DragControllerAction::PerformDragOperation, dragData);
+#elif""", """    auto files = dragData.asFilenames();
+    if (url.protocolIsFile() && (files.isEmpty() || currentDragHandlingMethod() == DragHandlingMethod::PageLoad))
+        protect(legacyMainFrameProcess())->assumeReadAccessToBaseURL(*this, url.string(), [] { });
+    if (files.isEmpty()) {
+        performDragControllerAction(DragControllerAction::PerformDragOperation, dragData);
+        return;
+    }
+    // The drop's own data is gone once it has ended, so the last one is kept.
+    static NeverDestroyed<std::unique_ptr<SelectionData>> dropped;
+    dropped.get() = makeUnique<SelectionData>(*dragData.platformData());
+    protect(protect(websiteDataStore())->networkProcess())->sendWithAsyncReply(Messages::NetworkProcess::AllowFilesAccessFromWebProcess(siteIsolatedProcess().coreProcessIdentifier(), WTF::move(files)), [weakThis = WeakPtr { *this }, data = dropped.get().get(), client = dragData.clientPosition(), global = dragData.globalPosition(), mask = dragData.draggingSourceOperationMask(), flags = dragData.flags()] {
+        RefPtr protectedThis = weakThis.get();
+        if (!protectedThis || data != dropped.get().get())
+            return;
+        DragData later(data, client, global, mask, flags);
+        protectedThis->performDragControllerAction(DragControllerAction::PerformDragOperation, later);
+    });
+#elif"""))
+
+# The bar meant to fade for a moment, but the time until it starts was counted
+# twice. Every small move over a long page kept the window drawing for 4 s.
+edit("WebCore/platform/generic/ScrollbarsControllerGeneric.cpp", "d3a2b6bcb215bed692a616ea73df8447ad2a8ed6db1d2a8b96bdb7d8193cbd70",
+     (" + overflowScrollbarsAnimationDuration + overflowScrollbarsAnimationHideDelay;", " + overflowScrollbarsAnimationDuration;"))
+
 for path, data in changes.items():
     write(path, data)
