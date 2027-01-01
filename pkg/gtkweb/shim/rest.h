@@ -1,5 +1,6 @@
 // What a page was up to: where its tab had been before, and how far down it was. Kept while the tab sleeps or is closed.
 static GHashTable *kept;  // the number of the view -> its serialized state
+static GHashTable *kept_typed;  // and what was typed in it
 
 #include "trail.h"
 
@@ -12,9 +13,14 @@ void ic_view_keep(uint32_t id) {
     if (!kept) kept = g_hash_table_new_full(NULL, NULL, NULL, (GDestroyNotify)g_bytes_unref);
     if (bytes && g_bytes_get_size(bytes) <= 1024 * 1024) g_hash_table_replace(kept, DATA(id), bytes);
     else if (bytes) g_bytes_unref(bytes);
+    if (!kept_typed) kept_typed = g_hash_table_new_full(NULL, NULL, NULL, g_free);
+    if (typed_in(v)) g_hash_table_replace(kept_typed, DATA(id), g_strdup(typed_in(v)));
 }
 
-void ic_view_forget(uint32_t id) { if (kept) g_hash_table_remove(kept, DATA(id)); }
+void ic_view_forget(uint32_t id) {
+    if (kept) g_hash_table_remove(kept, DATA(id));
+    if (kept_typed) g_hash_table_remove(kept_typed, DATA(id));
+}
 
 // Takes a new view to where the old one was: one from this run, or the way back on disk, which must lead to this address. 0
 // when nothing is known about that.
@@ -24,6 +30,8 @@ int32_t ic_view_resume(uint32_t id, uint64_t trail, const uint8_t *url, size_t n
     GBytes *fresh = kept && v ? g_hash_table_lookup(kept, DATA(id)) : NULL;
     g_autoptr(GBytes) bytes = fresh ? g_bytes_ref(fresh) : v ? read_trail(trail) : NULL;
     WebKitWebViewSessionState *state = bytes ? webkit_web_view_session_state_new(bytes) : NULL;
+    const char *typed = kept_typed ? g_hash_table_lookup(kept_typed, DATA(id)) : NULL;
+    typed_back(v, typed ? g_strdup(typed) : fresh ? NULL : read_typed(trail));
     ic_view_forget(id);
     if (!state) return 0;
     webkit_web_view_restore_session_state(v, state);

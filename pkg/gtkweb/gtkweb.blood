@@ -93,6 +93,8 @@ pub const EV_CERT: u32 = 53
 /// no such file) and the text says how many were known, how many had no place, and the file's name. For bookmarks, `b` is
 /// how much `brought` will hand over, or -1.
 pub const EV_BROUGHT: u32 = 54
+/// Something else is typed in a page now, or nothing any more.
+pub const EV_TYPED: u32 = 55
 pub const BRING_TREE: i64 = 0
 pub const BRING_PLACES: i64 = 1
 pub const BRING_PAGE: i64 = 2

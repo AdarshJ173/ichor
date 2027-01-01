@@ -564,6 +564,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
             // No load belongs to it: an app moved on by itself.
             if ev.a == 0 && b.tabs[at].arrived { let title = b.tabs[at].title.clone(); b.visited(at, title) }
         }
+        gtkweb.EV_TYPED => { b.moved(at) }
         gtkweb.EV_FAILED => { b.tabs[at].failed = true }
         gtkweb.EV_SOUND => { b.tabs[at].sounds = ev.a != 0; shell.chrome.sound(b.tabs[at]) }
         gtkweb.EV_USES => { b.tabs[at].uses = ev.a.to_u32(); b.tabs[at].paused = ev.a != 0 && ev.a == ev.b; shell.chrome.sound(b.tabs[at]) }

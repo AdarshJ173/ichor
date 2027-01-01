@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 20:05 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 20:11 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Install, then typed text that comes back with its tab |
+| Resume here | Install everything since `22d83ff`, then the full ad-block tests |
 | Installed | `22d83ff`, 1 January 2027, 18:58, with the repaired engine. `installed.py` passed |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -255,7 +255,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - The video stays with you: leave a tab and its video goes on in a small card in the corner
 - Tasks that remember their page: "Bring back on Friday" closes the tab and opens it again then, at the same place
 - Translation under each paragraph in the reading view
-- [ ] **What was typed on a page comes back with its tab** after Ctrl+Shift+T and after a restart. Today the fields are empty, also where the page doesn't ask before it goes. Idea: `held.js` already knows the fields a person changed. Never passwords, never private tabs, and not on disk without a limit
+- [x] **What was typed on a page comes back with its tab** after Ctrl+Shift+T and after a restart. Today the fields are empty, also where the page doesn't ask before it goes. Idea: `held.js` already knows the fields a person changed. Never passwords, never private tabs, and not on disk without a limit
 
 ## 4. Speed: the goals not reached yet
 
@@ -267,6 +267,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [ ] **A tab that sleeps or is closed keeps its memory for five more minutes.** Six tabs with 150 MB each: 1,224 MB before, still 1,150 MB after 275 s, 225 MB after 306 s
   - How: WebKit parks the process. When a tab goes to sleep, call `webkit_web_view_terminate_web_process` after `ic_view_keep`, but only when no other view has the same `ic-engine` number. Tried from outside: 1,325 → 1,134 MB in 1.5 s. Waking takes about 60 ms longer
 - [x] Every small mouse move over a long page keeps the window drawing for about 4 s, because the scrollbar fades slower than meant. One more edit in `engine/prepare.py`: take `+ overflowScrollbarsAnimationHideDelay` out of the end time in `hideOverlayScrollbars()`. Not built or tested yet
+- [ ] **One video in about 900 ends with "Failed to push buffer".** Seen once, on 1 January 2027 in `crowd.py` (ROUND=900) while other tests ran beside it, then 0 in 720 on the engine before and after. Place: `WebKitMediaSourceGStreamer.cpp`, after `gst_pad_push`. Idea: log the flow's name, and don't report it when a jump began while the piece was on its way
 
 ## 5. AI, small leftovers
 
@@ -311,7 +312,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 20:05 | *this one* | The check of the page processes' file limit waits for the one the engine keeps ready |
+| 20:11 | *this one* | held.js hands the words over at most once a second, trail.h keeps them in trails/NUMBER.typed (only for its owner, 256 KiB at most). Never passwords, card numbers or codes, nothing from private tabs, gone once sent. Also fields that come late, are emptied by the page, or only open with a click |
+| 20:05 | `64c8f2c` | The check of the page processes' file limit waits for the one the engine keeps ready |
 | 20:03 | `de90a04` | Press to request at a server whose connection takes 50, 100, 200 ms: 148, 200, 299 ms before, 131, 131, 207 ms now. First change of site: 183 to 136 ms. Nothing on hover, for blocked sites or in private tabs. Engine: the click no longer connects a second time, and a process for the next site is ready from the start |
 | 19:41 | `820e761` | `ic_drag_file` in `drag.h`. The list closes once the file is in the hand: an open popover keeps the pointer to itself, so the page never heard of the file. Tried by hand with a small GTK program too, 1,400 of 1,400 bytes. Pages get the file only with the repaired engine, the system's hides it |
 | 19:32 | `40238b7` | WebKitGTK leaves undo and redo to the browser, so `on_spare_key` now gives Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y and Ctrl+Shift+V (plain paste) to the engine after the page had its turn. To-do keeps 100 steps (`Shape.was`, `Shape.back`), Delete removes the task under the keyboard and goes on to the next. Chord kind `SPARE = 3`: only what neither page nor field used. Known: a double-click less than 0.4 s after a click elsewhere selects nothing (GTK counts it as a third) |

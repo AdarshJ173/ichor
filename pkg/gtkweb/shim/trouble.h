@@ -154,6 +154,7 @@ static void part_from_crashed(WebKitWebView *v, gpointer id);
 
 static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, gpointer id) {
     push(EV_CRASHED, ID(id), (int64_t)why, 0, NULL);
+    typed_back(v, g_object_steal_data(G_OBJECT(v), "ic-typed"));
     part_from_crashed(v, id);
     watching(v, FALSE);
     leave_cinema(v);

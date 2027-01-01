@@ -1,6 +1,7 @@
 // The way back of a tab on disk, so that it is still there after a restart: one small file for each tab, read when that tab
 // is opened. The engine's own state also has what was sent in forms, a password among it, and what was typed on a page.
 // Neither goes to disk, so it is written anew without them. A format nobody here knows is not written at all.
+// What the person typed and never sent has a file of its own beside it, without secrets. See ui/held.js.
 #define TRAIL_BODY "(sa(uaysxmxmds))"
 #define TRAIL_FRAME "(ssssasmayxx(ii)dm" TRAIL_BODY "av)"
 #define TRAIL_STATE "(qa(s" TRAIL_FRAME "mtu)mu)"
@@ -52,6 +53,11 @@ static char *trail_path(uint64_t trail) {
     return g_build_filename(data_dir, "trails", name, NULL);
 }
 
+static char *typed_path(uint64_t trail) {
+    g_autofree char *path = trail_path(trail);
+    return g_strconcat(path, ".typed", NULL);
+}
+
 // One after the other, in the order they were asked for, and never in the way of the window.
 typedef struct { char *path; GBytes *bytes; char **keep; } Trail;
 
@@ -62,7 +68,8 @@ static void write_trail(gpointer job, gpointer unused) {
         g_autoptr(GDir) folder = g_dir_open(t->path, 0, NULL);
         for (const char *name; folder && (name = g_dir_read_name(folder));) {
             g_autofree char *file = g_build_filename(t->path, name, NULL);
-            if (!g_strv_contains((const char *const *)t->keep, name)) unlink(file);
+            g_autofree char *number = g_strndup(name, strlen(name) - (g_str_has_suffix(name, ".typed") ? 6 : 0));
+            if (!g_strv_contains((const char *const *)t->keep, number)) unlink(file);
         }
     } else if (t->bytes) {
         // A computer that loses power may leave an empty file. Then the tab comes back by its address alone.
@@ -88,6 +95,12 @@ static void later(char *path, GBytes *bytes, char **keep) {
     g_thread_pool_push(trail_writer, t, NULL);
 }
 
+void ic_trail_drop(uint64_t trail) {
+    if (!trail) return;
+    later(trail_path(trail), NULL, NULL);
+    later(typed_path(trail), NULL, NULL);
+}
+
 // Writes the way back of a view under a number, a new one for 0. Returns the number it is kept under now, or 0.
 uint64_t ic_trail_save(uint32_t id, uint64_t trail) {
     WebKitWebView *v = VIEW(id);
@@ -97,14 +110,14 @@ uint64_t ic_trail_save(uint32_t id, uint64_t trail) {
     webkit_web_view_session_state_unref(state);
     GBytes *clean = all ? for_disk(all) : NULL;
     if (clean && g_bytes_get_size(clean) > TRAIL_MOST) g_clear_pointer(&clean, g_bytes_unref);
-    if (!clean) { if (trail) later(trail_path(trail), NULL, NULL); return 0; }
+    if (!clean) { ic_trail_drop(trail); return 0; }
     // Short enough for every reader of JSON.
     while (!trail) trail = (((uint64_t)g_random_int() << 32) | g_random_int()) >> 11;
     later(trail_path(trail), clean, NULL);
+    const char *typed = typed_in(v);
+    later(typed_path(trail), typed && strlen(typed) <= TRAIL_MOST ? g_bytes_new(typed, strlen(typed)) : NULL, NULL);
     return trail;
 }
-
-void ic_trail_drop(uint64_t trail) { if (trail) later(trail_path(trail), NULL, NULL); }
 
 // Only these numbers, one in a line, belong to a tab.
 void ic_trail_sweep(const uint8_t *numbers, size_t n) {
@@ -118,9 +131,8 @@ void ic_trail_finish(void) {
     if (trail_writer) g_thread_pool_free(g_steal_pointer(&trail_writer), FALSE, TRUE);
 }
 
-static GBytes *read_trail(uint64_t trail) {
-    if (!trail) return NULL;
-    g_autofree char *path = trail_path(trail);
+static GBytes *read_small(char *name) {
+    g_autofree char *path = name;
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     struct stat st;
     GBytes *all = NULL;
@@ -130,4 +142,14 @@ static GBytes *read_trail(uint64_t trail) {
     }
     if (fd >= 0) close(fd);
     return all;
+}
+
+static GBytes *read_trail(uint64_t trail) { return trail ? read_small(trail_path(trail)) : NULL; }
+
+static char *read_typed(uint64_t trail) {
+    gsize n;
+    GBytes *all = trail ? read_small(typed_path(trail)) : NULL;
+    if (!all) return NULL;
+    g_autofree char *bytes = g_bytes_unref_to_data(all, &n);
+    return g_utf8_validate(bytes, (gssize)n, NULL) ? g_strndup(bytes, n) : NULL;
 }

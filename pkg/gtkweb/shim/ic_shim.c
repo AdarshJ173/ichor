@@ -82,6 +82,7 @@ enum {
     EV_WHEEL = 52,
     EV_CERT = 53,
     EV_BROUGHT = 54,
+    EV_TYPED = 55,
 };
 
 static GArray *g_events;
