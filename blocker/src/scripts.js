@@ -54,6 +54,49 @@ function icAsked(wanted) {
     const parts = wanted.split(/ +/).map(p => /^(url|method|body|mode|credentials):(.*)$/.exec(p) || [0, 'url', p]);
     return seen => parts.every(([, key, pattern]) => icFits(seen[key] ?? '', pattern));
 }
+function icRequest(a) {
+    const whole = a[0] instanceof Request ? a[0] : {}, more = a[1] || {}, pick = k => String(more[k] ?? whole[k] ?? (k === 'method' ? 'GET' : ''));
+    return { url: whole.url || new URL(a[0], document.baseURI).href, method: pick('method'), body: pick('body'), mode: pick('mode'), credentials: pick('credentials') };
+}
+// `change` gets the text a server sent, where the request fits, and gives back the text the page reads. Nothing: as it was.
+function icFetched(wanted, change) {
+    const fits = icAsked(wanted || '');
+    icWrap(window, 'fetch', (f, self, a) => {
+        const answer = Reflect.apply(f, self, a);
+        try { if (!fits(icRequest(a))) return answer; } catch { return answer; }
+        return answer.then(was => was.clone().text().then(text => {
+            const now = change(text);
+            if (now === undefined) return was;
+            const made = new Response(now, { status: was.status, statusText: was.statusText, headers: was.headers });
+            for (const k of ['url', 'type', 'redirected']) Object.defineProperty(made, k, { value: was[k] });
+            return made;
+        }).catch(() => was));
+    });
+}
+function icReceived(wanted, change) {
+    const fits = icAsked(wanted || ''), own = XMLHttpRequest.prototype, asked = new WeakMap();
+    icWrap(own, 'open', (f, self, a) => {
+        asked.delete(self);
+        try { if (fits({ url: new URL(a[1], document.baseURI).href, method: String(a[0]) })) asked.set(self, {}); } catch {}
+        return Reflect.apply(f, self, a);
+    });
+    const anew = was => {
+        if (typeof was === 'string') return change(was) ?? was;
+        if (was instanceof ArrayBuffer) { const now = change(new TextDecoder().decode(was)); return now === undefined ? was : new TextEncoder().encode(now).buffer; }
+        if (!was || Object.getPrototypeOf(was) !== Object.prototype && !Array.isArray(was)) return was;
+        const now = change(JSON.stringify(was));
+        return now === undefined ? was : JSON.parse(now);
+    };
+    for (const key of ['response', 'responseText']) {
+        const known = Object.getOwnPropertyDescriptor(own, key);
+        Object.defineProperty(own, key, { ...known, get() {
+            const was = known.get.call(this), kept = asked.get(this);
+            if (!kept || this.readyState !== 4) return was;
+            if (!('now' in kept) || kept.was !== was) { kept.was = was; try { kept.now = anew(was); } catch { kept.now = was; } }
+            return kept.now;
+        } });
+    }
+}
 function icBody(kind) {
     const size = /^length:(\d+)/.exec(kind);
     return kind === 'emptyObj' ? '{}' : kind === 'emptyArr' ? '[]' : kind === 'true' || size ? 'x'.repeat(Math.min(+size?.[1] || 12, 1e5)) : '';
@@ -72,6 +115,19 @@ function icFind(o, path, cut) {
     if (rest) return icFind(o[step], rest, cut);
     if (cut) delete o[step];
     return true;
+}
+// Takes `paths` out of an object that has all of `needed`, and says whether there was anything to take.
+function icCutter(paths, needed) {
+    const cuts = (paths || '').split(/ +/).filter(Boolean), must = (needed || '').split(/ +/).filter(Boolean);
+    return o => !!o && typeof o === 'object' && must.every(p => icFind(o, p, false)) && cuts.map(p => icFind(o, p, true)).some(Boolean);
+}
+function icJson(cut) {
+    return text => { const o = JSON.parse(text); return cut(o) ? JSON.stringify(o) : undefined; };
+}
+// Written as "propsToMatch, url" among other pairs, or as the address alone.
+function icWhere(more) {
+    const at = more.indexOf('propsToMatch');
+    return at < 0 ? more[0] : more[at + 1];
 }
 // Only plain words, so that no list can sign anybody in as somebody else.
 function icHarmless(value) {
@@ -170,9 +226,8 @@ function icNoFetch(wanted, body) {
     if (!wanted) return;
     const fits = icAsked(wanted);
     icWrap(window, 'fetch', (f, self, a) => {
-        const whole = a[0] instanceof Request ? a[0] : {}, more = a[1] || {}, pick = k => String(more[k] ?? whole[k] ?? (k === 'method' ? 'GET' : ''));
-        const url = whole.url || new URL(a[0], document.baseURI).href;
-        if (!fits({ url, method: pick('method'), body: pick('body'), mode: pick('mode'), credentials: pick('credentials') })) return Reflect.apply(f, self, a);
+        const seen = icRequest(a), url = seen.url;
+        if (!fits(seen)) return Reflect.apply(f, self, a);
         const answer = new Response(icBody(body || ''), { status: 200, statusText: 'OK' });
         Object.defineProperty(answer, 'url', { value: url });
         return Promise.resolve(answer);
@@ -200,11 +255,57 @@ function icNoXhr(wanted, body) {
 }
 //! json-prune
 function icPrune(paths, needed) {
-    const cuts = (paths || '').split(/ +/).filter(Boolean), must = (needed || '').split(/ +/).filter(Boolean);
-    if (!cuts.length) return;
-    const tidy = o => { if (o && typeof o === 'object' && must.every(p => icFind(o, p, false))) for (const p of cuts) icFind(o, p, true); return o; };
+    const cut = icCutter(paths, needed), tidy = o => { cut(o); return o; };
+    if (!paths) return;
     icWrap(JSON, 'parse', (f, self, a) => tidy(Reflect.apply(f, self, a)));
     icWrap(Response.prototype, 'json', (f, self, a) => Reflect.apply(f, self, a).then(tidy));
+}
+//! json-prune-fetch-response
+function icPruneFetched(paths, needed, ...more) {
+    if (paths) icFetched(icWhere(more), icJson(icCutter(paths, needed)));
+}
+//! json-prune-xhr-response
+function icPruneReceived(paths, needed, ...more) {
+    if (paths) icReceived(icWhere(more), icJson(icCutter(paths, needed)));
+}
+//! xml-prune
+function icPruneXml(gone, needed, where) {
+    if (!gone) return;
+    const all = (tree, what) => {
+        const path = /^xpath\(([^]+)\)$/.exec(what);
+        if (!path) return [...tree.querySelectorAll(what)];
+        const found = tree.evaluate(path[1], tree, null, XPathResult.UNORDERED_NODE_SNAPSHOT_TYPE);
+        return Array.from({ length: found.snapshotLength }, (_, i) => found.snapshotItem(i));
+    };
+    const change = text => {
+        if (!/^\s*</.test(text)) return;
+        const tree = new DOMParser().parseFromString(text, 'text/xml');
+        if (tree.querySelector('parsererror') || needed && !all(tree, needed).length) return;
+        const found = all(tree, gone);
+        for (const n of found) if (n.nodeType === Node.ATTRIBUTE_NODE) n.ownerElement?.removeAttributeNode(n); else n.remove();
+        return found.length ? new XMLSerializer().serializeToString(tree) : undefined;
+    };
+    icFetched(where, change);
+    icReceived(where, change);
+}
+//! m3u-prune
+function icPruneList(pattern, where) {
+    if (!pattern) return;
+    const whole = /^\/([^]+)\/([a-z]*m[a-z]*)$/.exec(pattern);
+    const change = text => {
+        if (!/^\s*#EXTM3U/.test(text)) return;
+        if (whole) { const now = text.replace(new RegExp(whole[1], whole[2]), ''); return now === text ? undefined : now; }
+        const lines = text.split('\n'), kept = [];
+        for (let i = 0; i < lines.length; i++) {
+            let end = i;
+            if (lines[i].startsWith('#EXTINF')) while (++end < lines.length && /^\s*(#|$)/.test(lines[end]));
+            if (end > i && end < lines.length && icFits(lines[end], pattern)) i = lines[end + 1]?.trim() === '#EXT-X-DISCONTINUITY' ? end + 1 : end;
+            else kept.push(lines[i]);
+        }
+        return kept.length < lines.length ? kept.join('\n') : undefined;
+    };
+    icFetched(where, change);
+    icReceived(where, change);
 }
 //! noeval-if prevent-eval-if
 function icNoEval(needle) {
@@ -240,4 +341,106 @@ function icNoText(kind, needle) {
     });
     look.observe(document, { subtree: true, childList: true });
     addEventListener('load', () => look.disconnect(), { once: true });
+}
+//! remove-cookie cookie-remover
+function icNoCookie(pattern) {
+    if (!pattern) return;
+    const clear = () => {
+        for (const name of document.cookie.split('; ').map(c => c.split('=')[0]).filter(n => n && icFits(n, pattern))) {
+            const parts = location.hostname.split('.'), ends = ['', ...parts.map((_, i) => '; domain=' + parts.slice(i).join('.'))];
+            for (const path of ['/', location.pathname, location.pathname.replace(/[^/]*$/, '')]) for (const end of ends) document.cookie = name + '=; max-age=0; path=' + path + end;
+        }
+    };
+    clear();
+    for (const moment of ['DOMContentLoaded', 'load', 'pagehide']) addEventListener(moment, clear);
+}
+//! set-attr
+function icSetAttr(selector, name, value, when) {
+    const other = /^\[([^\]]+)\]$/.exec(value || '');
+    if (!selector || /^(on|srcdoc$|style$)/i.test(name) || !other && value && !icHarmless(value)) return;
+    icOften(() => {
+        for (const e of document.querySelectorAll(selector)) {
+            const now = other ? e.getAttribute(other[1]) : value || '';
+            if (now !== null && e.getAttribute(name) !== now && !/^\s*(javascript|data|blob)\s*:/i.test(now)) e.setAttribute(name, now);
+        }
+    }, when);
+}
+//! href-sanitizer
+function icPlainLinks(selector, from) {
+    if (!selector) return;
+    const real = a => {
+        let at = a.getAttribute('href');
+        for (const step of (from || 'text').split(/ +/)) {
+            if (step === 'text') at = /^\s*https?:\/\/\S+\s*$/.test(a.textContent) ? a.textContent.trim() : null;
+            else if (step === '-base64') at = atob(at);
+            else if (step[0] === '?') at = new URL(at, document.baseURI).searchParams.get(step.slice(1));
+            else if (step[0] === '[') at = a.getAttribute(step.slice(1, -1));
+            else return;
+            if (!at) return;
+        }
+        const url = new URL(at, document.baseURI);
+        if (/^https?:$/.test(url.protocol) && a.href !== url.href) a.href = url.href;
+    };
+    icOften(() => { for (const a of document.querySelectorAll(selector)) try { real(a); } catch {} }, 'stay');
+}
+//! spoof-css
+function icSeen(selector, ...pairs) {
+    const said = new Map();
+    for (let i = 0; i + 1 < pairs.length; i += 2) said.set(pairs[i].replace(/-([a-z])/g, (_, c) => c.toUpperCase()), pairs[i + 1]);
+    const meant = e => { try { return e.matches(selector); } catch { return false; } }, plain = name => String(name).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    icWrap(window, 'getComputedStyle', (f, self, a) => {
+        const style = Reflect.apply(f, self, a);
+        if (!meant(a[0])) return style;
+        return new Proxy(style, { get: (s, k) => k === 'getPropertyValue' ? name => said.get(plain(name)) ?? s.getPropertyValue(name)
+            : typeof k === 'string' && said.has(plain(k)) ? said.get(plain(k)) : typeof s[k] === 'function' ? s[k].bind(s) : s[k] });
+    });
+    if (said.has('_rectw') || said.has('_recth')) icWrap(Element.prototype, 'getBoundingClientRect', (f, self, a) => {
+        const r = Reflect.apply(f, self, a);
+        return meant(self) ? new DOMRect(r.x, r.y, +(said.get('_rectw') ?? r.width), +(said.get('_recth') ?? r.height)) : r;
+    });
+}
+//! prevent-innerHTML
+function icNoHtml(selector, pattern) {
+    const known = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    Object.defineProperty(Element.prototype, 'innerHTML', { ...known, set(html) {
+        let meant = !selector;
+        try { meant ||= this.matches(selector); } catch {}
+        if (!meant || !icFits(String(html), pattern)) known.set.call(this, html);
+    } });
+}
+//! no-requestAnimationFrame-if norafif prevent-requestAnimationFrame
+function icNoFrame(needle) {
+    if (needle) icWrap(window, 'requestAnimationFrame', (f, self, a) => Reflect.apply(f, self, icFits(String(a[0]), needle) ? [() => {}] : a));
+}
+//! refresh-defuser prevent-refresh
+function icNoRefresh() {
+    // This engine keeps one navigation that waits for its time, and a newer one takes its place. This one goes nowhere.
+    const stop = () => setTimeout(() => { if (document.querySelector('meta[http-equiv="refresh" i][content]')) location.assign('javascript:void 0'); });
+    if (document.readyState === 'complete') stop(); else addEventListener('load', stop, { once: true });
+}
+//! disable-newtab-links
+function icSameTab() {
+    document.addEventListener('click', e => { if (e.target.closest?.('a[target]')) { e.preventDefault(); e.stopPropagation(); } }, true);
+}
+//! alert-buster
+function icNoAlert() {
+    window.alert = () => {};
+}
+//! nowebrtc
+function icNoCalls() {
+    const never = () => new Promise(() => {});
+    for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) if (window[name]) window[name] = class extends EventTarget {
+        close() {} createDataChannel() { return new EventTarget(); } addIceCandidate() { return Promise.resolve(); }
+        setLocalDescription() { return Promise.resolve(); } setRemoteDescription() { return Promise.resolve(); } createOffer() { return never(); } createAnswer() { return never(); }
+    };
+}
+//! nobab
+function icNoBlockAdBlock() {
+    const wall = code => /blockadblock|babasbm|getItem\('babn'\)/i.test(code) || /AdBlock/.test(code) && /fromCharCode/.test(code) && /sessionStorage/.test(code) && /clientWidth/.test(code);
+    icWrap(window, 'eval', (f, self, a) => wall(String(a[0])) ? undefined : Reflect.apply(f, self, a));
+    icWrap(window, 'setTimeout', (f, self, a) => Reflect.apply(f, self, typeof a[0] === 'string' && wall(a[0]) ? [() => {}] : a));
+}
+//! popads-dummy popads.net
+function icNoPopAds() {
+    for (const name of ['PopAds', 'popns']) try { Object.defineProperty(window, name, { value: Object.freeze({}) }); } catch {}
 }

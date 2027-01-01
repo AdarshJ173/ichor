@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 20:40 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 20:46 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -296,6 +296,8 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [ ] Start time on the real desktop. All start times come from the hidden test screen
 - [ ] Why the AMD graphics chip refuses some pictures right after a jump (`vaEndPicture: operation failed`). They are skipped now, which costs a few pictures. Not reproduced offline
 - [x] `tests/ui/parallel.py` fails now and then (3 of about 20 runs on 1 January, 0 of 16 with the version before the keys changed). Twice at the first file, which then came over one connection, once where a download is stopped. Ctrl+J and stopping repeated 42 times: no failure. Cause unknown
+- [ ] Sound without its manager: when `wireplumber` isn't running, a page with a film stands still for more than 50 s (the engine opens the sound device on the page's main thread). Needs a limit in the engine
+- [ ] HLS named only by type: `<source type="application/x-mpegURL">` without a player of the page's own is skipped, because Ichor tells pages it can't play it
 
 ## 8. Only if you want them
 
@@ -312,7 +314,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 20:40 | *this one* | The engine can play HLS but leaves it switched off. `ic_init` sets `WEBKIT_GST_ENABLE_HLS_SUPPORT=asked`: the engine plays what it is handed and pages aren't told, so those with a player of their own keep it. NDTV's live page failed before and plays now. `tests/ui/live.py`: plain, fMP4, encrypted and live lists, jumps, 24 changes in a row, slow servers, lists that name files of this computer. `tools/test-sound.sh` started the sound manager before its server was there, and about 1 in 8 fresh starts then hung |
+| 20:46 | *this one* | `blocker/src/scripts.js`: ads cut out of fetched data, of XML schedules and of stream lists, BlockAdBlock and PopAds answered, self-reloading pages, WebRTC, cookies, links with the real address inside. 274 more rules of the lists apply; 788 of 17,001 are still unknown, nearly all of them ask for trust and stay out on purpose. 28 well-known sites opened: no wall that asks to turn the blocker off |
+| 20:40 | `a7704cc` | The engine can play HLS but leaves it switched off. `ic_init` sets `WEBKIT_GST_ENABLE_HLS_SUPPORT=asked`: the engine plays what it is handed and pages aren't told, so those with a player of their own keep it. NDTV's live page failed before and plays now. `tests/ui/live.py`: plain, fMP4, encrypted and live lists, jumps, 24 changes in a row, slow servers, lists that name files of this computer. `tools/test-sound.sh` started the sound manager before its server was there, and about 1 in 8 fresh starts then hung |
 | 20:23 | `38fe168` | `blocker/src/standins.js`, given out by `before_send` in `extension.c` as a data: address. About 2,000 rules of the lists ask for one; until now all of them were only blocked. Google's video ads, ad tags, analytics, Amazon's bids, empty pictures, films, sound and data. Seven script addresses pass WebKit's own small list (`search/shield.json`) and are blocked by `own.txt` instead |
 | 20:17 | `8dfff5d` | Installed: links that open sooner, typed text that comes back, and everything since the morning |
 | 20:11 | `4915214` | held.js hands the words over at most once a second, trail.h keeps them in trails/NUMBER.typed (only for its owner, 256 KiB at most). Never passwords, card numbers or codes, nothing from private tabs, gone once sent. Also fields that come late, are emptied by the page, or only open with a click |

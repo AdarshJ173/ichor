@@ -194,7 +194,7 @@ mod integration {
                 };
                 let script = read("https://www.example.org/page");
                 assert!(script.contains("(\"a.b\", ") && script.contains("function icFits("), "{name}: {script}");
-                assert_eq!(script.matches("try {").count(), 1);
+                assert_eq!(script.lines().filter(|line| *line == "try {").count(), 1, "{name}");
                 assert!(read("https://example.com/").is_empty());
                 rust_content_blocker_free(raw);
             }

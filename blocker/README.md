@@ -24,7 +24,7 @@ is ignored without discarding the local phishing list.
 
 Many rules ask for a script by name, for example to skip a waiting page or to keep a pop-up shut. `src/scripts.js` has our
 own functions for them, written from their public descriptions. A list can only call these by name; it can never bring code.
-Rules that ask for trust (`trusted-…`) are left out.
+Rules that ask for trust (`trusted-…`, `rpnt`) are left out: they could put any code into a page.
 
 Some pages wait for a script that is blocked: a video for Google's ad kit, a button for the analytics. Rules with
 `redirect=` name something to give them in its place. `src/standins.js` has our own ones, written from the public

@@ -8,6 +8,7 @@ from fixture import site
 from ichor import Ichor, Seat
 
 FUNCTIONS = (Path(__file__).parents[2] / "blocker/src/scripts.js").read_text()
+DATA = '{"ads":1,"ok":1,"list":[{"ad":1},{"b":2}]}'
 # What a rule does, what the page then tries, and what has to come out.
 CASES = {
     "set a value": ("icSet('ads.shown', 'false')", "window.ads = {shown: true}; ads.shown = true; out(ads.shown)", False),
@@ -27,6 +28,22 @@ CASES = {
     "no fetch": ("icNoFetch('/ads\\\\.js/ method:HEAD', 'emptyObj')", "fetch('/ads.js', {method: 'HEAD'}).then(async r => { const a = [r.ok, r.url.endsWith('/ads.js'), await r.text()]; const b = await (await fetch('/ads.js')).text(); out([...a, b].join()) })", "true,true,{},real"),
     "no request": ("icNoXhr('ads.js')", "const go = (u, f) => { const x = new XMLHttpRequest(); x.open('GET', u); x.onload = () => f(x.status + x.responseText); x.send() }; go('/ads.js', a => go('/other.js', b => out(a + ' ' + b)))", "200 200other"),
     "prune": ("icPrune('ads list.[-].ad deep.[].x', 'video')", "const s = {video: 1, ads: 2, list: [{ad: 1}, {ok: 1}], deep: [{x: 1, y: 2}]}; out(JSON.stringify(JSON.parse(JSON.stringify(s))) + JSON.stringify(JSON.parse('{\"ads\":1}')))", '{"video":1,"list":[{"ok":1}],"deep":[{"y":2}]}{"ads":1}'),
+    "prune fetched": ("icPruneFetched('ads list.[-].ad', '', 'propsToMatch', '/player/')", "Promise.all(['/player', '/data'].map(u => fetch(u).then(async r => [r.url.endsWith(u), r.status, await r.text()].join()))).then(a => out(a.join(' ')))", 'true,200,{"ok":1,"list":[{"b":2}]} true,200,{"ads":1,"ok":1,"list":[{"ad":1},{"b":2}]}'),
+    "prune received": ("icPruneReceived('ads list.[-].ad', '', 'propsToMatch', '/player')", "const go = (u, t) => new Promise(r => { const x = new XMLHttpRequest(); x.open('GET', u); x.responseType = t; x.onload = () => r(t ? JSON.stringify(x.response) : x.responseText); x.send() }); Promise.all([go('/player', ''), go('/player', 'json'), go('/data', 'json')]).then(a => out(a.map(s => s.length).join()))", "25,25,42"),
+    "prune schedule": ("icPruneXml('[breakId]', '', 'ads.xml'); icPruneXml('xpath(//*[name()=\"Late\"]/@start)', '', 'ads.xml')", "const x = new XMLHttpRequest(); x.open('GET', '/ads.xml'); x.onload = async () => out(x.responseText + await (await fetch('/ads.xml')).text()); x.send()", "<Plan><Late/></Plan>" * 2),
+    "prune list": ("icPruneList('/ads\\\\.test/', '.m3u8')", "const x = new XMLHttpRequest(); x.open('GET', '/film.m3u8'); x.responseType = 'arraybuffer'; x.onload = async () => out([new TextDecoder().decode(x.response), await (await fetch('/film.m3u8')).text()].map(s => s.replace(/\\n/g, ' ')).join('|')); x.send()", "|".join(["#EXTM3U #EXTINF:4, one.ts #EXTINF:4, two.ts "] * 2)),
+    "no cookie": ("document.cookie = 'wall=1'; document.cookie = 'mine=1'; icNoCookie('wall')", "addEventListener('load', () => { out(document.cookie); document.cookie = 'mine=; max-age=0' })", "mine=1"),
+    "attribute": ("icSetAttr('p', 'data-a', '1'); icSetAttr('p', 'title', '[data-t]'); icSetAttr('p', 'onclick', '1'); icSetAttr('p', 'data-b', 'some text'); icSetAttr('p', 'data-c', '[data-evil]')", "document.body.innerHTML = '<p data-t=x data-evil=\"javascript:1\"></p>'; addEventListener('load', () => setTimeout(() => out(document.querySelector('p').outerHTML), 20))", '<p data-t="x" data-evil="javascript:1" data-a="1" title="x"></p>'),
+    "plain links": ("icPlainLinks('a', '?to'); icPlainLinks('a.b', '?in -base64')", "document.body.innerHTML = '<a href=\"/go?to=https://a.test/\"></a><a href=\"/go?to=javascript:1\"></a><a class=b href=\"/go?in=aHR0cHM6Ly9iLnRlc3Qv\"></a>'; addEventListener('load', () => setTimeout(() => out([...document.links].map(a => a.getAttribute('href')).join(' ')), 20))", "https://a.test/ /go?to=javascript:1 https://b.test/"),
+    "seen": ("icSeen('p', 'display', 'block', '_rectw', '468', '_recth', '60')", "const p = document.body.appendChild(document.createElement('p')); p.style.display = 'none'; const s = getComputedStyle(p), r = p.getBoundingClientRect(); out([s.display, s.getPropertyValue('display'), s.visibility, r.width, r.height, getComputedStyle(document.body).display].join())", "block,block,visible,468,60,block"),
+    "no html": ("icNoHtml('p', 'wall')", "const p = document.createElement('p'), d = document.createElement('div'); p.innerHTML = 'wall'; d.innerHTML = 'wall'; const q = p.innerHTML; p.innerHTML = 'fine'; out([q, p.innerHTML, d.innerHTML].join())", ",fine,wall"),
+    "no frame": ("icNoFrame('wall')", "let n = 0; requestAnimationFrame(() => { /* wall */ n += 1 }); requestAnimationFrame(() => { n += 10; setTimeout(() => out(n), 20) })", 10),
+    "no refresh": ("icNoRefresh()", "document.head.insertAdjacentHTML('beforeend', '<meta http-equiv=refresh content=\"1;url=/other.js\">'); setTimeout(() => out('still here'), 1500)", "still here"),
+    "same tab": ("icSameTab()", "document.body.innerHTML = '<a target=_blank href=/other.js>a</a>'; const went = document.querySelector('a').dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true})); out(went)", False),
+    "no alert": ("icNoAlert()", "out(String(alert('Turn it off')))", "undefined"),
+    "no calls": ("icNoCalls()", "const c = new RTCPeerConnection(); c.onicecandidate = () => out('address'); c.createDataChannel(''); c.createOffer().then(o => c.setLocalDescription(o)); setTimeout(() => out(c instanceof RTCPeerConnection), 50)", True),
+    "no wall": ("icNoBlockAdBlock()", "let n = 0; eval('/* BlockAdBlock */ n += 1'); eval('n += 10'); setTimeout(() => out(n), 20)", 10),
+    "no popads": ("icNoPopAds()", "window.PopAds = {bad: 1}; out(typeof PopAds.bad + typeof popns)", "undefinedobject"),
     "no eval": ("icNoEval('adblock')", "out([eval('1 + 1'), eval('\"adblock\"')].join())", "2,"),
     "cookie": ("icSetCookie('consent', 'rejected'); icSetCookie('session', 'abc123stolen')", "out(document.cookie)", "consent=rejected"),
     "storage": ("icSetLocal('consent', 'true'); icSetLocal('token', 'abc123stolen'); icSetSession('seen', '1')", "out([localStorage.consent, localStorage.token, sessionStorage.seen].join())", "true,,1"),
@@ -43,7 +60,8 @@ def page(rule, tries):
 
 if __name__ == "__main__":
     pages = {f"/{n}": page(rule, tries) for n, (rule, tries, _) in enumerate(CASES.values())}
-    pages |= {"/ads.js": (200, {}, "real"), "/other.js": (200, {}, "other"), "/proof": "<title>Proof</title><script>window.first = window.proof; window.proof = 'mine'; window.came = JSON.stringify([first, proof])</script>"}
+    pages |= {"/ads.js": (200, {}, "real"), "/other.js": (200, {}, "other"), "/player": (200, {}, DATA), "/data": (200, {}, DATA), "/ads.xml": (200, {}, '<Plan><Ad breakId="1"/><Late start="5"/></Plan>'),
+              "/film.m3u8": (200, {}, "#EXTM3U\n#EXTINF:4,\none.ts\n#EXTINF:4,\n#EXT-X-X:1\nhttps://ads.test/1.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:4,\ntwo.ts\n"), "/proof": "<title>Proof</title><script>window.first = window.proof; window.proof = 'mine'; window.came = JSON.stringify([first, proof])</script>"}
     Seat()
     with site(pages, "127.0.0.2") as (url, _), Ichor(url + "/0") as b:
         wrong = []
