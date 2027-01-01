@@ -69,6 +69,7 @@ if __name__ == "__main__":
     with Ichor() as b:
         s = b.until("restored", lambda s: len(s["tasks"]) == 3)
         assert any(task["ticket"] == t["ticket"] and task["alarm"] == t["alarm"] for task in s["tasks"])
+        time.sleep(.3)  # The window has its size from the first frame on, but the rows are only then put in their places.
         seat.click(*b.where(s["tasks"][0], "tick"))
         b.until("cancel on done", lambda s: s["tasks"][0]["stage"] == 2 and s["tasks"][0]["alarm"] == 0)
     print("Typed and dictated time formats, clock picker, snooze presets, remove, restart and completion passed")

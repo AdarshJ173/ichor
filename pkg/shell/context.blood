@@ -70,6 +70,7 @@ pub fn Browser.make_menu(b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.choose(mut b: Browser, anchor: u32, action: u32, text: str) needs { gtkweb.Sys } {
     if shell.ids.is_todo(anchor) { b.task_choice(anchor, action); return }
     if shell.ids.is_past(anchor) { b.past_choice(action); return }
+    if anchor == shell.ids.MENU { b.open_elsewhere(action.to_u64()); return }
     if action == shell.menus.NEW_TAB { b.ask(true); return }
     if action == shell.menus.NEW_PRIVATE { b.ask_private(); return }
     if action == shell.menus.NEW_SPACE { b.new_space(""); return }

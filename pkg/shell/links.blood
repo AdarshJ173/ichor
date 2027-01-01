@@ -89,3 +89,26 @@ pub fn Browser.look_up(mut b: Browser, at: u64, json: str) needs { gtkweb.Sys } 
     if words.is_empty() { return }
     b.follow(at, 0, false, core.address.search_url(b.prefs.template(), words))
 }
+
+/// Protected video and passkeys need something this engine doesn't have. So the page on screen can go to another browser.
+pub fn Browser.elsewhere(mut b: Browser) needs { gtkweb.Sys } {
+    let .Some(at) = b.front() else { return }
+    if core.address.site_of(b.tabs[at].url).is_empty() { gtkweb.Sys.toast("Only a page of the web can go to another browser"); return }
+    let bytes = Vec.filled<u8>(4096, 0)
+    let n = gtkweb.Sys.browsers(mut bytes)
+    b.others = []
+    let items: Vec<str> = []
+    for line in (std.text.from_utf8_slice(bytes.view_of()[0..n]) ?? "").split("\n") {
+        let parts = line.split("\t")
+        if parts.len() != 2 { continue }
+        items.push(shell.menus.item("Open in ${parts[1]}", b.others.len().to_u32()))
+        b.others.push(parts[0].clone())
+    }
+    if items.is_empty() { gtkweb.Sys.toast("There is no other browser on this computer") }
+    else if items.len() == 1 { b.open_elsewhere(0) }
+    else { gtkweb.Sys.popup(shell.ids.MENU, -1, -1, shell.menus.menu([shell.menus.section(items)]), []) }
+}
+
+pub fn Browser.open_elsewhere(b: Browser, which: u64) needs { gtkweb.Sys } {
+    if which < b.others.len() { if b.front() is .Some(at) { gtkweb.Sys.launch_in(b.others[which], b.tabs[at].url) } }
+}

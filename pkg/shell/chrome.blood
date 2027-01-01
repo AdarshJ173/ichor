@@ -83,6 +83,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.command(shell.ids.BOOK_KEEP, 1, "Bookmark this page", "bookmark", "Ctrl D")
     gtkweb.Sys.command(shell.ids.COPY, 1, "Copy clean link", "link", "Ctrl Shift C")
     gtkweb.Sys.command(shell.ids.PRINT, 1, "Print…", "printer", "Ctrl P")
+    gtkweb.Sys.command(shell.ids.ELSEWHERE, 1, "Open in another browser", "external-link", "")
     gtkweb.Sys.command(shell.ids.ZEN, 2, "Zen mode", "leaf", "Ctrl Alt Z")
     gtkweb.Sys.command(shell.ids.FULLSCREEN, 2, "Fullscreen", "maximize", "F11")
     gtkweb.Sys.command(shell.ids.THEME, 2, "Light or dark", "sun-moon", "Ctrl Shift L")

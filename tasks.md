@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:45 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:49 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -235,7 +235,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] A PDF, a picture or a text file gets its own name as the title
 - [x] Medium-sized downloads no longer ask for a few bytes at a time. The engine's speed estimate is used immediately, and splitting keeps at least 64 KiB on each side.
 - [ ] Spell checking. Also needs `hunspell` and a dictionary on the computer
-- [ ] "Open in another browser", for protected video and passkeys, which WebKitGTK doesn't have
+- [x] "Open in another browser", for protected video and passkeys, which WebKitGTK doesn't have
 - [ ] Ads come back on very long pages: `cosmetic.js` stops for good after 2,048 class names or 30,000 elements
   - How: send only the names that are new since the last time, collect the rules that come back, and make 2,048 a limit for one round and not for the page's life. No `observer.disconnect()`. Test: 800 comments with an ad below them
 - [ ] **After such a link the window doesn't come to the front in the hidden test desktop.** Not tried on a real desktop
@@ -313,7 +313,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 18:45 | *this one* | `trail.h`, `trails.blood`: one file a tab in `trails/`, read when the tab is opened, written on a thread of its own. Form data and typed words are taken out first, and an unknown format is never written. 25 closed tabs. All of it goes with the history. Known gap, older than this: the engine loses `history.state` of a restored tab (also after Ctrl+Shift+T), though it is in the saved data |
+| 18:49 | *this one* | In the menu. Real browsers only, by name, the one that opens links first. `reminders` clicked before the first layout was done: the window is ready sooner since `b5d4024` |
+| 18:45 | `b5d4024` | `trail.h`, `trails.blood`: one file a tab in `trails/`, read when the tab is opened, written on a thread of its own. Form data and typed words are taken out first, and an unknown format is never written. 25 closed tabs. All of it goes with the history. Known gap, older than this: the engine loses `history.state` of a restored tab (also after Ctrl+Shift+T), though it is in the saved data |
 | 18:37 | `40fda72` | `on_certificate` in `trouble.h` decides inside the engine's callback (later would add a step to the way back), `core.preferences.may_vouch` has the last word. Pinned by host, port and SHA-256. `tries_again` in `links.h`: a reload that changes the process counted as a new visit, for every failed page on another site |
 | 18:28 | `94a11c3` | `pdf.h` and `viewer` in `blocker/extension.c` (run `tools/filters.sh` after a change there). Ichor's find bar asks the engine's PDF viewer, the printer gets the bytes that came: the test compares them |
 | 18:23 | `4e296c5` | The engine's own tools, below the page. Switched on at the first use only, so no page pays for them before. Checked with the repaired engine as well |

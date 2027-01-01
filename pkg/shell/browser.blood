@@ -5,6 +5,8 @@ pub struct Browser {
     /// Every tab of every space, favorites and pins too. Within a section, the order here is the order on screen.
     pub tabs: Vec<Tab> = []
     pub closed: Vec<Closed> = []
+    /// The other browsers of this computer, as their desktop files, while a menu offers them.
+    pub others: Vec<str> = []
     /// The ways back are about to be written.
     pub trailing: bool = false
     pub spaces: Vec<Space> = []
@@ -463,6 +465,7 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.SETTINGS => b.settings()
         shell.ids.FIND_OPEN => b.find_open()
         shell.ids.READER | shell.ids.READ => b.read_page()
+        shell.ids.ELSEWHERE => b.elsewhere()
         shell.ids.QUIT => b.leave()
         shell.ids.LEAVE => b.leave_pages()
         shell.ids.PART_OK => b.part_anyway()

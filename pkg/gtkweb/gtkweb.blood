@@ -319,6 +319,8 @@ pub extern service Sys {
     fn adopt(id: u32, token: u32) -> i32 = "ic_adopt"
     fn refuse(token: u32) = "ic_refuse"
     fn program(url: [u8], mut out: [u8]) -> u64 = "ic_program"
+    fn browsers(mut out: [u8]) -> u64 = "ic_browsers"
+    fn launch_in(id: [u8], url: [u8]) = "ic_launch_in"
     /// The address of the page a view really shows, which may not be the one it is on its way to.
     fn here(id: u32, mut out: [u8]) -> u64 = "ic_here"
     fn words(id: u32, mut out: [u8]) -> u64 = "ic_words"

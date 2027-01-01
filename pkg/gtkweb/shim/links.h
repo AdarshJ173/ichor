@@ -162,6 +162,43 @@ void ic_launch(const uint8_t *url, size_t n) {
     g_app_info_launch_default_for_uri_async(uri, app, NULL, launched, NULL);
 }
 
+// The other browsers of this computer, each as its desktop file, a tab and its name. The one that opens links comes first.
+// Some have two desktop files, and some programs take web addresses without being a browser.
+uint64_t ic_browsers(uint8_t *out, size_t cap) {
+    g_autoptr(GString) all = g_string_new(NULL);
+    g_autoptr(GHashTable) seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    GList *apps = g_app_info_get_all_for_type("x-scheme-handler/https");
+    GAppInfo *first = g_app_info_get_default_for_uri_scheme("https");
+    if (first) apps = g_list_prepend(apps, first);
+    for (GList *l = apps; l; l = l->next) {
+        const char *id = g_app_info_get_id(l->data), *name = g_app_info_get_display_name(l->data);
+        const char *kinds = G_IS_DESKTOP_APP_INFO(l->data) ? g_desktop_app_info_get_categories(l->data) : NULL;
+        if (!id || !name || !kinds || !strstr(kinds, "WebBrowser") || g_str_has_prefix(id, "io.github.AdarshJ173.Ichor") || strpbrk(name, "\t\n") || strpbrk(id, "\t\n") ||
+            !g_hash_table_add(seen, g_strdup(name))) continue;
+        g_string_append_printf(all, "%s%s\t%s", all->len ? "\n" : "", id, name);
+    }
+    g_list_free_full(apps, g_object_unref);
+    size_t len = all->len <= cap ? all->len : 0;
+    memcpy(out, all->str, len);
+    return len;
+}
+
+static void launched_there(GObject *o, GAsyncResult *r, gpointer data) {
+    (void)data;
+    small_pages(TRUE);
+    if (!g_app_info_launch_uris_finish(G_APP_INFO(o), r, NULL)) toast("That browser didn’t start");
+}
+
+// Opens a page of the web in one of them.
+void ic_launch_in(const uint8_t *id, size_t id_n, const uint8_t *url, size_t n) {
+    g_autofree char *name = DUP(id, id_n), *uri = DUP(url, n);
+    g_autoptr(GDesktopAppInfo) there = g_desktop_app_info_new(name);
+    if (!there || !(g_str_has_prefix(uri, "https://") || g_str_has_prefix(uri, "http://"))) return;
+    g_autoptr(GAppLaunchContext) app = other_app();
+    GList one = { uri, NULL, NULL };
+    g_app_info_launch_uris_async(G_APP_INFO(there), &one, app, NULL, launched_there, NULL);
+}
+
 // ---------------------------------------------------------------- where a link leads
 
 static void on_target(WebKitWebView *v, WebKitHitTestResult *hit, guint mods, gpointer data) {

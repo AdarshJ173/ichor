@@ -102,6 +102,8 @@ pub const SHIELD: u32 = 231
 /// The button in the bar, and the line in the menu.
 pub const READER: u32 = 248
 pub const READ: u32 = 249
+/// Shows the page in another browser.
+pub const ELSEWHERE: u32 = 255
 /// The preview of a link: everywhere beside its card, and its three buttons.
 pub const PEEK_OUT: u32 = 250
 pub const PEEK_SHUT: u32 = 251
