@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 20:03 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 20:05 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -311,7 +311,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 20:03 | *this one* | Press to request at a server whose connection takes 50, 100, 200 ms: 148, 200, 299 ms before, 131, 131, 207 ms now. First change of site: 183 to 136 ms. Nothing on hover, for blocked sites or in private tabs. Engine: the click no longer connects a second time, and a process for the next site is ready from the start |
+| 20:05 | *this one* | The check of the page processes' file limit waits for the one the engine keeps ready |
+| 20:03 | `de90a04` | Press to request at a server whose connection takes 50, 100, 200 ms: 148, 200, 299 ms before, 131, 131, 207 ms now. First change of site: 183 to 136 ms. Nothing on hover, for blocked sites or in private tabs. Engine: the click no longer connects a second time, and a process for the next site is ready from the start |
 | 19:41 | `820e761` | `ic_drag_file` in `drag.h`. The list closes once the file is in the hand: an open popover keeps the pointer to itself, so the page never heard of the file. Tried by hand with a small GTK program too, 1,400 of 1,400 bytes. Pages get the file only with the repaired engine, the system's hides it |
 | 19:32 | `40238b7` | WebKitGTK leaves undo and redo to the browser, so `on_spare_key` now gives Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y and Ctrl+Shift+V (plain paste) to the engine after the page had its turn. To-do keeps 100 steps (`Shape.was`, `Shape.back`), Delete removes the task under the keyboard and goes on to the next. Chord kind `SPARE = 3`: only what neither page nor field used. Known: a double-click less than 0.4 s after a click elsewhere selects nothing (GTK counts it as a third) |
 | 19:22 | `23ad919` | `fresh()` in `ui/logins.js` decides where a new password is wanted, `make_word` in `logins.h` makes one (three groups of six, about 100 bits, shorter when the field takes less). Kept as soon as it is sent, because nobody has seen it; over an older one of the same name only after a question. Not offered in private tabs. `options.py` scrolls to a setting when its section is longer than the window. `LOGIN_NEW = 3` |
