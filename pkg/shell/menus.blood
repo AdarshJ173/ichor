@@ -43,6 +43,7 @@ pub const FILE_LINK: u32 = 52
 pub const FILE_AGAIN: u32 = 53
 pub const FILE_FORGET: u32 = 54
 pub const FILE_TRASH: u32 = 55
+pub const FILE_HOLD: u32 = 56
 
 /// On a page.
 pub const LINK_OPEN: u32 = 60

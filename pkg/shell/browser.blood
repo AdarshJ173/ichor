@@ -64,6 +64,8 @@ pub struct Browser {
     pub offered: u32 = 0
     /// Sites that may save more than one file per click, until Ichor closes.
     pub generous: Vec<str> = []
+    /// Downloads that were running when Ichor ended, and go on soon.
+    pub eager: Vec<u32> = []
     /// Sites a private tab lets ads through on, until Ichor closes.
     pub passing: Vec<str> = []
     /// What pages wait for, the one on the card and since when it is there, and what private tabs may use until Ichor closes.
@@ -418,6 +420,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
         LATE => b.ai_late()
         VISITS => b.save_visits()
         TRAILS => b.save_trails(false)
+        GO_ON => b.go_on_now()
         _ => ()
     }
 }
@@ -433,6 +436,7 @@ pub fn Browser.finish(mut b: Browser) needs { gtkweb.Sys } {
     b.save_visits()
     b.todo_flush()
     gtkweb.Sys.trail_finish()
+    gtkweb.Sys.pull_finish_all()
 }
 
 priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {

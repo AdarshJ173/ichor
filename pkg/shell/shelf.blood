@@ -32,6 +32,7 @@ pub fn add(d: shell.Download) needs { gtkweb.Sys } {
               </object>
             </child>
             ${tool(n + shell.ids.FILE_YES, "check", "Save it")}
+            ${tool(n + shell.ids.FILE_HOLD, "pause", "Pause")}
             ${tool(n + shell.ids.FILE_AGAIN, "rotate-cw", "Try again")}
             ${tool(n + shell.ids.FILE_SHOW, "folder-open", "Show in folder")}
             ${tool(n + shell.ids.FILE_NO, "x", "Remove")}
@@ -47,7 +48,7 @@ priv fn tool(id: u32, icon: str, hint: str) -> str {
 }
 
 pub fn remove(number: u32) needs { gtkweb.Sys } {
-    for part in 0..shell.ids.FILE_NO + 1 { gtkweb.Sys.drop_object(shell.ids.file(number, part)) }
+    for part in 0..shell.ids.FILE_HOLD + 1 { gtkweb.Sys.drop_object(shell.ids.file(number, part)) }
 }
 
 /// Everything about a row that follows from how its download is doing.
@@ -56,19 +57,24 @@ pub fn draw(d: shell.Download) needs { gtkweb.Sys } {
     let s = d.file.state
     let going = s == core.downloads.WAITING || s == core.downloads.RUNNING
     let held = s == core.downloads.HELD
+    let waits = s == core.downloads.PAUSED
     let over = s == core.downloads.FAILED || s == core.downloads.STOPPED
     let gone = s == core.downloads.DONE && !d.there
     gtkweb.Sys.icon(n + shell.ids.FILE_ICON, core.downloads.icon(d.file.name))
     gtkweb.Sys.text(n + shell.ids.FILE_NAME, d.file.name)
     gtkweb.Sys.hint(n + shell.ids.FILE_FACE, if s == core.downloads.DONE && d.there { "Open  ·  ${d.file.name}" } else { d.file.name })
     gtkweb.Sys.text(n + shell.ids.FILE_NOTE, d.note())
-    show(n + shell.ids.FILE_LEVEL, going)
+    show(n + shell.ids.FILE_LEVEL, going || waits)
+    show(n + shell.ids.FILE_HOLD, waits || (s == core.downloads.RUNNING && d.file.can_wait()))
+    gtkweb.Sys.icon(n + shell.ids.FILE_HOLD, if waits { "play" } else { "pause" })
+    gtkweb.Sys.hint(n + shell.ids.FILE_HOLD, if waits { "Continue" } else { "Pause" })
     show(n + shell.ids.FILE_YES, held)
-    show(n + shell.ids.FILE_AGAIN, (over || gone) && !d.file.url.is_empty())
+    show(n + shell.ids.FILE_AGAIN, (over || gone || (waits && d.stale)) && !d.file.url.is_empty())
+    gtkweb.Sys.hint(n + shell.ids.FILE_AGAIN, if waits { "Start over" } else { "Try again" })
     show(n + shell.ids.FILE_SHOW, s == core.downloads.DONE && d.there)
     show(n + shell.ids.FILE_NO, s != core.downloads.DONE || gone)
     gtkweb.Sys.hint(n + shell.ids.FILE_NO, if going { "Stop" } else if held { "Don’t save" } else { "Remove from this list" })
-    class(n, "going", going)
+    class(n, "going", going || waits)
     class(n, "asks", held)
     class(n, "wrong", s == core.downloads.FAILED)
     class(n, "gone", gone || s == core.downloads.STOPPED)
@@ -78,7 +84,7 @@ pub fn draw(d: shell.Download) needs { gtkweb.Sys } {
 /// Only what changes while it comes in.
 pub fn level(d: shell.Download) needs { gtkweb.Sys } {
     let n = shell.ids.file(d.number, 0)
-    if d.file.state > core.downloads.RUNNING { return }
+    if d.file.state > core.downloads.RUNNING && d.file.state != core.downloads.PAUSED { return }
     gtkweb.Sys.level(n + shell.ids.FILE_LEVEL, d.thousandths())
     gtkweb.Sys.text(n + shell.ids.FILE_NOTE, d.note())
 }

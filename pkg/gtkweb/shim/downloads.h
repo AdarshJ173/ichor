@@ -11,6 +11,20 @@ static WebKitDownload *job_of(uint32_t number) { return jobs ? g_hash_table_look
 // Addresses can hold a whole file ("data:"). Nobody reads those.
 static const char *address_or_none(const char *uri) { return uri && strlen(uri) <= 8192 ? uri : ""; }
 
+// Which version of a file this is, if the server tells them apart byte by byte. Only then may a later part be put to an
+// earlier one. A weak mark ("W/") only means that the two are about the same.
+static const char *version_of(WebKitDownload *d) {
+    WebKitURIResponse *r = webkit_download_get_response(d);
+    WebKitURIRequest *request = webkit_download_get_request(d);
+    SoupMessageHeaders *in = r ? webkit_uri_response_get_http_headers(r) : NULL;
+    const char *method = request ? webkit_uri_request_get_http_method(request) : NULL;
+    if (!in || webkit_uri_response_get_status_code(r) != 200 || !webkit_uri_response_get_content_length(r)) return NULL;
+    if ((method && strcmp(method, "GET")) || soup_message_headers_get_one(in, "Content-Encoding")) return NULL;
+    const char *tag = soup_message_headers_get_one(in, "ETag");
+    if (!tag || *tag != '"') tag = soup_message_headers_get_one(in, "Last-Modified");
+    return tag && *tag && strlen(tag) <= 512 && !strpbrk(tag, "\r\n") && g_utf8_validate(tag, -1, NULL) ? tag : NULL;
+}
+
 static gboolean on_answered(WebKitDownload *d, const char *name, gpointer number) {
     WebKitURIResponse *r = webkit_download_get_response(d);
     const char *uri = r ? webkit_uri_response_get_uri(r) : NULL, *type = r ? webkit_uri_response_get_mime_type(r) : NULL;
@@ -21,7 +35,11 @@ static gboolean on_answered(WebKitDownload *d, const char *name, gpointer number
     if (headers) soup_message_headers_get_content_disposition(headers, &how, &said);
     const char *own = said ? g_hash_table_lookup(said, "filename") : NULL;
     if (own && *own && g_utf8_validate(own, -1, NULL)) name = own;
-    g_autofree char *text = g_strjoin("\n", address_or_none(uri), type ? type : "", name ? name : "", NULL);
+    // A name has no second line, and nothing after it may be taken from it.
+    g_autofree char *line = g_strdelimit(g_strdup(name ? name : ""), "\r\n", ' ');
+    const char *version = version_of(d), *parts = headers ? soup_message_headers_get_one(headers, "Accept-Ranges") : NULL;
+    gboolean in_parts = parts && !g_ascii_strcasecmp(parts, "bytes");
+    g_autofree char *text = g_strjoin("\n", address_or_none(uri), type ? type : "", line, version ? version : "", in_parts ? "parts" : "", NULL);
     // The size of something packed for the journey says nothing about what comes out.
     gboolean packed = headers && soup_message_headers_get_one(headers, "Content-Encoding");
     push(EV_FILE, ID(number), FILE_ANSWERED, r && !packed ? (int64_t)MIN(webkit_uri_response_get_content_length(r), G_MAXINT64) : 0, text);
@@ -122,6 +140,17 @@ int32_t ic_fetch_state(uint32_t number, int64_t *out, size_t n) {
     out[0] = (int64_t)MIN(webkit_download_get_received_data_length(d), G_MAXINT64);
     out[1] = (int64_t)(webkit_download_get_elapsed_time(d) * G_USEC_PER_SEC);
     return 1;
+}
+
+// What the engine has of a file so far stays here under Ichor's name for it. Returns how many bytes that is, or -1. The
+// engine may still be writing: it goes on in the same file, and what it finds under its own name later is nothing.
+int64_t ic_fetch_keep(const uint8_t *path, size_t n) {
+    g_autofree char *to = DUP(path, n), *part = g_strconcat(to, ".wkdownload", NULL), *ours = g_strconcat(to, ".ichorpart", NULL);
+    struct stat st;
+    if (lstat(part, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || rename(part, ours)) return -1;
+    struct stat name;
+    if (!lstat(to, &name) && S_ISREG(name.st_mode) && !name.st_size) g_unlink(to);
+    return (int64_t)st.st_size;
 }
 
 // Removes what an unfinished download leaves behind. A file is only touched when it is exactly `size` bytes long:

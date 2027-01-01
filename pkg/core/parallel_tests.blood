@@ -159,3 +159,29 @@ test "small files and nearly finished ones are left alone" {
     assert !worthwhile(2 * MB, MB, 10_000)
     assert !worthwhile(0, 5 * MB, MB)
 }
+
+test "a file goes on with exactly what is missing" {
+    let gaps: Vec<Span> = [Span { from: 10 * MB, to: 12 * MB }, Span { from: 40 * MB, to: 100 * MB }]
+    assert sound(gaps, 100 * MB) && !sound(gaps, 99 * MB) && sum(gaps) == 62 * MB
+    assert !sound([Span { from: 5, to: 5 }], 10) && !sound([Span { from: 4, to: 8 }, Span { from: 7, to: 9 }], 10) && sound([], 10)
+    let p = go_on(100 * MB, gaps, MOST, 0)
+    assert p.here == 38 * MB && p.missing() == gaps && !p.over()
+    let asked: u64 = 0
+    let now: u64 = 0
+    while !p.over() && now < 100_000 {
+        now += 300
+        for o in p.hand(now) {
+            match o {
+                .Fetch { part, lane, from, to } => { assert (from >= 10 * MB && to <= 12 * MB) || from >= 40 * MB; asked += 1 }
+                _ => ()
+            }
+        }
+        // Everything that runs arrives.
+        for part in p.parts.clone() { p.saw(part.id, part.to); p.done(part.id) }
+        let _orders = p.look(now + 1)
+    }
+    assert p.over() && p.here == 100 * MB && asked > 1
+    // Only one connection when that is wanted.
+    let one = go_on(100 * MB, gaps, 1, 0)
+    assert one.hand(300).len() == 1
+}

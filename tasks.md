@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 18:55 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 19:10 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,8 +11,8 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Install the version with the new keys, then the first open point of [To do](#to-do). Claude artifacts while signed in still need the owner's look |
-| Installed | `94a11c3`, since 18:31 on 1 January: keys, mouse buttons, size per site, developer tools, PDF, and both Instagram repairs. Quit Ichor completely and open it again after an install |
+| Resume here | Bring bookmarks and passwords over from other browsers |
+| Installed | `22d83ff`, 1 January 2027, 18:58, with the repaired engine. `installed.py` passed |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/nifty-jepsen-47d2e1` is at work now. `.claude/worktrees/wayland-stability` is finished: its drafts were taken over and are on `main`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
@@ -242,7 +242,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 ## 3. Features still missing
 
 - [ ] **Links open faster.** Look up the address when the pointer is on a link, connect when the mouse button goes down. Not in private tabs, not for blocked sites, nothing while typing. Places: `on_target` in `links.h`, `on_page_press` in `bars.h`. Measure old against new
-- [ ] **Unfinished downloads continue after a restart**, plus pause and resume. Check that size and version of the file are still the same
+- [x] **Unfinished downloads continue after a restart**, plus pause and resume. Check that size and version of the file are still the same
 - [ ] **Bring things over from other browsers:** bookmarks and passwords, only when you click it. The safe merging of bookmarks exists (`Library.merge`), the button does not
 - [ ] **Passwords, part 2:** suggest strong passwords, import from a CSV file
 - [ ] **To-do:** Delete key on a task, Ctrl+Z to undo
@@ -311,7 +311,8 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
-| 18:55 | *this one* | GTK's library takes the desktop's token out of the environment before `main`, so the line to the running Ichor was always empty. `start_token()` in `start.h` reads it from `/proc/self/environ`. `second.py` checks it again. `hiding.py` no longer needs the list file, which the clean copy of `land.sh` doesn't have |
+| 19:10 | *this one* | `pkg/shell/pause.blood`, `pull.h` (`ic_pull_again`, `ic_pull_rest`, `ic_pull_settle`), state `PAUSED = 6`. The engine asks for the file again, so sign-ins and redirects work; only the same size and the same strong version go on. The list learns what is here only after `fdatasync`, every 3 s. The engine deletes its own file when Ichor dies, so small ones start again. Timer `GO_ON = 23`, row part `FILE_HOLD = 10` |
+| 18:55 | `22d83ff` | GTK's library takes the desktop's token out of the environment before `main`, so the line to the running Ichor was always empty. `start_token()` in `start.h` reads it from `/proc/self/environ`. `second.py` checks it again. `hiding.py` no longer needs the list file, which the clean copy of `land.sh` doesn't have |
 | 18:53 | `493f1ad` | A site that set `document.adoptedStyleSheets` threw out every hiding rule, which nobody had noticed. `stay()` in `cosmetic.js` brings them back before the next frame. Names are asked about once, 4 ms at a time. 50,000 elements with 100,000 names: the last ad is gone after 0.15 s, before it stayed for good. The lists leave 127.0.0.1 and localhost alone, so tests need a name like news.localhost |
 | 18:49 | `f51072f` | In the menu. Real browsers only, by name, the one that opens links first. `reminders` clicked before the first layout was done: the window is ready sooner since `b5d4024` |
 | 18:45 | `b5d4024` | `trail.h`, `trails.blood`: one file a tab in `trails/`, read when the tab is opened, written on a thread of its own. Form data and typed words are taken out first, and an unknown format is never written. 25 closed tabs. All of it goes with the history. Known gap, older than this: the engine loses `history.state` of a restored tab (also after Ctrl+Shift+T), though it is in the saved data |

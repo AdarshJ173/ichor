@@ -4,7 +4,7 @@
 #include <curl/curl.h>
 #include <stdatomic.h>
 
-enum { PULL_READY, PULL_COPIED, PULL_DONE, PULL_BROKE, PULL_REFUSED, PULL_DISK };
+enum { PULL_READY, PULL_COPIED, PULL_DONE, PULL_BROKE, PULL_REFUSED, PULL_DISK, PULL_SETTLED };
 
 // One file on its way.
 typedef struct {
@@ -237,31 +237,24 @@ static void got_proxy(GObject *resolver, GAsyncResult *r, gpointer data) {
     g_resolver_lookup_by_name_async(g_resolver_get_default(), g_uri_get_host(uri), NULL, got_places, p);
 }
 
-// Gets ready to take over a download of the engine that goes to `path`. Says PULL_READY when it is, and returns its
-// number, or 0 when that can't work. The engine goes on undisturbed.
-uint32_t ic_pull_open(uint32_t job, const uint8_t *path, size_t n) {
+// What the engine learned about a file, for connections of our own. The engine goes on undisturbed. NULL when that can't work.
+static Pull *pull_like(WebKitDownload *d) {
     static guint last;
-    WebKitDownload *d = job_of(job);
     WebKitURIResponse *r = d ? webkit_download_get_response(d) : NULL;
     WebKitURIRequest *request = d ? webkit_download_get_request(d) : NULL;
-    if (!r || !request || webkit_uri_response_get_status_code(r) != 200) return 0;
+    if (!r || !request || webkit_uri_response_get_status_code(r) != 200) return NULL;
     const char *url = webkit_uri_response_get_uri(r), *method = webkit_uri_request_get_http_method(request);
-    if ((method && strcmp(method, "GET")) || !(g_str_has_prefix(url, "https://") || g_str_has_prefix(url, "http://"))) return 0;
+    if ((method && strcmp(method, "GET")) || !(g_str_has_prefix(url, "https://") || g_str_has_prefix(url, "http://"))) return NULL;
     g_autoptr(GUri) uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
     SoupMessageHeaders *in = webkit_uri_response_get_http_headers(r), *out = webkit_uri_request_get_http_headers(request);
-    if (!uri || !g_uri_get_host(uri) || !in || soup_message_headers_get_one(in, "Content-Encoding")) return 0;
-    if (!g_strcmp0(soup_message_headers_get_one(in, "Accept-Ranges"), "none")) return 0;
-
-    g_autofree char *to = DUP(path, n), *part = g_strconcat(to, ".ichorpart", NULL);
-    int fd = open(part, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd < 0) return 0;
+    if (!uri || !g_uri_get_host(uri) || !in || soup_message_headers_get_one(in, "Content-Encoding")) return NULL;
+    if (!g_strcmp0(soup_message_headers_get_one(in, "Accept-Ranges"), "none")) return NULL;
     start_loader();
     Pull *p = g_atomic_rc_box_new0(Pull);
     p->number = ++last;
-    p->fd = fd;
+    p->fd = -1;
     p->size = webkit_uri_response_get_content_length(r);
     p->url = g_strdup(url);
-    p->path = g_steal_pointer(&part);
     p->places = g_ptr_array_new_with_free_func(free_place);
     p->engine = g_object_ref(d);
     p->secret = g_object_get_data(G_OBJECT(d), "ic-private") != NULL;
@@ -275,9 +268,39 @@ uint32_t ic_pull_open(uint32_t job, const uint8_t *path, size_t n) {
     add_header(p, "User-Agent", webkit_settings_get_user_agent(v ? webkit_web_view_get_settings(v) : plain));
     add_header(p, "Accept", "*/*");
     add_header(p, "Accept-Encoding", "identity");
+    return p;
+}
+
+// Says PULL_READY once it knows the way and the sign-ins. Returns its number.
+static uint32_t pull_begin(Pull *p, int fd, char *part) {
+    p->fd = fd;
+    p->path = part;
     g_hash_table_insert(pulls, DATA(p->number), p);
-    g_proxy_resolver_lookup_async(g_proxy_resolver_get_default(), url, NULL, got_proxy, g_atomic_rc_box_acquire(p));
+    g_proxy_resolver_lookup_async(g_proxy_resolver_get_default(), p->url, NULL, got_proxy, g_atomic_rc_box_acquire(p));
     return p->number;
+}
+
+// Gets ready to take over a download of the engine that goes to `path`. 0 when that can't work.
+uint32_t ic_pull_open(uint32_t job, const uint8_t *path, size_t n) {
+    g_autofree char *to = DUP(path, n), *part = g_strconcat(to, ".ichorpart", NULL);
+    Pull *p = pull_like(job_of(job));
+    if (!p) return 0;
+    int fd = open(part, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) { g_clear_object(&p->engine); pull_unref(p); return 0; }
+    return pull_begin(p, fd, g_steal_pointer(&part));
+}
+
+// Gets ready to go on with what is there of `path` from an earlier time. The engine has asked for the file again, and the
+// caller has seen that it is the same one. 0 when that can't work.
+uint32_t ic_pull_again(uint32_t job, const uint8_t *path, size_t n) {
+    g_autofree char *to = DUP(path, n), *part = g_strconcat(to, ".ichorpart", NULL);
+    int fd = open(part, O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    struct stat st;
+    Pull *p = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() ? pull_like(job_of(job)) : NULL;
+    if (p && (uint64_t)st.st_size <= p->size) return pull_begin(p, fd, g_steal_pointer(&part));
+    if (p) { g_clear_object(&p->engine); pull_unref(p); }
+    if (fd >= 0) close(fd);
+    return 0;
 }
 
 typedef struct { Pull *pull; int from; uint64_t much; } Copy;
@@ -373,6 +396,45 @@ int32_t ic_pull_finish(uint32_t number, const uint8_t *path, size_t n) {
     g_clear_object(&p->engine);
     g_hash_table_remove(pulls, DATA(number));
     return 1;
+}
+
+// ---------------------------------------------------------------- what is here stays here
+
+static GThreadPool *settler;
+static atomic_int settling;
+
+static void settle(gpointer data, gpointer unused) {
+    (void)unused;
+    Pull *p = data;
+    fdatasync(p->fd);
+    atomic_fetch_sub(&settling, 1);
+    say(p->number, PULL_SETTLED, 0, 0);
+    pull_unref(p);
+}
+
+// Makes sure that everything that came until now outlasts a power cut, and then says PULL_SETTLED. Without that the disk
+// may know of a part whose bytes never got there.
+void ic_pull_settle(uint32_t number) {
+    Pull *p = pull_of(number);
+    if (!p) return;
+    if (!settler) settler = g_thread_pool_new(settle, NULL, 1, FALSE, NULL);
+    atomic_fetch_add(&settling, 1);
+    g_thread_pool_push(settler, g_atomic_rc_box_acquire(p), NULL);
+}
+
+// Ends it, but keeps what has come.
+void ic_pull_rest(uint32_t number) {
+    Pull *p = pull_of(number);
+    if (!p) return;
+    ic_pull_cut(number, 0, 0);
+    ic_pull_settle(number);
+    g_clear_object(&p->engine);
+    g_hash_table_remove(pulls, DATA(number));
+}
+
+// Ichor ends. A slow disk gets three seconds; after that the system writes the rest by itself.
+void ic_pull_finish_all(void) {
+    for (int i = 0; i < 300 && atomic_load(&settling); i++) g_usleep(10000);
 }
 
 // Ends it and leaves nothing behind.

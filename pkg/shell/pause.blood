@@ -1,0 +1,153 @@
+/// A download can wait and go on later: after a click, after its connection broke, after a restart.
+/// What is here stays beside its place as `name.ichorpart`. To go on, the engine asks for the file again, with the right
+/// sign-ins and wherever the address leads today. Only if the server still has the same version of the same size does
+/// Ichor's loader fetch what is missing. Two versions of a file never get mixed.
+namespace shell
+
+/// The timer after which those that were running when Ichor ended go on.
+pub const GO_ON: u32 = 23
+/// The window comes first.
+priv const GO_ON_MS: u32 = 2500
+/// So often a running one is made safe on the disk, in milliseconds. That is the most a crash can cost. At 200 MB/s the
+/// disk needs 10 ms for it, in another thread, and saving the list 3 ms.
+priv const SAFE_EVERY: u64 = 3000
+
+/// Stops the work on one, but keeps what has come. `why` says what happened when nobody asked for it.
+pub fn Browser.pause_file(mut b: Browser, at: u64, why: str) -> bool needs { gtkweb.Sys } {
+    if !b.put_by(at) { return false }
+    b.files[at].file.state = core.downloads.PAUSED
+    b.files[at].doubt = why.clone()
+    b.files[at].stale = false
+    shell.shelf.draw(b.files[at])
+    b.show_ring()
+    b.save_files()
+    true
+}
+
+/// Lets go of everything that works on a download and writes down what is missing. False if it can't be kept.
+pub fn Browser.put_by(mut b: Browser, at: u64) -> bool needs { gtkweb.Sys } {
+    if !b.files[at].file.can_wait() { return false }
+    let job = b.files[at].job
+    let pull = b.files[at].pull
+    if b.files[at].resumes {
+        // It has only asked so far. What is here and what is missing are as they were.
+        if pull != 0 { gtkweb.Sys.pull_rest(pull) }
+    } else if pull != 0 && job == 0 && b.files[at].planned {
+        b.see_parts(at)
+        let missing = b.files[at].plan.missing()
+        if missing.is_empty() { return false }
+        b.files[at].got = b.files[at].plan.here
+        b.files[at].file.missing = missing
+        gtkweb.Sys.pull_rest(pull)
+    } else if job != 0 && b.files[at].file.state == core.downloads.RUNNING {
+        // Ichor's loader was only getting ready. The engine has more.
+        if pull != 0 { gtkweb.Sys.pull_stop(pull); b.files[at].pull = 0; b.files[at].planned = false }
+        let size = b.files[at].file.size
+        let kept = gtkweb.Sys.fetch_keep(b.files[at].file.path)
+        if kept < 0 || kept.to_u64() >= size { return false }
+        b.files[at].got = kept.to_u64()
+        b.files[at].file.missing = [core.parallel.Span { from: kept.to_u64(), to: size }]
+    } else { return false }
+    b.files[at].pull = 0
+    b.files[at].job = 0
+    b.files[at].aside = 0
+    b.files[at].planned = false
+    b.files[at].resumes = false
+    b.files[at].speed = 0
+    b.files[at].sure = []
+    if job != 0 { gtkweb.Sys.fetch_stop(job) }
+    true
+}
+
+/// Asks the server for the rest of a file that waits.
+pub fn Browser.go_on(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+    let .Some(at) = b.file_index(number) else { return }
+    if b.files[at].file.state != core.downloads.PAUSED { return }
+    let job = b.ask_again(at)
+    if job == 0 { return }
+    b.files[at].job = job
+    b.files[at].file.state = core.downloads.WAITING
+    b.files[at].doubt = ""
+    b.files[at].stale = false
+    b.files[at].resumes = true
+    b.files[at].tried = true
+    b.files[at].copied = true
+    shell.shelf.draw(b.files[at])
+    b.show_ring()
+    b.keep_ticking()
+}
+
+/// The server answered. Is it still the same file?
+pub fn Browser.rejoin(mut b: Browser, at: u64, size: u64, tag: str) needs { gtkweb.Sys } {
+    let same = size == b.files[at].file.size && tag == b.files[at].file.tag
+    if same { b.files[at].pull = gtkweb.Sys.pull_again(b.files[at].job, b.files[at].file.path) }
+    if b.files[at].pull != 0 { return }
+    // An error, or a page that asks who you are, has no version. Another time the file may be back.
+    let changed = !same && !tag.is_empty()
+    b.not_now(at, if same { "What was here is gone" } else if changed { "The server has another file there now" } else { "The server doesn’t hand it out now" })
+    b.files[at].stale = same || changed
+    shell.shelf.draw(b.files[at])
+}
+
+/// It can't go on at the moment. Nothing is lost.
+pub fn Browser.not_now(mut b: Browser, at: u64, why: str) needs { gtkweb.Sys } {
+    let _kept = b.pause_file(at, why)
+    if !b.files_open { gtkweb.Sys.offer(shell.ids.FILE_WRONG, "“${core.downloads.brief(b.files[at].file.name, 32)}” can’t go on", "Show") }
+}
+
+/// Ichor's loader is ready to fetch the rest.
+pub fn Browser.rejoined(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    let most = if b.flags.enabled(core.flags.PARALLEL) { core.parallel.MOST } else { 1 }
+    b.files[at].plan = core.parallel.go_on(b.files[at].file.size, b.files[at].file.missing, most, gtkweb.Sys.ticks())
+    b.files[at].had = b.files[at].plan.here
+    b.files[at].got = b.files[at].plan.here
+    b.files[at].planned = true
+    b.files[at].resumes = false
+    b.files[at].settled = gtkweb.Sys.ticks()
+    b.files[at].file.state = core.downloads.RUNNING
+    // The engine was only there to ask.
+    let job = b.files[at].job
+    b.files[at].job = 0
+    gtkweb.Sys.fetch_stop(job)
+    shell.shelf.draw(b.files[at])
+    b.show_ring()
+    b.save_files()
+}
+
+/// Every few seconds the list learns what is here, but only after that is safe on the disk.
+pub fn Browser.make_sure(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    let now = gtkweb.Sys.ticks()
+    if b.files[at].ephemeral || b.files[at].job != 0 || !b.files[at].file.can_wait() || !b.files[at].sure.is_empty() || now < b.files[at].settled + SAFE_EVERY { return }
+    b.files[at].settled = now
+    b.files[at].sure = b.files[at].plan.missing()
+    gtkweb.Sys.pull_settle(b.files[at].pull)
+}
+
+pub fn Browser.made_sure(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if b.files[at].sure.is_empty() { return }
+    b.files[at].file.missing = b.files[at].sure.clone()
+    b.files[at].sure = []
+    b.save_files()
+}
+
+/// Finds out what is really here of a file from last time. Returns whether the rest can still be fetched.
+pub fn recover(mut f: core.downloads.Entry) -> bool needs { gtkweb.Sys } {
+    if f.missing.is_empty() {
+        // Only the engine worked on it when Ichor ended without a word.
+        let kept = gtkweb.Sys.fetch_keep(f.path)
+        if kept < 0 || kept.to_u64() >= f.size { return false }
+        f.missing = [core.parallel.Span { from: kept.to_u64(), to: f.size }]
+    }
+    gtkweb.Sys.file_there("${f.path}.ichorpart") != 0
+}
+
+pub fn Browser.go_on_soon(b: Browser) needs { gtkweb.Sys } { if !b.eager.is_empty() { gtkweb.Sys.timer(GO_ON, GO_ON_MS) } }
+
+pub fn Browser.go_on_now(mut b: Browser) needs { gtkweb.Sys } {
+    for number in std.mem.take(mut b.eager) {
+        let .Some(at) = b.file_index(number) else { continue }
+        if b.files[at].file.state == core.downloads.PAUSED { b.go_on(number) }
+        // When Ichor dies, the engine takes its own file away at once. That is a small one, so it just comes again.
+        else if b.files[at].file.state == core.downloads.FAILED && !b.prefs.ask { b.fetch_again(number) }
+    }
+}

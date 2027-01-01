@@ -78,3 +78,19 @@ test "a page without a title is called by its file or its address" {
     assert page_name("https://x.example/a/b/") == "x.example/a/b" && page_name("https://x.example/") == "x.example"
     assert page_name("https://x.example/.env") == "x.example/.env"
 }
+
+test "a file that was on its way goes on after a restart, if enough is known about it" {
+    let good = Entry { name: "a.iso", path: "/home/a/Downloads/a.iso", url: "https://example.org/a.iso", size: 100, state: RUNNING, tag: "\"v1\"", jar: 3, missing: [core.parallel.Span { from: 10, to: 20 }, core.parallel.Span { from: 50, to: 100 }] }
+    let paused = good.clone()
+    paused.state = PAUSED
+    let nameless = good.clone()
+    nameless.tag = ""
+    let wild = good.clone()
+    wild.missing = [core.parallel.Span { from: 50, to: 101 }]
+    let evil = good.clone()
+    evil.url = "file:///etc/passwd"
+    let list = decode(std.json.encode(Shape { files: [good, paused, nameless, wild, evil] }))
+    assert [e.state for e in list] == [RUNNING, PAUSED, FAILED, FAILED, FAILED]
+    assert list[0].tag == "\"v1\"" && list[0].missing.len() == 2 && list[0].missing[1].to == 100 && list[0].jar == 3
+    assert list[3].missing.is_empty() && list[2].tag.is_empty()
+}

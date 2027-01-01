@@ -14,6 +14,8 @@ pub const FAILED: u32 = 3
 pub const STOPPED: u32 = 4
 /// It goes on when the person says so.
 pub const HELD: u32 = 5
+/// Part of it is here, and the rest can be fetched later.
+pub const PAUSED: u32 = 6
 
 @derive(std.Json)
 pub struct Entry {
@@ -28,12 +30,24 @@ pub struct Entry {
     pub state: u32 = 0
     /// When it was asked for, in seconds since 1970.
     pub at: i64 = 0
+    /// Which version of the file this is, as the server calls it. Only there when the rest can be fetched later.
+    pub tag: str = ""
+    /// What has not come yet. Empty while the engine alone works on it: that goes from front to back.
+    pub missing: Vec<core.parallel.Span> = []
+    /// Whose sign-ins it needs.
+    pub jar: i32 = 0
+}
+
+/// Enough is known to fetch the rest another time.
+pub fn Entry.can_wait(e: Entry) -> bool {
+    !e.tag.is_empty() && e.tag.len() <= 512 && e.path.starts_with("/") && e.size > 0 && !e.url.is_empty()
 }
 
 @derive(std.Json)
 pub struct Shape { pub files: Vec<Entry> = [] }
 
-/// The list of last time. What was still on its way then has not arrived.
+/// The list of last time. What was still on its way then has not arrived, unless the rest can be fetched now: those stay
+/// `RUNNING`, or `PAUSED` if the person had stopped them for a while.
 pub fn decode(json: str) -> Vec<Entry> {
     let saved = std.json.decode<Shape>(json) ?? Shape {}
     let out: Vec<Entry> = []
@@ -42,12 +56,14 @@ pub fn decode(json: str) -> Vec<Entry> {
         let e = saved.files[i]
         let placed = e.path.starts_with("/") && e.path.len() < 4096 && !e.path.contains("\u{0}")
         if !placed && e.state == DONE { continue }
+        let waits = placed && (e.state == RUNNING || e.state == WAITING || e.state == PAUSED) && e.can_wait() && core.session.restorable(e.url) && core.parallel.sound(e.missing, e.size)
         out.push(Entry {
             name: if placed { leaf(e.path) } else { safe_name(e.name, "", "") },
             path: if placed { e.path.clone() } else { "" },
             url: if core.session.restorable(e.url) { e.url.clone() } else { "" },
             site: core.session.short(e.site, 256), size: e.size, at: e.at,
-            state: if e.state == DONE || e.state == STOPPED { e.state } else { FAILED },
+            state: if e.state == DONE || e.state == STOPPED { e.state } else if !waits { FAILED } else if e.state == PAUSED { PAUSED } else { RUNNING },
+            tag: if waits { e.tag.clone() } else { "" }, missing: if waits { e.missing.clone() } else { [] }, jar: if waits { e.jar } else { 0 },
         })
     }
     out

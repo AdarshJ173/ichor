@@ -113,6 +113,8 @@ pub const PULL_DONE: i64 = 2
 pub const PULL_BROKE: i64 = 3
 pub const PULL_REFUSED: i64 = 4
 pub const PULL_DISK: i64 = 5
+/// Everything that had come when `pull_settle` was called is safe on the disk.
+pub const PULL_SETTLED: i64 = 6
 
 pub const BEHIND: i64 = 1
 /// Or `PEEK`, for a look at it in a card over the page.
@@ -355,6 +357,7 @@ pub extern service Sys {
     fn fetch_stop(number: u32) = "ic_fetch_stop"
     fn fetch_state(number: u32, mut out: [i64]) -> i32 = "ic_fetch_state"
     fn fetch_wipe(path: [u8], size: u64) = "ic_fetch_wipe"
+    fn fetch_keep(path: [u8]) -> i64 = "ic_fetch_keep"
     fn pull_open(job: u32, path: [u8]) -> u32 = "ic_pull_open"
     fn pull_adopt(pull: u32) -> u64 = "ic_pull_adopt"
     fn pull_part(pull: u32, part: u32, lane: u32, from: u64, to: u64) = "ic_pull_part"
@@ -362,6 +365,10 @@ pub extern service Sys {
     fn pull_look(pull: u32, mut out: [i64]) -> u64 = "ic_pull_look"
     fn pull_finish(pull: u32, path: [u8]) -> i32 = "ic_pull_finish"
     fn pull_stop(pull: u32) = "ic_pull_stop"
+    fn pull_again(job: u32, path: [u8]) -> u32 = "ic_pull_again"
+    fn pull_settle(pull: u32) = "ic_pull_settle"
+    fn pull_rest(pull: u32) = "ic_pull_rest"
+    fn pull_finish_all() = "ic_pull_finish_all"
     fn downloads_folder(mut out: [u8]) -> u64 = "ic_downloads_folder"
     fn file_there(path: [u8]) -> i32 = "ic_file_there"
     fn file_do(path: [u8], what: i32) -> i32 = "ic_file_do"
