@@ -1,6 +1,14 @@
 // A laptop often has two graphics cards, and the small one draws the screen. Every process of a browser would still
 // load the big one's driver as well: 60 ms at the start, 5 MB each, and a card that wakes up and drinks the battery.
 // The compositor says which card it draws with, so the other one's driver can stay out.
+#include <sys/prctl.h>
+
+// Only undo choices made here. An explicit driver override belongs to the
+// user even if it happens to have the same value as one of our defaults.
+static const char *const card_words[] = { "__EGL_VENDOR_LIBRARY_FILENAMES", "VK_LOADER_DRIVERS_DISABLE", "DRIRC_CONFIGDIR" };
+static guint card_choices;
+
+#ifdef GDK_WINDOWING_WAYLAND
 #include <dlfcn.h>
 #define EGL_NO_X11
 #include <EGL/egl.h>
@@ -8,7 +16,6 @@
 #define G_SETTINGS_ENABLE_BACKEND
 #include <gio/gsettingsbackend.h>
 #include <gdk/wayland/gdkwayland.h>
-#include <sys/prctl.h>
 #include <sys/sysmacros.h>
 #include <wayland-client.h>
 
@@ -38,7 +45,6 @@ static void on_card(void *card, struct wl_proxy *p, struct wl_array *device) {
     if (device->size == sizeof(dev_t)) memcpy(&((Card *)card)->card, device->data, sizeof(dev_t));
 }
 
-static const char *const card_words[] = { "__EGL_VENDOR_LIBRARY_FILENAMES", "VK_LOADER_DRIVERS_DISABLE", "DRIRC_CONFIGDIR" };
 static const char mesa[] = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
 
 static void leave_other_card_asleep(void) {
@@ -75,9 +81,11 @@ static void leave_other_card_asleep(void) {
     if (!driver || !strcmp(driver, "nvidia")) return;
     g_setenv(card_words[0], mesa, TRUE);
     g_setenv(card_words[1], "*nvidia*", TRUE);
+    card_choices = 2;
     // Every process would also read some 30 files with workarounds for games, twice: 5 ms. They go by the name of the
     // program and none names a browser's processes. Only panfrost has a line for everyone.
-    if (strcmp(driver, "panfrost") && !g_file_test("/etc/drirc", G_FILE_TEST_EXISTS)) g_setenv(card_words[2], "/none", FALSE);
+    if (!g_getenv(card_words[2]) && strcmp(driver, "panfrost") && !g_file_test("/etc/drirc", G_FILE_TEST_EXISTS)
+        && g_setenv(card_words[2], "/none", FALSE)) card_choices++;
 }
 
 static gpointer start_driver(gpointer screen) {
@@ -92,23 +100,32 @@ static gpointer start_driver(gpointer screen) {
 // loads nobody else can open a library or look up a symbol in one, so the two things the window needs of that kind come
 // first. The window then finds the same screen started already.
 static void start_driver_meanwhile(void) {
-    if (g_strcmp0(g_getenv(card_words[0]), mesa)) return;
+    if (!card_choices || !GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default())) return;
     g_object_unref(g_settings_backend_get_default());
     gtk_test_register_all_types();
     g_thread_unref(g_thread_new("driver", start_driver, gdk_wayland_display_get_wl_display(gdk_display_get_default())));
 }
+#else
+static void leave_other_card_asleep(void) { }
+static void start_driver_meanwhile(void) { }
+#endif
 
 // With big memory pages on for everything, the kernel hands out 2 MB at a first touch, and the engine's many small heaps
 // leave most of that empty: 42 MB with one tab. Whoever asks for a big page still gets it. Children inherit this.
-static void small_pages(gboolean on) { prctl(PR_SET_THP_DISABLE, on, on ? PR_THP_DISABLE_EXCEPT_ADVISED : 0, 0, 0); }
+static void small_pages(gboolean on) {
+#ifdef PR_THP_DISABLE_EXCEPT_ADVISED
+    prctl(PR_SET_THP_DISABLE, on, on ? PR_THP_DISABLE_EXCEPT_ADVISED : 0, 0, 0);
+#else
+    (void)on;  // Older kernel headers: leave the system's page policy intact.
+#endif
+}
 
 // Another app starts as if Ichor had never said anything about cards and memory: a game may want the big one of both.
 // Whoever launches it calls small_pages(TRUE) once it runs.
 static GAppLaunchContext *other_app(void) {
     small_pages(FALSE);
     GAppLaunchContext *app = G_APP_LAUNCH_CONTEXT(gdk_display_get_app_launch_context(gdk_display_get_default()));
-    const char *ours = g_getenv(card_words[1]);
-    if (ours && !strcmp(ours, "*nvidia*")) for (guint i = 0; i < G_N_ELEMENTS(card_words); i++) g_app_launch_context_unsetenv(app, card_words[i]);
+    for (guint i = 0; i < card_choices; i++) g_app_launch_context_unsetenv(app, card_words[i]);
     const char *local = g_getenv("ICHOR_ENGINE_DIR");
     if (local && !g_strcmp0(local, g_getenv("LD_LIBRARY_PATH"))) {
         g_app_launch_context_unsetenv(app, "LD_LIBRARY_PATH");

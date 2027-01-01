@@ -34,6 +34,9 @@ check() {
     ((bad)) && { echo "error: a build or unit test failed"; return 1; }
     if [[ $bundle == 1 ]]; then
         tools/test-engine.sh || { echo "error: bundled engine checks failed"; return 1; }
+        tools/test-install.sh --with-engine || { echo "error: packaged install checks failed"; return 1; }
+    else
+        tools/test-install.sh || { echo "error: system-engine install checks failed"; return 1; }
     fi
     JOBS=${JOBS:-7} tools/test-ui.sh && return 0
     # A click test can lose to a busy computer. Each one that failed gets one more try by itself; twice is a failure.

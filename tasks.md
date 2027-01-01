@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:12 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 1 January 2027, 14:19 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,11 +11,11 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Latest shipped code | [`e9232ab`](https://github.com/AdarshJ173/ichor/commit/e9232ab5ef10fd28540302a47a2ffb99e746ba04) on GitHub `main`. Installed at 01:07. At 14:12 the executable and both WebKit libraries still matched the build, and the system package check passed. Quit completely and reopen to use it |
+| Resume here | [What gets in the way every day](#2-what-gets-in-the-way-every-day-from-the-audit-of-31-december), from the top: refused searches, dropped files, lost typed text, keys that pages need. Then [Linux portability](#linux-portability-and-release-work) |
+| Installed | `e9232ab`, since 01:07. Quit Ichor completely and open it again after an install |
+| Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
-| Validation | 86/86 logic tests, zero lint findings, 1727 cookie checks, packaged engine checks and 61/61 UI tests passed. The video-call test passed on retry. Functional coverage, not a security certification |
-| **Resume here** | [Linux portability and release work](#linux-portability-and-release-work). The X11 driver guard and install gate are local drafts, **not** in the installed build. Rebuild and verify them before committing |
-| Worktree | `.claude/worktrees/wayland-stability` on `improve/wayland-stability`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
+| Worktrees | `.claude/worktrees/nifty-jepsen-47d2e1` is at work now. `.claude/worktrees/wayland-stability` is finished: its drafts were taken over and are on `main`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
 
 **The two problems that started this**
 
@@ -96,7 +96,9 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 | Engine tests | `tools/test-engine.sh` after building the driver and matching libraries. Checks both processes actually loaded them | |
 | **Check a commit and move `main` to it** | `JOBS=7 tools/land.sh` | about 70 s |
 | Blocker, only after a change in `blocker/` | `tools/filters.sh` | |
+| **Commit, with this file brought up to date** | `tools/ship.py "what is better" FILES… --tick "part of a point" --now "what is next"` | a second |
 | Install for this user | `tools/install.sh --with-engine` | |
+| Test an install on Wayland and X11, in throwaway homes | `tools/test-install.sh`, also with `--with-engine` | about 10 s |
 | Test the installed copy | `tools/headless.sh python3 tests/ui/installed.py ~/.local/share/applications/io.github.AdarshJ173.Ichor.desktop` | |
 | Compare with other browsers | `tools/headless.sh 1280x900 python3 tools/compare.py --rounds 3 --tabs 12 --origins 12` | |
 | Replay host rules offline | Pipe a JSON object of group names to hostname arrays into `tools/headless.sh bwrap --dev-bind / / --unshare-net -- python3 tools/block-score.py ~/.local/bin/ichor` | |
@@ -106,8 +108,8 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 1. Take one point from the list. Reproduce the problem first, in the running browser.
 2. Fix it, and write a click test that fails without the fix.
 3. Build, run that test and the ones near it.
-4. Update this file: tick the point, add a line to the [Log](#log), change "Right now".
-5. Commit in plain words that say what is better for the person, push the branch, then `tools/land.sh`. It checks exactly that commit in a copy of its own, so go on with the next point meanwhile. If the engine or its tests changed, it also runs the packaged checks. Set `CHECK_ENGINE=1` to request these for other changes too.
+4. Update this file, commit in plain words that say what is better for the person, and push: `tools/ship.py` does all three. It ticks the point, adds a line to the [Log](#log) and changes "Right now".
+5. Then `tools/land.sh`. It checks exactly that commit in a copy of its own, so go on with the next point meanwhile. If the engine or its tests changed, it also runs the packaged checks. Set `CHECK_ENGINE=1` to request these for other changes too.
 6. After a finished group of points: `tools/install.sh --with-engine`, and say that Ichor has to be quit and opened again.
 
 ## Traps that already cost time
@@ -129,7 +131,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 ## Who else is here
 
 - `~/Projects/ichor` is the owner's own folder on `main`. It has older uncommitted copies of things that are on GitHub by now (`engine/`, `tests/engine/`, `card.h`, `fixture.py`, `ichor.py`, `voice.py`, `install.sh`). **Don't clean them up without asking.** A `git pull` there will complain about them.
-- `.claude/worktrees/nifty-jepsen-47d2e1` holds the WebKit build. Its commit `ab820f6` and the older `hungry-nobel-4f3859` are on `main` already. Use a fresh worktree, not either of those.
+- `.claude/worktrees/wayland-stability` holds the source and the build folder of the WebKit that is in use (`build/engine`). The finished libraries are also in `nifty-jepsen-47d2e1/build/engine/ready`. Everything in both, and in the older `hungry-nobel-4f3859`, is on `main`. Use a fresh worktree of your own.
 - `~/.local/share/ichor` is the owner's real profile and `~/.local/opt/ichor` the installed versions. Tests never use them.
 
 ---
@@ -164,8 +166,7 @@ One small tested commit per point.
 
 - [x] Confirm the root [MIT license](LICENSE) is recognized on GitHub. Keep the original notices for Search, Ladybird, Readability, Lucide and Feather. WebKit, Rust dependencies and filter subscriptions have separate terms.
 - [x] Test the real desktop launcher under isolated Wayland and Xwayland, with both system and packaged WebKit. Rendering, ad blocking, click, zoom, session save and quit passed before the latest guard edit. X11 clipboard and per-tab zoom also passed after focusing the test window with a real click.
-- [ ] **Finish the five local files first:** `pkg/gtkweb/shim/card.h`, `tests/ui/installed.py`, `tests/ui/page.py`, `tools/land.sh` and the new `tools/test-install.sh`. Reproduced a Wayland-only call under X11 when Mesa was selected explicitly. The new guard, older-kernel fallback and stricter gate still need a fresh build and test. No claims of a fix until they pass.
-  - Run `blood build ichor.main -o build/ichor`, `blood build drive.main -o build/ichor-driven`, `tools/test-install.sh`, `tools/test-install.sh --with-engine` and `JOBS=2 tools/test-ui.sh card page memory`. Include the new script when staging. Push, gate the exact commit, then install.
+- [x] Ichor crashed at the start on X11 when the Mesa driver was picked by hand, because it took that for Wayland. `tools/test-install.sh` installs into throwaway homes and checks the menu entry on Wayland and X11. It fails on the old guard and is part of `tools/land.sh`
 - [ ] Replace Arch-specific include paths in `pkg/gtkweb/package.blood` with dependency discovery. Check GTK 4.22 SVG and motion APIs, calendar support, libadwaita, WebKitGTK, C23 `#embed` and kernel headers. Test clean builds on Debian/Ubuntu, Fedora and Arch families, then expand the matrix. Package availability is not a passing test.
 - [ ] Verify native Xorg and multiple Wayland compositors. Test a session without systemd: the browser already installs with a warning, but background reminders need a supported alternative.
 - [ ] Refresh the README around the existing Ichor mark, real screenshots, build and install steps, supported environments, limitations and measured results. Add contribution, testing, private reporting and third-party notice guidance. Do not relicense dependencies or redistribute filter lists.
@@ -316,6 +317,7 @@ Newest first, in local time. Entries from 23:55 down are from 31 December 2026, 
 
 | Time | Commit | What |
 |---|---|---|
+| 14:19 | *this one* | Took over the five drafts of `wayland-stability`. The old guard crashes on X11 with Mesa picked by hand, the new one passes with both engines. `page` failed at first because it shared a home with the install check: it has its own now. New: `tools/ship.py` keeps this file current with every commit |
 | 14:12 | docs | Rechecked remote branches, installed binary, library pair, ABI and gate log. Recorded the five unfinished files and incomplete benchmark. No draft code shipped with this update |
 | 01:07 | `e9232ab` | Packaged checks and 61 UI tests passed in 215 s, including a retry of `calls`. Installed and verified the desktop entry under an isolated home. X11 with a manual Mesa override still emitted a GDK critical, tracked above |
 | 01:06 | local tests | Both engine modes passed isolated Wayland and Xwayland desktop launch tests. Non-systemd sessions reported unavailable reminders without aborting installation |
