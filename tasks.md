@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 11:46 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 11:59 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Instagram: isolate early seeks, picture quality and competing players. The signed-in feed still needs a check by the owner |
+| Resume here | Instagram: test the audio start and picture quality. Check wheel and click latency as well as switching tabs |
 | Installed | `b1fd3b5` since 21:13 on 1 January 2027, with the repaired engine (`~/.local/opt/ichor/dcc7a5a2a2f386261900`). `installed.py` passed |
 | Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -91,6 +91,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 | The browser | `blood build ichor.main -o build/ichor` | a few seconds |
 | The test build | `blood build drive.main -o build/ichor-driven` | a few seconds |
 | Some click tests | `JOBS=6 tools/test-ui.sh links split find` | 2 to 40 s each |
+| Mouse, keyboard and wheel timing on two loaded pages | `tools/headless.sh python3 tools/latency.py` | about 8 s |
 | All click tests | `JOBS=7 tools/test-ui.sh` | about a minute |
 | One of them, with its output | `tools/headless.sh python3 tests/ui/links.py` | |
 | Engine tests | `tools/test-engine.sh` after building the driver and matching libraries. Checks both processes actually loaded them | |
@@ -315,7 +316,8 @@ Newest first, in local time. The Instagram playback work starts on 2 January 202
 
 | Time | Commit | What |
 |---|---|---|
-| 11:46 | *this one* | Blood 0.0.30 refuses implicit dispatch to 0.0.26. Its migration preview found only the workspace pin. 98 core tests and lint passed. The native release driver with thin LTO passed playback, page and find with the packaged engine. No CPU target forced on other machines |
+| 11:59 | *this one* | Select an already loaded web tab on primary mouse press, not release. A drag restores the previous tab and the old recency order. Cold tabs, touch, row tools and the active address still wait for a click. With a 100 ms hold in `tools/latency.py`, 12 switches each: median press to page animation callback 107.5 → 13.5 ms. Not a panel scanout time. Press, split, carry, sidebar, naps and peek passed on the native driver |
+| 11:46 | `e570b6a` | Blood 0.0.30 refuses implicit dispatch to 0.0.26. Its migration preview found only the workspace pin. 98 core tests and lint passed. The native release driver with thin LTO passed playback, page and find with the packaged engine. No CPU target forced on other machines |
 | 21:14 | `2789c4d` | Installed: YouTube without the wait, live streams, 18 more kinds of ad rules |
 | 21:13 | `b1fd3b5` | `may_play` in `links.h`: an address that is one video may start with sound when somebody clicked or typed it in the tab in front; not behind, not after a restart, not when a page goes there on its own. Real YouTube: a clicked link moves after 1.7 to 2.1 s, a typed one after 2.6 to 2.8 s |
 | 21:06 | `652080d` | YouTube's video server keeps every video but the first back for as long as its ads would have run. `blocker/src/tube.js` adds two numbered fields (`eAFgAQ`) to the page's own request, and has the player ask for itself where the first page came with ads. Signed out, real site: a page has its video after 1.8 to 3.3 s (before up to 12.5), a click inside after 0.9 to 2.1 s (before 5.3 to over 14), mobile 2.7 to 3.7 (before 4.1 to over 11). A link with a start time still takes about 4 s (before 5.4 to over 12). Premium is left alone, and a video refused that way is asked for again the page's own way. Not tested signed in |

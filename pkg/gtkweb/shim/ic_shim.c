@@ -437,6 +437,33 @@ void ic_button(uint32_t id) {
     put(id, w);
 }
 
+// A tab that already has a page can be shown while the button is still down.
+// The row's drag controller has seen the press. Consume it before GtkButton
+// sees it as well, or release would open the newly selected tab's address.
+static gboolean on_tab_button(GtkEventControllerLegacy *controller, GdkEvent *event, gpointer id) {
+    GdkEventType type = gdk_event_get_event_type(event);
+    if ((type != GDK_BUTTON_PRESS && type != GDK_BUTTON_RELEASE) || gdk_event_get_pointer_emulated(event) ||
+        gdk_button_event_get_button(event) != GDK_BUTTON_PRIMARY) return FALSE;
+    if (g_object_steal_data(G_OBJECT(controller), "ic-down")) push(EV_PRESS, ID(id), 0, 0, NULL);
+    if (type == GDK_BUTTON_RELEASE) return FALSE;
+    WebKitWebView *page = VIEW(ID(g_object_get_data(G_OBJECT(controller), "ic-view")));
+    // Don't fetch an unopened tab on a drag. A visible page keeps its normal
+    // click, as do keyboard activations, touch gestures and the row's tools.
+    if (!page || gtk_widget_get_mapped(GTK_WIDGET(page))) return FALSE;
+    g_object_set_data(G_OBJECT(controller), "ic-down", id);
+    push(EV_PRESS, ID(id), GDK_BUTTON_PRIMARY, 0, NULL);
+    return TRUE;
+}
+
+void ic_tab_button(uint32_t id, uint32_t view) {
+    ic_button(id);
+    GtkEventController *press = gtk_event_controller_legacy_new();
+    gtk_event_controller_set_propagation_phase(press, GTK_PHASE_CAPTURE);
+    g_object_set_data(G_OBJECT(press), "ic-view", DATA(view));
+    g_signal_connect(press, "event", G_CALLBACK(on_tab_button), DATA(id));
+    gtk_widget_add_controller(WIDGET(id), press);
+}
+
 static void on_text(GtkEditable *e, gpointer id) {
     g_object_set_data(G_OBJECT(e), "ic-typed", DATA(1));
     push(EV_TEXT, ID(id), 0, 0, gtk_editable_get_text(e));

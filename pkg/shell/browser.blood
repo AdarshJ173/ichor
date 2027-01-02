@@ -117,6 +117,8 @@ pub struct Browser {
     pub flags: Flags = Flags {}
     /// Where the tab or space in the hand was let go.
     pub dropped: Dropped = Dropped {}
+    /// A press on a ready page can still turn into a drag.
+    pub tab_press: Option<TabPress> = .None
     /// The page that changes them.
     pub pane: Pane = Pane {}
     /// Where the person has been, once somebody asked, and what of it isn't on disk yet.
@@ -519,7 +521,7 @@ priv fn Browser.tab_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     }
 }
 
-/// The middle button puts a tab away, the right one opens a menu.
+/// A ready tab selects on press. The middle button puts a tab away, the right one opens a menu.
 priv fn Browser.press(mut b: Browser, ev: gtkweb.RawEvent) needs { gtkweb.Sys } {
     let (x, y) = gtkweb.press_at(ev)
     if shell.ids.is_space(ev.id) {
@@ -531,8 +533,13 @@ priv fn Browser.press(mut b: Browser, ev: gtkweb.RawEvent) needs { gtkweb.Sys } 
     if ev.id == shell.ids.FOLD || ev.id == shell.ids.UNFOLD { if ev.a == 3 { b.layout_menu(ev.id, x, y) }; return }
     if shell.ids.is_folder(ev.id) { if ev.a == 3 { b.folder_menu(shell.ids.folder_of(ev.id), x, y) }; return }
     if !shell.ids.is_tab(ev.id) { return }
+    if ev.a == 0 { b.tab_press = .None; return }
     let .Some(at) = b.index_of(shell.ids.tab(ev.id)) else { return }
-    if ev.a == 2 { b.shut(at) } else if ev.a == 3 { b.tab_menu(at, x, y) }
+    if ev.a == 1 {
+        b.login_away()
+        b.tab_press = .Some(TabPress { key: b.tabs[at].key, from: b.shown, seen: b.tabs[at].seen })
+        b.show(at)
+    } else if ev.a == 2 { b.shut(at) } else if ev.a == 3 { b.tab_menu(at, x, y) }
 }
 
 /// Something happened inside a page.

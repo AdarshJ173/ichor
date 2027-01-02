@@ -5,6 +5,9 @@ namespace shell
 @derive(Copy)
 pub struct Dropped { pub on: u32 = 0, pub place: i64 = -1 }
 
+@derive(Copy)
+pub struct TabPress { pub key: u32, pub from: u32, pub seen: u64 }
+
 /// Something is in the hand, or was let go. Only then it moves: until the hand is empty its row has to stay.
 pub fn Browser.carry(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys } {
     if on { b.dropped = Dropped {} }
@@ -13,6 +16,14 @@ pub fn Browser.carry(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys } {
         return
     }
     if shell.ids.is_folder(id) { if !on { b.drop_folder(shell.ids.folder_of(id), b.dropped) }; return }
+    // A drag is not a visit. Offer to split the original page, not the one in the hand.
+    if on && b.tab_press is .Some(press) {
+        b.tab_press = .None
+        if press.key == shell.ids.tab(id) && press.key == b.shown && b.index_of(press.from) is .Some(was) {
+            if b.front() is .Some(active) { b.tabs[active].seen = press.seen }
+            b.show(was)
+        }
+    }
     b.make_room(on)
     b.offer_halves(shell.ids.tab(id), on)
     if on || b.dropped.on == 0 { return }

@@ -316,7 +316,7 @@ pub fn add_row(t: shell.Tab, at: u64) needs { gtkweb.Sys } {
     gtkweb.Sys.presses(row)
     gtkweb.Sys.drag(row, shell.ids.DRAG_TAB)
     gtkweb.Sys.hint(row, title)
-    gtkweb.Sys.button(face)
+    gtkweb.Sys.tab_button(face, shell.ids.of(t.key, shell.ids.PART_VIEW))
     gtkweb.Sys.class(face, "face", 1)
     gtkweb.Sys.expand(face, 1, 0)
     gtkweb.Sys.site_icon(icon, shell.ids.of(t.key, shell.ids.PART_VIEW), t.url, t.home)
