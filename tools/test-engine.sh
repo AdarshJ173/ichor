@@ -8,7 +8,7 @@ build/display
 stage=$(mktemp -d "$PWD/build/.test-engine.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 engine/stage.sh build/ichor-driven "$stage"
-cp -a build/extensions "$stage/"
+cp -a build/extensions build/spelling "$stage/"
 unset ICHOR_HOME CLIPS FEED_NOFILE TRACE STAGGER STACKS ROUND ROUNDS ENGINE_LOG
 export ICHOR_TEST_BINARY="$stage/ichor" ICHOR_EXPECT_ENGINE="$stage/engine"
 
@@ -20,6 +20,7 @@ timeout 35 tools/headless.sh tests/engine/https.sh --instagram python3 tests/eng
 timeout 60 tools/headless.sh python3 tests/engine/dropped.py
 timeout 60 tools/headless.sh python3 tests/ui/sooner.py
 timeout 60 tools/headless.sh python3 tests/ui/parked.py
+timeout 60 tools/headless.sh python3 tests/ui/spelling.py
 timeout 30 tools/headless.sh python3 tests/engine/wheel.py
 timeout 35 tools/headless.sh python3 tests/engine/responsive.py
 for test in playlist formats streams feed; do

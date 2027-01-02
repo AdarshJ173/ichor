@@ -1,0 +1,18 @@
+[package]
+name = "ichor-spell"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+spellbook = "=0.4.2"
+encoding_rs = "0.8"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3

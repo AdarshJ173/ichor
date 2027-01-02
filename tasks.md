@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. Who is on what, and the log of every commit, is in [lanes/](lanes). **Last update: 2 January 2027, 23:22 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. Who is on what, and the log of every commit, is in [lanes/](lanes). **Last update: 2 January 2027, 23:33 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -250,7 +250,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] Shortcuts people know: Alt+D, F6, Ctrl+K, Ctrl+F4, Ctrl+F5, Ctrl+Shift+Delete, Escape stops loading
 - [x] A PDF, a picture or a text file gets its own name as the title
 - [x] Medium-sized downloads no longer ask for a few bytes at a time. The engine's speed estimate is used immediately, and splitting keeps at least 64 KiB on each side.
-- [ ] Spell checking. Also needs `hunspell` and a dictionary on the computer
+- [x] Spell checking. Also needs `hunspell` and a dictionary on the computer
 - [x] "Open in another browser", for protected video and passkeys, which WebKitGTK doesn't have
 - [x] Ads come back on very long pages: `cosmetic.js` stops for good after 2,048 class names or 30,000 elements
 - [x] **After such a link the window doesn't come to the front in the hidden test desktop.** Not tried on a real desktop

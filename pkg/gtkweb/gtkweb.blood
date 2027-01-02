@@ -245,6 +245,8 @@ pub extern service Sys {
     fn flag_set(key: [u8], on: i32) -> i32 = "ic_flag_set"
     fn flag_catalog(mut out: [u8]) -> u64 = "ic_flag_catalog"
     fn calm(on: i32) = "ic_calm"
+    /// Underlines words that are in none of the dictionaries for this computer's languages.
+    fn spelling(on: i32) = "ic_spelling"
     fn toast(message: [u8]) = "ic_toast"
     fn palette(shown: i32, home: i32, ephemeral: i32) = "ic_palette"
     fn hold_field(on: i32) -> i32 = "ic_hold_field"

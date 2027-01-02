@@ -23,6 +23,7 @@ pub fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys }
         .Zoom => { for i in 0..b.tabs.len() { b.size_up(i) }; b.show_setting(.Sizes) }
         .Text => gtkweb.Sys.engine(gtkweb.ENGINE_TEXT, b.prefs.text.to_i32())
         .Smallest => gtkweb.Sys.engine(gtkweb.ENGINE_SMALLEST, b.prefs.smallest.to_i32())
+        .Spelling => gtkweb.Sys.spelling(if b.prefs.spelling { 1 } else { 0 })
         .Logins => gtkweb.Sys.engine(gtkweb.ENGINE_NO_LOGINS, if b.prefs.logins { 0 } else { 1 })
         .Shield | .LetThrough => b.apply_shield()
         .Devices => gtkweb.Sys.devices(b.prefs.device_lines())
@@ -34,7 +35,7 @@ pub fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys }
 
 /// Everything at once: at the start, and when all settings go back.
 pub fn Browser.apply_settings(mut b: Browser) needs { gtkweb.Sys } {
-    let keys: Vec<core.options.Key> = [.Theme, .Dense, .Calm, .Zoom, .Text, .Smallest, .Logins, .Shield, .Devices, .Cookies, .Updates]
+    let keys: Vec<core.options.Key> = [.Theme, .Dense, .Calm, .Zoom, .Text, .Smallest, .Spelling, .Logins, .Shield, .Devices, .Cookies, .Updates]
     for key in keys { b.apply(key) }
     b.apply_sidebar()
 }

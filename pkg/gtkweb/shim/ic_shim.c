@@ -780,6 +780,8 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     put(id, v);
 }
 
+#include "spelling.h"
+
 // Flags can be the first use of WebKit. Determine the page module's availability
 // before creating settings so a trip to Flags cannot change call permissions.
 static void prepare_views(void) {
@@ -788,6 +790,8 @@ static void prepare_views(void) {
         first = FALSE;
         page_module = configure_extension();
         if (!page_module) g_printerr("ichor: basic blocking only, and no calls. Run tools/filters.sh for the rest.\n");
+        views_prepared = TRUE;
+        check_spelling();
         g_signal_connect(pages(), "initialize-notification-permissions", G_CALLBACK(note_rules), NULL);
     }
 }

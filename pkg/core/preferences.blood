@@ -49,6 +49,8 @@ pub struct Settings {
     /// Pixels: text without a size, and what no page may go below.
     pub text: u32 = 16
     pub smallest: u32 = 0
+    /// Words that are in no dictionary are underlined.
+    pub spelling: bool = true
     /// New tabs go to the end of the list.
     pub bottom: bool = false
     /// Links opened in a new tab come to the front.
@@ -106,6 +108,7 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Zoom => s.zoom
         .Text => s.text
         .Smallest => s.smallest
+        .Spelling => bit(s.spelling)
         .Calm => bit(s.calm)
         .Restore => bit(s.restore)
         .Bottom => bit(s.bottom)
@@ -142,6 +145,7 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Zoom => { s.zoom = value }
         .Text => { s.text = value }
         .Smallest => { s.smallest = value }
+        .Spelling => { s.spelling = on }
         .Calm => { s.calm = on }
         .Restore => { s.restore = on }
         .Bottom => { s.bottom = on }

@@ -16,7 +16,7 @@ HN links are single comments on Hacker News. Reddit refuses automated reading, s
 
 | Gap | What people say | In Ichor |
 |---|---|---|
-| Spell checking | "my browser still can't spell check" ([HN](https://news.ycombinator.com/item?id=50496629)), Firefox's is "Gawd Awful" ([HN](https://news.ycombinator.com/item?id=49005410)). "browser spellcheck works fine" is why others need no AI for it ([HN](https://news.ycombinator.com/item?id=47341126)) | **Missing** |
+| Spell checking | "my browser still can't spell check" ([HN](https://news.ycombinator.com/item?id=50496629)), Firefox's is "Gawd Awful" ([HN](https://news.ycombinator.com/item?id=49005410)). "browser spellcheck works fine" is why others need no AI for it ([HN](https://news.ycombinator.com/item?id=47341126)) | Works without installing anything, in English. Other languages when their Hunspell dictionary is on the computer |
 | Video beside other work | "the only reason I use firefox every day is their superior picture-in-picture player" ([HN](https://news.ycombinator.com/item?id=48473588)). On Wayland such a window can't stay on top by itself ([HN](https://news.ycombinator.com/item?id=46495800)) | **Missing** |
 | Translation on the computer | "I really enjoy Firefox' local translation … without having to send that text to god knows where", from somebody who dislikes most AI ([HN](https://news.ycombinator.com/item?id=46290000)). 20 to 70 MB for each language pair ([HN](https://news.ycombinator.com/item?id=44388237)) | **Missing** |
 | "Sign in with Google" over the page | One left Chrome over it ([HN](https://news.ycombinator.com/item?id=44717919)), another wants it to "go away forever" ([HN](https://news.ycombinator.com/item?id=49027192)) | Shown. Hiding it everywhere broke real sign-ins, see tasks.md |
@@ -27,7 +27,7 @@ HN links are single comments on Hacker News. Reddit refuses automated reading, s
 
 ## What it means for Ichor
 
-1. First spell checking, then the video in the corner. Both are used daily, both are missing, neither needs explaining.
+1. Spell checking is done. Next the video in the corner: used daily, missing, and it needs no explaining.
 2. Translation is the one "AI" feature that even people who dislike AI ask for, because it stays on the computer. The owner's rule says "never a local model", which was about the assistant. Ask before building.
 3. Bugs cost more users than missing features do. Downloads, text selection and dragging have to work every time.
 4. Extensions: no promise. The real need behind them is a password manager that fills in forms and an ad blocker that works, and both are there.

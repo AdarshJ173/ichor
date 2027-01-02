@@ -13,8 +13,8 @@ launcher="$HOME/.local/bin/ichor"
 share=${XDG_DATA_HOME:-"$HOME/.local/share"}
 desktop="$share/applications/$app.desktop"
 icon="$share/icons/hicolor/scalable/apps/$app.svg"
-if [[ ! -x build/ichor || ! -s build/extensions/ichor-page.so ]]; then
-    echo 'Build Ichor and its protection module before installing.' >&2
+if [[ ! -x build/ichor || ! -s build/extensions/ichor-page.so || ! -s build/spelling/libichor-spell.so ]]; then
+    echo 'Build Ichor, its protection module and its spelling (tools/spelling.sh) before installing.' >&2
     exit 1
 fi
 if [[ -e "$launcher" || -L "$launcher" ]] && [[ $(readlink "$launcher" || true) != "$base/current/ichor" ]]; then
@@ -24,7 +24,7 @@ fi
 mkdir -p "$base" "$(dirname "$launcher")" "$(dirname "$desktop")" "$(dirname "$icon")"
 stage=$(mktemp -d "$base/.install.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-mkdir -m 755 -p "$stage/bin/extensions"
+mkdir -m 755 -p "$stage/bin/extensions" "$stage/bin/spelling"
 install -m 755 build/ichor-reminders build/ichor-island "$stage/bin/"
 if (( $# )); then
     engine/stage.sh build/ichor "$stage/bin"
@@ -34,6 +34,7 @@ fi
 install -m 755 tools/protection.py blocker/target/release/ichor-filter "$stage/bin/"
 install -m 644 blocker/own.txt "$stage/bin/"
 install -m 644 build/extensions/ichor-page.so "$stage/bin/extensions/"
+install -m 644 build/spelling/* "$stage/bin/spelling/"
 tag=$(cd "$stage/bin" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-20)
 dest="$base/$tag"
 python3 - "$launcher" "$stage/$app.desktop" "$app" <<'PY'

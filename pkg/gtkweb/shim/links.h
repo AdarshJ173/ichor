@@ -302,6 +302,8 @@ static const struct { WebKitContextMenuAction action; const char *label; } voice
     { WEBKIT_CONTEXT_MENU_ACTION_PASTE_AS_PLAIN_TEXT, "Paste as plain text" },
     { WEBKIT_CONTEXT_MENU_ACTION_INSERT_EMOJI, "Insert emoji" },
     { WEBKIT_CONTEXT_MENU_ACTION_INSPECT_ELEMENT, "Inspect" },
+    { WEBKIT_CONTEXT_MENU_ACTION_NO_GUESSES_FOUND, NULL },
+    { WEBKIT_CONTEXT_MENU_ACTION_UNICODE, NULL },
 };
 
 static gboolean useless(WebKitWebView *v, WebKitContextMenuAction action) {
@@ -332,7 +334,10 @@ static void respeak(WebKitWebView *v, WebKitContextMenu *menu) {
     }
 }
 
+static void mend_menu(WebKitWebView *v, WebKitContextMenu *menu);  // see spelling.h
+
 static gboolean on_page_menu(WebKitWebView *v, WebKitContextMenu *menu, WebKitHitTestResult *hit, gpointer id) {
+    mend_menu(v, menu);
     respeak(v, menu);
     guint on = (webkit_hit_test_result_context_is_link(hit) ? ON_LINK : 0) | (webkit_hit_test_result_context_is_image(hit) ? ON_IMAGE : 0) |
                (webkit_hit_test_result_context_is_media(hit) ? ON_MEDIA : 0) | (webkit_hit_test_result_context_is_selection(hit) ? ON_SELECTION : 0);

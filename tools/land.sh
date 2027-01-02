@@ -34,6 +34,7 @@ check() {
     tools/build.sh ichor.main -o build/ichor & jobs+=($!)
     tools/build.sh drive.main -o build/ichor-driven & jobs+=($!)
     { blood lint && blood test core; } & jobs+=($!)
+    SPELL_TARGET=$home/build/spell-target tools/spelling.sh --test & jobs+=($!)
     { c++ -std=c++20 -O1 -Wall -Wextra tests/engine/jars.cpp $(pkg-config --cflags --libs libsoup-3.0) -o build/jars && build/jars; } & jobs+=($!)
     for j in "${jobs[@]}"; do wait "$j" || bad=1; done
     ((bad)) && { echo "error: a build or unit test failed"; return 1; }

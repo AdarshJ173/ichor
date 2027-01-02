@@ -9,6 +9,7 @@ pub enum Key {
     Zoom
     Text
     Smallest
+    Spelling
     Calm
     Sidebar
     Side
@@ -194,6 +195,7 @@ pub fn all() -> Vec<Item> {
         Item { section: LOOK, group: "Pages", key: .Sizes, kind: .Act, title: "Sites with a size of their own", also: "page zoom bigger smaller reset percent", names: ["Put back"], lasting: true },
         Item { section: LOOK, group: "Pages", key: .Text, kind: .Step, title: "Text size", note: "For text that a page leaves as it is.", also: "font bigger reading", names: ["12", "13", "14", "15", "16", "17", "18", "20", "22", "24", "28", "32"], values: [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32] },
         Item { section: LOOK, group: "Pages", key: .Smallest, kind: .Step, title: "Smallest text", note: "No page can make its text smaller than this.", also: "font minimum tiny readable", names: ["Any", "8", "9", "10", "11", "12", "13", "14", "16", "18", "20", "24"], values: [0, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24] },
+        Item { section: LOOK, group: "Writing", key: .Spelling, kind: .Switch, title: "Check spelling", note: "Right-click an underlined word for better ones, or to add it to your words. Nothing you write leaves this computer.", also: "spellcheck spell checker dictionary language typo grammar correct underline" },
         Item { section: LOOK, group: "Movement", key: .Calm, kind: .Switch, title: "Fewer animations", note: "Ichor stops sliding and fading, and asks pages to do the same.", also: "reduce motion accessibility speed" },
 
         Item { section: LAYOUT, group: "Sidebar", key: .Sidebar, kind: .Pick, title: "Sidebar", note: "Icons only leaves more room for the page.", also: "compact narrow small vertical tabs", names: ["Full", "Icons", "Hidden"] },
