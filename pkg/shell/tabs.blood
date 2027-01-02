@@ -449,7 +449,7 @@ pub fn Browser.sleep(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if !b.tabs[at].own() {
         gtkweb.Sys.view_keep(b.tabs[at].view())
         b.tabs[at].trail = b.trail_of(b.tabs[at])
-        gtkweb.Sys.view_end(b.tabs[at].view())
+        gtkweb.Sys.view_rest(b.tabs[at].view())
         b.tabs[at].rested = true
     }
     b.tabs[at].live = false

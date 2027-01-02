@@ -19,6 +19,7 @@ timeout 60 tools/headless.sh tools/test-sound.sh tests/engine/https.sh --instagr
 timeout 35 tools/headless.sh tests/engine/https.sh --instagram python3 tests/engine/photos.py
 timeout 60 tools/headless.sh python3 tests/engine/dropped.py
 timeout 60 tools/headless.sh python3 tests/ui/sooner.py
+timeout 60 tools/headless.sh python3 tests/ui/parked.py
 timeout 30 tools/headless.sh python3 tests/engine/wheel.py
 timeout 35 tools/headless.sh python3 tests/engine/responsive.py
 for test in playlist formats streams feed; do

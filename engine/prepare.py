@@ -465,5 +465,10 @@ edit(network + "NetworkProcess.cpp", "82c5ea8627ed8128df2dc73c193a0f3de57c4fad2e
 edit("WebKit/UIProcess/API/APIProcessPoolConfiguration.h", "70e920c39f52860cd28491252e643f86a6e1e8ce638844bdd90c4e9356138cad",
      ("bool m_clientWouldBenefitFromAutomaticProcessPrewarming { false };", "bool m_clientWouldBenefitFromAutomaticProcessPrewarming { true };"))
 
+# The process of a closed page waits for the next visit to the same site, with everything the page had in memory. Five minutes
+# of that is a closed tab that frees nothing. Ten seconds are enough for a sign-in that goes back and forth between two sites.
+edit("WebKit/UIProcess/WebProcessCache.cpp", "01b809015151d45b5ec5e5b9b05a334e25fa7dad2dc5f1dfafabe3a36cd60509",
+     ("Seconds WebProcessCache::cachedProcessLifetime { 5_min };", "Seconds WebProcessCache::cachedProcessLifetime { 10_s };"))
+
 for path, data in changes.items():
     write(path, data)

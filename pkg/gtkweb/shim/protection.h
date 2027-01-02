@@ -317,6 +317,8 @@ static GtkWidget *protected_view(WebKitNetworkSession *session) {
 // A view for a page that another page opens. The two may talk to each other, so WebKit wants them related.
 static GtkWidget *opened_view(WebKitWebView *opener) {
     g_autoptr(WebKitUserContentManager) content = protected_content(webkit_web_view_get_network_session(opener));
-    return configure_view(g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager", content,
-                                       "settings", engine_settings(), NULL));
+    GtkWidget *v = configure_view(g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager", content,
+                                               "settings", engine_settings(), NULL));
+    g_object_set_data(G_OBJECT(v), "ic-related", v);
+    return v;
 }

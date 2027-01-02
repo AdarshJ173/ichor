@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. Who is on what, and the log of every commit, is in [lanes/](lanes). **Last update: 2 January 2027, 23:30 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. Who is on what, and the log of every commit, is in [lanes/](lanes). **Last update: 2 January 2027, 23:22 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -281,8 +281,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] **Startup:** the bundled WebKit had been waking a suspended GPU with no active outputs while looking for the refresh clock. Stop opening those cards. No timer override. Keep probing on unknown or incomplete information
 - [x] **New comparison** with Chrome, Brave and Zen. First request and two visible frames for the same tab now measured separately
 - [ ] Rearranged engine: 5.4 % faster in one run (27.55 → 29.04) for 29 MB more memory. Not used, needs more runs. Tools are in `build/engine`, which is not in git
-- [ ] **A tab that sleeps or is closed keeps its memory for five more minutes.** Six tabs with 150 MB each: 1,224 MB before, still 1,150 MB after 275 s, 225 MB after 306 s
-  - How: WebKit parks the process. When a tab goes to sleep, call `webkit_web_view_terminate_web_process` after `ic_view_keep`, but only when no other view has the same `ic-engine` number. Tried from outside: 1,325 → 1,134 MB in 1.5 s. Waking takes about 60 ms longer
+- [x] **A tab that sleeps or is closed keeps its memory for five more minutes.** Six tabs with 150 MB each: 1,224 MB before, still 1,150 MB after 275 s, 225 MB after 306 s
 - [x] Every small mouse move over a long page keeps the window drawing for about 4 s, because the scrollbar fades slower than meant. One more edit in `engine/prepare.py`: take `+ overflowScrollbarsAnimationHideDelay` out of the end time in `hideOverlayScrollbars()`. Not built or tested yet
 - [ ] **One video in about 900 ends with "Failed to push buffer".** Seen once, on 1 January 2027 in `crowd.py` (ROUND=900) while other tests ran beside it, then 0 in 720 on the engine before and after. Place: `WebKitMediaSourceGStreamer.cpp`, after `gst_pad_push`. Idea: log the flow's name, and don't report it when a jump began while the piece was on its way
 

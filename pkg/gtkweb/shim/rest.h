@@ -63,3 +63,28 @@ void ic_view_end(uint32_t id) {
     g_signal_handlers_disconnect_matched(v, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, DATA(id));
     ic_drop(id);
 }
+
+static gboolean shares(WebKitWebView *v, gpointer one) {
+    GtkWidget *w = one;
+    if (!WEBKIT_IS_WEB_VIEW(w) || w == GTK_WIDGET(v)) return FALSE;
+    gpointer theirs = g_object_get_data(G_OBJECT(w), "ic-engine");
+    // One that was just opened by a page has not said yet which process it is in.
+    return theirs == g_object_get_data(G_OBJECT(v), "ic-engine") || (!theirs && g_object_get_data(G_OBJECT(w), "ic-related"));
+}
+
+// The same for a tab that goes to sleep behind the others. The engine would keep its process for the next visit to this site,
+// with all its memory, so that ends as well, unless another page lives in it. A page on the screen gets its time to say goodbye.
+void ic_view_rest(uint32_t id) {
+    WebKitWebView *v = VIEW(id);
+    if (!v) return;
+    gboolean alone = g_object_get_data(G_OBJECT(v), "ic-engine") && !gtk_widget_get_mapped(GTK_WIDGET(v));
+    GHashTableIter all;
+    gpointer one;
+    g_hash_table_iter_init(&all, g_objects);
+    while (alone && g_hash_table_iter_next(&all, NULL, &one)) alone = !shares(v, one);
+    if (waiting) g_hash_table_iter_init(&all, waiting);
+    while (alone && waiting && g_hash_table_iter_next(&all, NULL, &one)) alone = !shares(v, one);
+    g_signal_handlers_disconnect_matched(v, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, DATA(id));
+    if (alone) webkit_web_view_terminate_web_process(v);
+    ic_drop(id);
+}

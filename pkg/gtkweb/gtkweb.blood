@@ -360,6 +360,7 @@ pub extern service Sys {
     fn view_guessed(id: u32) = "ic_view_guessed"
     fn view_keep(id: u32) = "ic_view_keep"
     fn view_end(id: u32) = "ic_view_end"
+    fn view_rest(id: u32) = "ic_view_rest"
     fn view_part(id: u32) -> i32 = "ic_view_part"
     fn view_forget(id: u32) = "ic_view_forget"
     fn view_resume(id: u32, trail: u64, url: [u8]) -> i32 = "ic_view_resume"
