@@ -269,6 +269,9 @@ pub const SET_CLEAR: u32 = 0x5000_0005
 /// Yes, forget every page I was on.
 pub const SET_FORGET: u32 = 0x5000_0006
 /// Add the number of a section to these.
+/// Said yes to leaving the other devices, and to deleting everything on the server.
+pub const SYNC_LEAVE: u32 = 0x5000_0007
+pub const SYNC_WIPE: u32 = 0x5000_0008
 pub const SET_TURN: u32 = 0x5000_0100
 pub const SET_NAME: u32 = 0x5000_0200
 pub const SET_PART: u32 = 0x5000_0300

@@ -32,6 +32,7 @@ pub fn Browser.receipts(mut b: Browser) needs { gtkweb.Sys } {
         b.todo_dirty = true
         b.todo_flush()
         b.todo_draw(true)
+        b.sync_soon()
     }
 }
 

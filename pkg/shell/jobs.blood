@@ -80,6 +80,7 @@ pub fn Browser.jobs(mut b: Browser) needs { gtkweb.Sys } {
     }
     // The person hasn't said yet that an AI may do anything at all.
     if !b.prefs.ai_consent { return }
+    if b.sync_waits() { b.jobs_in(FIRST_MS); return }
     let busy: u64 = 0
     for a in b.agents { if a.job != 0 && a.mood != .Over && a.mood != .Asking && a.mood != .Doubting { busy += 1 } }
     let now = gtkweb.Sys.now()
@@ -87,9 +88,10 @@ pub fn Browser.jobs(mut b: Browser) needs { gtkweb.Sys } {
     let next: i64 = 0
     for t in b.todo.tasks {
         if !t.ichor || t.alarm == 0 || t.stage == core.todo.DONE || b.job_of(t.id).is_some() { continue }
-        if t.alarm > now { if next == 0 || t.alarm < next { next = t.alarm } } else if busy + due.len() < AT_ONCE { due.push(t.id) }
+        let when = std.num.max(t.alarm, b.sync_theirs(t, now))
+        if when > now { if next == 0 || when < next { next = when } } else if busy + due.len() < AT_ONCE { due.push(t.id) }
     }
-    for id in due { b.job_begin(id) }
+    for id in due { if b.sync_mine(id, now) { b.job_begin(id) } }
     if next > 0 { b.jobs_in((std.num.min(next - now, LONGEST) * 1000).to_u64()) }
 }
 

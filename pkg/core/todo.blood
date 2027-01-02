@@ -50,6 +50,11 @@ pub struct Task {
     /// When it was written down and when it was done, in seconds.
     pub made: i64 = 0
     pub done: i64 = 0
+    /// What it is called on every device of this person, or 0 as long as it is only on this one.
+    pub uid: i64 = 0
+    /// The device that is about to do it, and until when nobody else may.
+    pub by: str = ""
+    pub till: i64 = 0
 }
 
 /// The first one is on top.
@@ -73,18 +78,87 @@ pub fn decode(text: str) -> Option<Shape> {
     let .Some(saved) = std.json.decode<Option<Shape>>(text) ?? .None else { return .None }
     let out = Shape { view: if saved.view <= MATRIX { saved.view } else { LIST } }
     for t in saved.tasks {
-        let words = core.session.short(t.text, TEXT)
-        if words.is_empty() || out.tasks.len() >= LIMIT { continue }
-        let stage = if t.stage <= DONE { t.stage } else { OPEN }
-        let timed = t.ticket > 0 && t.alarm > 0 && t.alarm < core.session.LAST && stage != DONE
+        if out.tasks.len() >= LIMIT { break }
+        let .Some(fine) = sane(t, out.next) else { continue }
         // Nothing is at work any more when the list is read again.
-        let cut = t.how >= ASKS
-        out.tasks.push(Task { alarm: if timed { t.alarm } else { 0 }, ticket: if timed || (t.ichor && t.ticket > 0) { t.ticket } else { 0 }, every: if t.every <= DAILY { t.every } else { 0 },
-            ichor: t.ichor, how: if cut { FAILED } else { t.how }, said: if cut { "Ichor was closed before this was finished." } else { core.session.short(t.said, TEXT) }, from: core.session.short(t.from, TEXT),
-            ran: std.num.clamp(t.ran, 0, core.session.LAST), told: std.num.clamp(t.told, 0, core.session.LAST), id: out.next, text: words, stage, important: t.important, urgent: t.urgent, due: if t.due > 0 && t.due < 2_900_000 { t.due } else { 0 }, made: std.num.clamp(t.made, 0, core.session.LAST), done: if stage == DONE { std.num.clamp(t.done, 0, core.session.LAST) } else { 0 } })
+        if fine.how >= ASKS { fine.how = FAILED; fine.said = "Ichor was closed before this was finished." }
+        out.tasks.push(fine)
         out.next += 1
     }
     .Some(out)
+}
+
+/// A task from a file or from another device, with everything in it that makes sense. `.None` without words.
+priv fn sane(t: Task, id: u32) -> Option<Task> {
+    let words = core.session.short(t.text, TEXT)
+    if words.is_empty() { return .None }
+    let stage = if t.stage <= DONE { t.stage } else { OPEN }
+    let timed = t.ticket > 0 && t.alarm > 0 && t.alarm < core.session.LAST && stage != DONE
+    .Some(Task {
+        id, text: words, stage, important: t.important, urgent: t.urgent, due: if t.due > 0 && t.due < 2_900_000 { t.due } else { 0 },
+        alarm: if timed { t.alarm } else { 0 }, ticket: if timed || (t.ichor && t.ticket > 0) { t.ticket } else { 0 }, every: if t.every <= DAILY { t.every } else { 0 },
+        ichor: t.ichor, how: if t.how <= WORKS { t.how } else { 0 }, said: core.session.short(t.said, TEXT), from: core.session.short(t.from, TEXT),
+        ran: std.num.clamp(t.ran, 0, core.session.LAST), told: std.num.clamp(t.told, 0, core.session.LAST),
+        made: std.num.clamp(t.made, 0, core.session.LAST), done: if stage == DONE { std.num.clamp(t.done, 0, core.session.LAST) } else { 0 },
+        uid: std.num.max(t.uid, 0), by: core.session.short(t.by, 40), till: std.num.clamp(t.till, 0, core.session.LAST),
+    })
+}
+
+/// What the other devices get to know of a task.
+@derive(std.Json)
+priv struct Sent { pub text: str = "", pub stage: u32 = 0, pub important: bool = false, pub urgent: bool = false, pub due: i64 = 0, pub alarm: i64 = 0, pub every: u32 = 0, pub ichor: bool = false, pub how: u32 = 0, pub said: str = "", pub from: str = "", pub ran: i64 = 0, pub made: i64 = 0, pub done: i64 = 0, pub by: str = "", pub till: i64 = 0 }
+@derive(std.Json)
+priv struct Letter { pub body: Sent }
+
+/// The task as the other devices get it. That one of them is at work on it is its own business until something came of it.
+pub fn Task.letter(t: Task) -> str {
+    let busy = t.how >= ASKS
+    std.json.encode(Sent { text: t.text.clone(), stage: t.stage, important: t.important, urgent: t.urgent, due: t.due, alarm: t.alarm, every: t.every, ichor: t.ichor,
+        how: if busy { 0 } else { t.how }, said: if busy { "" } else { t.said.clone() }, from: if busy { "" } else { t.from.clone() }, ran: t.ran, made: t.made, done: t.done, by: t.by.clone(), till: t.till })
+}
+
+/// Puts a task from another device into the list, in place of the one with the same name if there is one. `ticket` is for
+/// the alarm of this device, when that is a new one. Returns its number, or 0 when nothing can be made of it.
+pub fn Shape.hear(mut s: Shape, uid: i64, letter: str, ticket: i64) -> u32 {
+    let .Some(all) = std.json.decode<Option<Letter>>(letter) ?? .None else { return 0 }
+    let n = all.body
+    let at = s.named(uid)
+    if uid <= 0 || (at.is_none() && s.tasks.len() >= LIMIT) { return 0 }
+    let was = if at is .Some(i) { s.tasks[i].clone() } else { Task { id: s.next, text: "" } }
+    let mine = was.how >= ASKS
+    let keeps = was.ticket > 0 && (was.alarm == n.alarm || n.ichor)
+    let .Some(t) = sane(Task { id: 0, uid, text: n.text, stage: n.stage, important: n.important, urgent: n.urgent, due: n.due, alarm: n.alarm, ticket: if keeps { was.ticket } else { ticket }, every: n.every, ichor: n.ichor,
+        how: if mine { was.how } else { n.how }, said: if mine { was.said } else { n.said }, from: if mine { was.from } else { n.from }, ran: if mine { was.ran } else { n.ran }, told: was.told, made: n.made, done: n.done, by: n.by, till: n.till }, was.id) else { return 0 }
+    let id = t.id
+    if at is .Some(i) { s.tasks[i] = t } else { s.next += 1; s.tasks.insert(0, t) catch { NotFound { .. } => { return 0 } } }
+    id
+}
+
+pub fn Shape.named(s: Shape, uid: i64) -> Option<u64> {
+    for i in 0..s.tasks.len() { if s.tasks[i].uid == uid { return .Some(i) } }
+    .None
+}
+
+/// Puts the tasks in the order of these places, one for each.
+pub fn Shape.settle(mut s: Shape, rank: [i64]) {
+    let order: Vec<(i64, u64)> = []
+    for i in 0..s.tasks.len() { order.push((if i < rank.len() { rank[i] } else { 0 }, i)) }
+    order.sort_by_key(|x| x.0)
+    s.tasks = [s.tasks[x.1].clone() for x in order]
+}
+
+test "a task from another device" {
+    let here = Shape { tasks: [Task { id: 16, uid: 5, text: "call ann", alarm: 900, ticket: 3, how: WORKS, said: "Starting", ichor: true }], next: 17 }
+    let there = Task { id: 40, uid: 5, text: "call bob", alarm: 950, ticket: 77, ichor: true, every: DAILY, made: 12, by: "b", till: 1000 }
+    assert here.hear(5, "{\"kind\":\"task\",\"at\":9,\"body\":${there.letter()}}", 99) == 16
+    let t = here.tasks[0].clone()
+    // What it does right now is its own business, and its alarm is remembered by its own ticket.
+    assert t.text == "call bob" && t.how == WORKS && t.ticket == 3 && t.alarm == 950 && t.every == DAILY && t.till == 1000
+    assert here.tasks[0].letter() == there.letter()
+    assert here.hear(6, "{\"body\":${Task { id: 0, text: "new", alarm: 8, ticket: 1 }.letter()}}", 99) == 17 && here.tasks[0].ticket == 99
+    here.settle([20, 10])
+    assert here.tasks[0].uid == 5 && here.named(6) == .Some(1)
+    assert here.hear(7, "{\"body\":{\"text\":\"  \"}}", 1) == 0 && here.hear(7, "{}", 1) == 0 && here.hear(0, "{\"body\":{\"text\":\"a\"}}", 1) == 0
 }
 
 pub fn Shape.find(s: Shape, id: u32) -> Option<u64> {

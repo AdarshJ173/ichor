@@ -8,8 +8,8 @@ What people say about browsers, what other browser makers learned, and what that
 | [ai-browsers.md](ai-browsers.md) | Why AI browsers failed or worked | Claude 2 |
 | [agent-safety.md](agent-safety.md) | How agents get tricked, and what holds | Claude 2 |
 | [design.md](design.md) | Calm, fast interfaces | Claude 2 |
-| [assistant.md](assistant.md) | The assistant that works on its own, sync and the phone | Claude 2 |
-| [sync.md](sync.md) | How laptop and phone stay in step: what went wrong elsewhere, and our protocol | Claude 2 |
+| [assistant.md](assistant.md) | The assistant that works on its own | Claude 2 |
+| [sync.md](sync.md) | How two computers stay in step: what went wrong elsewhere, and our protocol | Claude 2 |
 | [business.md](business.md) | What browsers charge for, and what people say about paying | Claude 2 |
 | `speed-and-memory.md`, `everyday-gaps.md`, `linux.md` | Speed, missing everyday things, Linux | Claude 3 |
 

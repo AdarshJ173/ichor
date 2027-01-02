@@ -63,6 +63,7 @@ pub fn Browser.todo_redraw(mut b: Browser, number: u32) needs { gtkweb.Sys } {
 
 priv fn Browser.todo_changed(mut b: Browser) needs { gtkweb.Sys } {
     b.jobs_soon()
+    b.sync_soon()
     if b.todo_dirty { return }
     b.todo_dirty = true
     gtkweb.Sys.timer(TODO_SAVE, 200)

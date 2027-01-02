@@ -1,0 +1,370 @@
+/// Keeps this device in step with the person's others, once they switched that on. What is sealed, and how: sync.h in
+/// gtkweb. Who is right: core.sync. Here is when to say something, when to listen, and what to do when nobody answers.
+namespace shell
+
+/// Something here has changed, and it is time to ask again.
+pub const SYNC: u32 = 25
+pub const SYNC_AGAIN: u32 = 26
+priv const LEDGER: u32 = 9
+/// So many things at once.
+priv const LETTERS: u64 = 200
+/// How long a device has for beginning what it said it would do, in seconds.
+priv const CLAIM: i64 = 120
+priv const LONGEST_WAIT: u32 = 300
+
+/// How somebody got here who wasn't in step before.
+@derive(Copy, Eq)
+pub enum Way { Before, New, Joins }
+
+/// A letter on its way, by its sealed name.
+pub struct Out { pub id: str, pub kind: str, pub key: str, pub at: i64 }
+
+pub struct Sync {
+    pub on: bool = false
+    pub ledger: core.sync.Ledger = core.sync.Ledger {}
+    pub way: Way = .Before
+    /// The key is there. Everything was heard since the start.
+    pub ready: bool = false
+    pub caught: bool = false
+    /// Why it stands still, until somebody does something about it.
+    pub trouble: str = ""
+    /// The number of the last request, and of those under way: to open or delete the account, to listen, to say something.
+    pub run: u32 = 0
+    pub door: u32 = 0
+    pub ear: u32 = 0
+    pub mouth: u32 = 0
+    pub out: Vec<Out> = []
+    /// Nobody answered: seconds until the next try, and whether that is planned.
+    pub wait: u32 = 0
+    pub again: bool = false
+    pub soon: bool = false
+    /// The code is on the page.
+    pub shown: bool = false
+    /// What is in the line for the server.
+    pub typed: str = ""
+}
+
+@derive(std.Json)
+priv struct Saved { pub on: bool = false, pub ledger: core.sync.Ledger = core.sync.Ledger {} }
+@derive(std.Json)
+priv struct Sealed { pub id: str, pub seq: i64, pub data: str }
+@derive(std.Json)
+priv struct Written { pub id: str, pub seq: i64 }
+@derive(std.Json)
+priv struct Heard { pub seq: i64, pub more: bool = false, pub items: Vec<Sealed> = [] }
+@derive(std.Json)
+priv struct Kept { pub done: Vec<Written> = [], pub clash: Vec<Sealed> = [] }
+@derive(std.Json)
+priv struct Change { pub id: str, pub base: i64, pub data: str }
+@derive(std.Json)
+priv struct Changes { pub items: Vec<Change> }
+
+// ---------------------------------------------------------------- on and off
+
+/// At the start. Nothing is read, asked or sent when it was never switched on.
+pub fn Browser.sync_first(mut b: Browser) needs { gtkweb.Sys } {
+    if b.private_window { return }
+    let text = read_profile(LEDGER)
+    if text.is_empty() { return }
+    let .Some(saved) = std.json.decode<Option<Saved>>(text) ?? .None else { let _ = gtkweb.Sys.keep_profile(LEDGER); return }
+    b.sync.ledger = saved.ledger
+    if !saved.on || gtkweb.Sys.sync_server(b.sync.ledger.server) == 0 { return }
+    b.sync.on = true
+    b.sync.ledger.tidy(gtkweb.Sys.now() * 1000)
+    b.todo_load()
+    if b.todo.tasks.is_empty() { b.sync.ledger.lost("task") }
+    b.sync.ledger.ready()
+    gtkweb.Sys.sync_load()
+}
+
+/// Switches it on: with a new key, or with the code of another device.
+pub fn Browser.sync_begin(mut b: Browser, code: str) needs { gtkweb.Sys } {
+    if b.private_window || b.sync.on { return }
+    let server = b.sync.typed.trim()
+    if !server.is_empty() { b.sync.ledger.server = server.clone() }
+    if gtkweb.Sys.sync_server(b.sync.ledger.server) == 0 {
+        b.option_note(.SyncServer, "This needs an address that begins with https://", true)
+        b.focus_option(.SyncServer)
+        return
+    }
+    b.option_note(.SyncServer, "", false)
+    b.sync.way = if code.is_empty() { .New } else { .Joins }
+    gtkweb.Sys.sync_begin(code)
+}
+
+/// What the keyring says.
+priv fn Browser.sync_key(mut b: Browser, what: i64) needs { gtkweb.Sys } {
+    let from: core.options.Key = if b.sync.way == .Joins { .SyncJoin } else { .SyncStart }
+    if what == gtkweb.SYNC_BAD_CODE { b.option_note(.SyncJoin, "That isn’t a whole code. It has 32 letters and numbers, and one of them may be wrong.", true); b.sync.way = .Before; return }
+    if what != gtkweb.SYNC_KEY {
+        if b.sync.way != .Before { b.option_note(from, "Your keyring didn’t take the key, so nothing was switched on.", true); b.sync.way = .Before }
+        else if b.sync.on { b.sync_trouble(if what == gtkweb.SYNC_NO_KEY { "The code isn’t in your keyring any more. Stop here, then join again with it." } else { "Your keyring is locked or missing. Start Ichor again once it is open." }) }
+        return
+    }
+    b.sync.ready = true
+    b.option_note(from, "", false)
+    if b.sync.way == .Before { b.sync_listen(); return }
+    b.sync.ledger = core.sync.Ledger { server: b.sync.ledger.server.clone(), device: "${gtkweb.Sys.uid()}" }
+    b.todo_load()
+    b.option_note(from, "Asking the server…", false)
+    if b.sync.way == .New { b.sync.door = b.sync_ask("PUT", "/v1/account", "") } else { b.sync.ear = b.sync_ask("GET", "/v1/items?since=0", "") }
+}
+
+/// The server knows the code. From here on it is switched on.
+priv fn Browser.sync_open(mut b: Browser) needs { gtkweb.Sys } {
+    let new = b.sync.way == .New
+    b.option_note(if new { .SyncStart } else { .SyncJoin }, "", false)
+    b.sync.way = .Before
+    b.sync.on = true
+    b.sync.typed = ""
+    b.sync_save()
+    b.show_setting(.SyncState)
+    b.arrange_settings()
+    if new { b.sync_code() }
+}
+
+/// This device goes on by itself. What is here stays here.
+pub fn Browser.sync_leave(mut b: Browser) needs { gtkweb.Sys } {
+    for run in [b.sync.door, b.sync.ear, b.sync.mouth] { if run != 0 { gtkweb.Sys.sync_stop(run) } }
+    gtkweb.Sys.sync_forget()
+    let was = b.sync.on
+    let server = b.sync.ledger.server.clone()
+    b.sync = Sync { run: b.sync.run, again: b.sync.again, soon: b.sync.soon, ledger: core.sync.Ledger { server } }
+    if was { b.sync_save() }
+    b.show_setting(.SyncServer)
+    b.show_setting(.SyncCode)
+    b.arrange_settings()
+    b.jobs_soon()
+}
+
+/// Deletes everything on the server, for all devices.
+pub fn Browser.sync_wipe(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.sync.ready { gtkweb.Sys.toast("That needs the code, and it isn’t in your keyring"); return }
+    for run in [b.sync.ear, b.sync.mouth] { if run != 0 { gtkweb.Sys.sync_stop(run) } }
+    b.sync.ear = 0
+    b.sync.mouth = 0
+    b.sync.door = b.sync_ask("DELETE", "/v1/account", "")
+}
+
+/// Shows the code, and on a second press copies it.
+pub fn Browser.sync_press_code(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.sync.shown { b.sync_code() } else if gtkweb.Sys.sync_show(0) != 0 { gtkweb.Sys.toast("Copied. Keep it where only you can find it.") }
+}
+
+priv fn Browser.sync_code(mut b: Browser) needs { gtkweb.Sys } {
+    for i in 0..b.pane.items.len() {
+        if b.pane.items[i].key != .SyncCode { continue }
+        let at = i.to_u32()
+        if b.sync.ready && b.pane.drawn[b.pane.items[i].section] && gtkweb.Sys.sync_show(shell.ids.option(at, shell.ids.OPTION_NOTE)) != 0 {
+            gtkweb.Sys.text(shell.ids.option(at, shell.ids.OPTION_MAIN), "Copy")
+            b.sync.shown = true
+        } else { gtkweb.Sys.toast("The code isn’t in your keyring") }
+    }
+}
+
+priv fn Browser.sync_save(b: Browser) needs { gtkweb.Sys } {
+    if gtkweb.Sys.write_profile(LEDGER, std.json.encode(Saved { on: b.sync.on, ledger: b.sync.ledger.clone() })) == 0 { gtkweb.Sys.toast("Couldn’t save what the other devices have. Check disk space.") }
+}
+
+/// How it stands, in the settings.
+pub fn Browser.sync_says(b: Browser) -> str {
+    if !b.sync.trouble.is_empty() { return b.sync.trouble.clone() }
+    if b.sync.wait > 0 { return "The server doesn’t answer. Ichor tries again by itself." }
+    if !b.sync.caught { return "Looking what the others have…" }
+    let n = b.todo.tasks.len()
+    "${if n == 1 { "1 task is" } else { "$n tasks are" }} the same on all your devices."
+}
+
+// ---------------------------------------------------------------- talking
+
+priv fn Browser.sync_ask(mut b: Browser, method: str, path: str, body: str) -> u32 needs { gtkweb.Sys } {
+    b.sync.run += 1
+    gtkweb.Sys.sync_ask(b.sync.run, method, path, body)
+    b.sync.run
+}
+
+/// Waits for what the others do. The server answers when there is something, or after a while.
+priv fn Browser.sync_listen(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.sync.on || !b.sync.ready || b.sync.ear != 0 || !b.sync.trouble.is_empty() { return }
+    b.sync.ear = b.sync_ask("GET", "/v1/items?since=${b.sync.ledger.seq}${if b.sync.caught { "&wait=50" } else { "" }}", "")
+}
+
+/// Something may have changed here.
+pub fn Browser.sync_soon(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.sync.on || b.sync.soon { return }
+    b.sync.soon = true
+    gtkweb.Sys.timer(SYNC, 250)
+}
+
+pub fn Browser.sync_due(mut b: Browser) needs { gtkweb.Sys } { b.sync.soon = false; b.sync_now() }
+
+pub fn Browser.sync_retry(mut b: Browser) needs { gtkweb.Sys } {
+    b.sync.again = false
+    b.sync_listen()
+    b.sync_now()
+}
+
+priv fn Browser.sync_things(b: Browser) -> Vec<core.sync.Thing> { [core.sync.Thing { key: "${t.uid}", body: t.letter() } for t in b.todo.tasks] }
+
+/// Writes down what was changed here. Returns whether the others have to hear of anything.
+priv fn Browser.sync_note(mut b: Browser) -> bool needs { gtkweb.Sys } {
+    for t in mut b.todo.tasks { if t.uid == 0 { t.uid = gtkweb.Sys.uid(); b.todo_dirty = true } }
+    b.sync.ledger.note("task", b.sync_things(), gtkweb.Sys.now() * 1000)
+}
+
+priv fn Browser.sync_now(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.sync.on || !b.sync_note() { return }
+    // The list first: a ledger that knows more than the list would take what is missing for deleted.
+    b.todo_flush()
+    b.sync_save()
+    b.sync_tell()
+}
+
+/// Tells the server what it hasn't heard.
+priv fn Browser.sync_tell(mut b: Browser) needs { gtkweb.Sys } {
+    if b.sync.mouth != 0 || !b.sync.ready || !b.sync.caught || !b.sync.trouble.is_empty() { return }
+    let items: Vec<Change> = []
+    let out: Vec<Out> = []
+    let room = Vec.filled<u8>(200_000, 0)
+    for l in b.sync.ledger.letters("task", b.sync_things(), LETTERS) {
+        let n = gtkweb.Sys.sync_seal(l.kind, l.key, l.text, mut room)
+        let both = std.text.from_utf8_lossy(room.view_of()[0..n])
+        let end = both.find("\n") ?? 0
+        if end == 0 { b.sync.ledger.skip(l.kind, l.key); continue }
+        items.push(Change { id: both[0..end].clone(), base: l.base, data: both[end + 1..].clone() })
+        out.push(Out { id: both[0..end].clone(), kind: l.kind.clone(), key: l.key.clone(), at: l.at })
+    }
+    if items.is_empty() { return }
+    b.sync.out = out
+    b.sync.mouth = b.sync_ask("POST", "/v1/items", std.json.encode(Changes { items }))
+}
+
+priv fn sync_reply(run: u32) -> str needs { gtkweb.Sys } {
+    let bytes = Vec.filled<u8>(65536, 0)
+    let n = gtkweb.Sys.sync_reply(run, mut bytes)
+    if n > bytes.len() { bytes = Vec.filled<u8>(n, 0); n = gtkweb.Sys.sync_reply(run, mut bytes) }
+    std.text.from_utf8_lossy(bytes.view_of()[0..n])
+}
+
+/// What the key store or the server says.
+pub fn Browser.sync_heard(mut b: Browser, run: u32, what: i64) needs { gtkweb.Sys } {
+    if run == 0 { b.sync_key(what); return }
+    let text = sync_reply(run)
+    let (door, ear, mouth) = (run == b.sync.door, run == b.sync.ear, run == b.sync.mouth)
+    if door { b.sync.door = 0 } else if ear { b.sync.ear = 0 } else if mouth { b.sync.mouth = 0 } else { return }
+    if door && b.sync.way == .Before { b.sync_wiped(what); return }
+    if what != 200 && what != 204 { b.sync_failed(what, mouth); return }
+    if b.sync.way != .Before { b.sync_open() }
+    b.sync.wait = 0
+    if mouth {
+        let .Some(kept) = std.json.decode<Option<Kept>>(text) ?? .None else { b.sync_failed(0, true); return }
+        for o in std.mem.take(mut b.sync.out) { for d in kept.done { if d.id == o.id { b.sync.ledger.written(o.kind, o.key, o.at, d.seq) } } }
+        b.sync_take(kept.clash)
+        b.sync_save()
+        b.sync_tell()
+        b.jobs_soon()
+    } else if ear {
+        let .Some(heard) = std.json.decode<Option<Heard>>(text) ?? .None else { b.sync_failed(0, false); return }
+        b.sync_take(heard.items)
+        let news = b.sync.ledger.seq != heard.seq
+        b.sync.ledger.seq = heard.seq
+        if !heard.more && !b.sync.caught {
+            b.sync.caught = true
+            b.sync.ledger.caught_up()
+            news = true
+            b.jobs_soon()
+        }
+        if news { b.sync_save() }
+        b.sync_now()
+    }
+    b.sync_listen()
+    b.show_setting(.SyncState)
+}
+
+priv fn Browser.sync_trouble(mut b: Browser, why: str) needs { gtkweb.Sys } {
+    b.sync.trouble = why.clone()
+    b.show_setting(.SyncState)
+    b.jobs_soon()
+}
+
+priv fn Browser.sync_failed(mut b: Browser, status: i64, telling: bool) needs { gtkweb.Sys } {
+    if b.sync.way != .Before {
+        let (joins, why) = (b.sync.way == .Joins, if status == 0 { "The server doesn’t answer. Is its address right?" } else if status == 401 && b.sync.way == .Joins { "Nobody is in step with this code on that server." } else if status == 401 { "This server takes no new devices." } else { "The server couldn’t do that ($status)." })
+        b.sync_leave()
+        b.option_note(if joins { .SyncJoin } else { .SyncStart }, why, true)
+        return
+    }
+    if status == 401 { b.sync_trouble("Nothing is kept under this code any more: it was deleted from another device. Your tasks are still here."); return }
+    if status == 507 && telling { b.sync_trouble("The server has no room left for you."); return }
+    b.sync.wait = std.num.clamp(b.sync.wait * 2, 5, LONGEST_WAIT)
+    if !b.sync.again { b.sync.again = true; gtkweb.Sys.timer(SYNC_AGAIN, b.sync.wait * 1000) }
+    b.show_setting(.SyncState)
+    // What waited for the others does not wait for ever.
+    b.jobs_soon()
+}
+
+priv fn Browser.sync_wiped(mut b: Browser, status: i64) needs { gtkweb.Sys } {
+    if status != 204 && status != 401 { gtkweb.Sys.toast("The server didn’t answer, so nothing was deleted"); b.sync_listen(); return }
+    b.sync_leave()
+    gtkweb.Sys.toast("Deleted from the server. What is on your devices stays there.")
+}
+
+// ---------------------------------------------------------------- what the others did
+
+priv fn Browser.sync_take(mut b: Browser, items: Vec<Sealed>) needs { gtkweb.Sys } {
+    if items.is_empty() { return }
+    // What was changed here a moment ago has to be known before somebody else's word counts.
+    let _any = b.sync_note()
+    let room = Vec.filled<u8>(200_000, 0)
+    let news: Vec<core.sync.News> = []
+    for it in items {
+        let n = gtkweb.Sys.sync_open(it.id, it.data, mut room)
+        if n == 0 { continue }
+        if b.sync.ledger.hear(it.seq, std.text.from_utf8_lossy(room.view_of()[0..n])) is .Some(one) { news.push(one) }
+    }
+    if news.is_empty() { return }
+    for one in news {
+        let uid = std.num.parse_i64(one.key) ?? 0
+        if one.gone { b.sync_gone(uid); continue }
+        if b.todo.hear(uid, one.text, gtkweb.Sys.ticket()) == 0 { b.sync.ledger.pass(one.kind, one.key) }
+    }
+    b.todo.settle(b.sync.ledger.order("task", ["${t.uid}" for t in b.todo.tasks]))
+    b.sync.ledger.settle("task", b.sync_things(), news)
+    b.todo_dirty = true
+    b.todo_flush()
+    b.todo_draw(true)
+    b.jobs_soon()
+}
+
+/// It was deleted on another device.
+priv fn Browser.sync_gone(mut b: Browser, uid: i64) needs { gtkweb.Sys } {
+    let .Some(at) = b.todo.named(uid) else { return }
+    let id = b.todo.tasks[at].id
+    b.job_drop(id)
+    if b.editing == id { b.stop_rewriting() }
+    if b.todo.find(id) is .Some(now) { let _ = b.todo.tasks.remove(now) catch { NotFound { .. } => { return } } }
+    if b.todo_built { shell.tasks.remove(id) }
+}
+
+// ---------------------------------------------------------------- who does a task of Ichor's
+
+/// Another device may have done what was missed here. First hear what it has to say, if it can be heard at all.
+pub fn Browser.sync_waits(b: Browser) -> bool { b.sync.on && !b.sync.caught && b.sync.wait == 0 && b.sync.trouble.is_empty() }
+
+/// Until when another device says it will do this, or 0.
+pub fn Browser.sync_theirs(b: Browser, t: core.todo.Task, now: i64) -> i64 { if b.sync.on && t.till > now && t.by != b.sync.ledger.device { t.till } else { 0 } }
+
+/// Whether this device may begin. It says so to the others first, and the server lets only one of them through. When nobody
+/// can be asked it begins anyway: twice is better than never, and it buys nothing without a yes.
+pub fn Browser.sync_mine(mut b: Browser, number: u32, now: i64) -> bool needs { gtkweb.Sys } {
+    let .Some(i) = b.todo.find(number) else { return false }
+    if !b.sync.on || b.sync.wait > 0 || !b.sync.trouble.is_empty() { return true }
+    if b.todo.tasks[i].by == b.sync.ledger.device && b.todo.tasks[i].till > now {
+        return if b.sync.ledger.find("task", "${b.todo.tasks[i].uid}") is .Some(m) { !b.sync.ledger.marks[m].fresh } else { false }
+    }
+    b.todo.tasks[i].by = b.sync.ledger.device.clone()
+    b.todo.tasks[i].till = now + CLAIM
+    b.todo_dirty = true
+    b.sync_now()
+    false
+}

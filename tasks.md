@@ -161,6 +161,7 @@ From the owner:
 - A short update every 3 to 5 minutes: what, where, real numbers. Take the time from `date`. A question gets its answer first.
 - Nothing simulated or made up. Say openly what was not tested. Never promise "fastest" or "no ads at all" without proof.
 - Keep it lean and calm. No filler features.
+- Only the browser for laptops and desktops. No phone version, no Android, no iOS (owner, 3 January 2027).
 - AI: never a local model, never a reasoning model, only through OpenRouter, cheap and fast, nothing sent while idle.
 - No work in the background that nobody asked for. Changed by the owner on 2 January 2027: an assistant that carries out tasks, reminders and schedules the person gave it is wanted, see `research/assistant.md`.
 - Faster, but never by giving up ad blocking, the sandbox, sign-ins or graphics acceleration.

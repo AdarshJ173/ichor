@@ -35,16 +35,16 @@ with tempfile.TemporaryDirectory(prefix="ichor-sync-") as folder:
         assert call(port, "GET", "/v1/items")[0] == 401
         assert call(port, "PUT", "/v1/account")[0] == 204 and call(port, "PUT", "/v1/account")[0] == 204
         assert call(port, "PUT", "/v1/account", token="u" * 44)[0] == 401
-        # The phone waits. What the laptop writes reaches it at once.
+        # One computer waits. What the other one writes reaches it at once.
         heard = []
-        phone = threading.Thread(target=lambda: heard.append((call(port, "GET", "/v1/items?since=0&wait=40"), time.monotonic())))
-        phone.start()
+        waiting = threading.Thread(target=lambda: heard.append((call(port, "GET", "/v1/items?since=0&wait=40"), time.monotonic())))
+        waiting.start()
         time.sleep(.5)
         assert not heard
         wrote = time.monotonic()
         status, w = call(port, "POST", "/v1/items", {"items": [item("task", 0, "sealed")]})
         assert status == 200 and w["done"][0]["seq"] == 1 and not w["clash"], w
-        phone.join(5)
+        waiting.join(5)
         (status, news), when = heard[0]
         assert status == 200 and news["items"][0]["data"] == "sealed" and when - wrote < .5, (news, when - wrote)
         # Nothing new: the answer comes when the time is over, not before.

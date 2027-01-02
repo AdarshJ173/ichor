@@ -65,6 +65,8 @@ priv fn Browser.applies(b: Browser, it: core.options.Item) -> bool {
     if it.key == .Still { return !b.prefs.still.is_empty() }
     if it.key == .Devices { return !b.prefs.devices.is_empty() }
     if it.key == .LoginList { return !b.keys.is_empty() }
+    if it.key == .SyncServer || it.key == .SyncStart || it.key == .SyncJoin { return !b.sync.on }
+    if it.key == .SyncState || it.key == .SyncCode || it.key == .SyncWipe { return b.sync.on }
     true
 }
 
@@ -87,7 +89,9 @@ pub fn Browser.arrange_settings(mut b: Browser) needs { gtkweb.Sys } {
             if hit { there = true; card_there = true }
             if b.pane.drawn[s] {
                 gtkweb.Sys.visible(shell.ids.option(i.to_u32(), 0), if hit { 1 } else { 0 })
-                gtkweb.Sys.visible(shell.ids.option(card.to_u32(), shell.ids.OPTION_CARD), if card_there { 1 } else { 0 })
+                // Only once all its rows are known. Even a moment without the card takes the keyboard from a line in it.
+                let last = i + 1 == b.pane.items.len() || b.pane.items[i + 1].section != s || b.pane.items[i + 1].group != it.group
+                if last { gtkweb.Sys.visible(shell.ids.option(card.to_u32(), shell.ids.OPTION_CARD), if card_there { 1 } else { 0 }) }
             }
         }
         gtkweb.Sys.visible(shell.ids.SET_PART + s.to_u32(), if there { 1 } else { 0 })
@@ -109,6 +113,9 @@ priv fn Browser.show_option(b: Browser, at: u64) needs { gtkweb.Sys } {
     else if it.key == .Devices { b.option_note(.Devices, std.text.join([d.site.clone() for d in b.prefs.devices], ", "), false) }
     else if it.key == .Rights { b.option_note(.Rights, core.permits.listing(b.prefs.sites), false) }
     else if it.key == .LoginList { login_rows(b.keys, main) }
+    else if it.key == .SyncState { b.option_note(.SyncState, b.sync_says(), !b.sync.trouble.is_empty()) }
+    else if it.key == .SyncServer { gtkweb.Sys.text(main, b.sync.ledger.server) }
+    else if it.key == .SyncCode { b.option_note(.SyncCode, "", false); gtkweb.Sys.text(main, it.names[0]) }
     else if it.key == .Folder { b.option_note(.Folder, b.folder(), false) }
     else if it.key == .Main {
         let ours = gtkweb.Sys.default_browser(0)
@@ -138,6 +145,8 @@ pub fn Browser.settings_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     if id == shell.ids.SET_RESET { b.reset_settings(); return }
     if id == shell.ids.SET_CLEAR { b.clear_data(1); return }
     if id == shell.ids.SET_FORGET { b.forget_past(0); return }
+    if id == shell.ids.SYNC_LEAVE { b.sync_leave(); return }
+    if id == shell.ids.SYNC_WIPE { b.sync_wipe(); return }
     let .Some(at) = b.option_at(id) else { return }
     let part = shell.ids.part(id)
     let (key, act) = (b.pane.items[at].key, b.pane.items[at].kind == .Act)
@@ -183,12 +192,12 @@ priv fn Browser.choose_option(mut b: Browser, key: core.options.Key, value: u32)
     b.preference(key, value)
 }
 
-priv fn Browser.focus_option(b: Browser, key: core.options.Key) needs { gtkweb.Sys } {
+pub fn Browser.focus_option(b: Browser, key: core.options.Key) needs { gtkweb.Sys } {
     for i in 0..b.pane.items.len() { if b.pane.items[i].key == key { gtkweb.Sys.focus(shell.ids.option(i.to_u32(), shell.ids.OPTION_MAIN)) } }
 }
 
 /// Says something under an option, or what it says at first when `text` is empty.
-priv fn Browser.option_note(b: Browser, key: core.options.Key, text: str, wrong: bool) needs { gtkweb.Sys } {
+pub fn Browser.option_note(b: Browser, key: core.options.Key, text: str, wrong: bool) needs { gtkweb.Sys } {
     for i in 0..b.pane.items.len() {
         if b.pane.items[i].key != key { continue }
         let note = shell.ids.option(i.to_u32(), shell.ids.OPTION_NOTE)
@@ -200,10 +209,15 @@ priv fn Browser.option_note(b: Browser, key: core.options.Key, text: str, wrong:
 pub fn Browser.settings_enter(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
     let .Some(at) = b.option_at(id) else { return }
     if b.pane.items[at].key == .Custom { b.custom_engine(text) }
+    else if b.pane.items[at].key == .SyncServer { b.sync_begin("") }
+    else if b.pane.items[at].key == .SyncJoin && !text.trim().is_empty() { b.sync_begin(text) }
 }
 
 pub fn Browser.settings_typing(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
-    if id != shell.ids.SET_FIND { return }
+    if id != shell.ids.SET_FIND {
+        if b.option_at(id) is .Some(at) && b.pane.items[at].key == .SyncServer { b.sync.typed = text.clone() }
+        return
+    }
     b.pane.words = text.clone()
     b.arrange_settings()
 }
@@ -242,6 +256,10 @@ priv fn Browser.settings_act(mut b: Browser, key: core.options.Key) needs { gtkw
         .Forget => b.ask_forget()
         .Folder => gtkweb.Sys.ask_folder(shell.ids.SET_PAGE, b.folder())
         .Bring => { b.open_books(""); b.ask_bring() }
+        .SyncStart => b.sync_begin("")
+        .SyncCode => b.sync_press_code()
+        .SyncState => gtkweb.Sys.confirm(shell.ids.SYNC_LEAVE, "Stop on this device?", "Your tasks stay here, and your other devices go on. To come back you need the code. If this is your only device, write the code down first.", "Stop here", 0)
+        .SyncWipe => gtkweb.Sys.confirm(shell.ids.SYNC_WIPE, "Delete everything on the server?", "Your devices keep what they have, but they are no longer in step. Nobody can undo this.", "Delete", 1)
         .LoginFile => gtkweb.Sys.ask_file(shell.ids.LOGIN_FILE, "Passwords saved by another browser", "csv")
         .Main => { let _done = gtkweb.Sys.default_browser(1); b.show_setting(.Main) }
         .UpdateNow => { if !b.private_window { gtkweb.Sys.check_lists(); b.show_setting(.UpdateNow) } }

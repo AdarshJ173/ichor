@@ -2,7 +2,7 @@
 
 Owns `pkg/core/agent.blood`, `pkg/shell/agent.blood`, `pkg/shell/aide.blood`, `ui/agent.js`, all styles and the layout in `ui/`, the start page, the address field, the README.
 
-**Next:** Ichor's side of sync: sealing, tasks first.
+**Next:** A task that worked runs again without a model.
 
 ## To do
 
@@ -14,15 +14,17 @@ Owns `pkg/core/agent.blood`, `pkg/shell/agent.blood`, `pkg/shell/aide.blood`, `u
 - [ ] A task that worked runs again without a model
 - [ ] A record of what the agent did, and a site list for each task
 - [x] The assistant on this computer: schedules in plain words, a Today page, and proof of what was done
-- [ ] Account and encrypted sync, as a small server
+- [x] Account and encrypted sync, as a small server
 - [ ] Planned tasks tried with the real model, and measured
 - [x] What Ichor found is checked against the page it read, so "done" has proof
+- [ ] Bookmarks, open tabs and settings in step, like tasks
 
 ## Log
 
 | Time | Commit | What |
 |---|---|---|
-| 3 Jan 00:13 | *this one* | One code of 32 letters is the account and the key, without an email address. Items are sealed on the device. Of two devices that take the same task, one gets it (tried with 20 at once). Replaced versions stay for 30 days, nothing can wipe everything by accident, and a deleted account is gone from the disk too. The sealing matches NIST's and RFC 5869's examples. Landing checks it: `tests/sync.py`. Ichor doesn't talk to it yet, and it runs nowhere yet |
+| 3 Jan 00:37 | *this one* | Settings, Devices: start with one computer, join with the code of 32 letters on the next. Tasks, their order, what was ticked, deleted or taken back arrive in under 3 seconds in the test. The later change wins, also when a clock is behind. Of two computers, one does a task of Ichor's. A damaged list is fetched again and deleted nowhere. Tested with a real server and keyring, against a second computer that seals with other code. Ichor has no server of its own, so for now you have to run ichor-sync yourself. Bookmarks, tabs and settings aren't in step yet. No phone version any more, decided by the owner |
+| 3 Jan 00:13 | `9371ecf` | One code of 32 letters is the account and the key, without an email address. Items are sealed on the device. Of two devices that take the same task, one gets it (tried with 20 at once). Replaced versions stay for 30 days, nothing can wipe everything by accident, and a deleted account is gone from the disk too. The sealing matches NIST's and RFC 5869's examples. Landing checks it: `tests/sync.py`. Ichor doesn't talk to it yet, and it runs nowhere yet |
 | 3 Jan 00:06 | `5eb366a` | `core/proof.blood`: figures of two digits or more and quotes of three words or more in an answer have to be on a page the AI or its helpers read, or in the person's words. What isn't gets named under the answer: "Not on any page it read: 4.80". No second model. It finds made-up figures and quotes, not every wrong sentence. Tests: `ai`, `jobs` |
 | 3 Jan 00:03 | `ac31525` | "Every morning at 8 tell me the top story" in the AI's line, `/later`, or the droplet in the to-do list makes a task Ichor does itself. It works in a tab behind the page, writes its answer under the task and closes the tab. Buying and deleting always wait for a yes, whatever the task says. Missed while closed: done once after the next start. The person's own tasks come back too, also with the browser closed. Found on the way: what a helper was told counted as the person's words, so a helper could have sent a message without a yes. Fixed. Tests: `jobs`, `delivery`. Not tried with the real model yet |
 | 2 Jan 23:48 | `e7fc388` | A sentence of three words or more, or with a question mark, can be searched for or handed to the AI. Ctrl+Enter hands over anything. "Offer the AI" in Settings, Search takes every trace of it away. The AI saw only the last 30 lines of what it did, so a longer settings list hid "Theme" from it: now it gets the list whole. Plan for the assistant, sync and the phone: `research/assistant.md`. Test: `onefield` |

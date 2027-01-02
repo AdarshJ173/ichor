@@ -1,0 +1,355 @@
+/// Which of two devices is right, and what the others still have to hear. Pure: no clock, no network, no keys.
+/// Why it works like this: research/sync.md.
+namespace core.sync
+
+/// What is known about one thing that every device has: a task, and later a bookmark or a setting.
+@derive(std.Json, Eq)
+pub struct Mark {
+    pub kind: str
+    /// What it is called on every device.
+    pub key: str
+    /// The version the server had last, or 0.
+    pub seq: i64 = 0
+    /// When it was changed, in milliseconds. The later change wins.
+    pub at: i64 = 0
+    /// A short hash of what it says here. When that no longer fits, somebody changed it.
+    pub print: str = ""
+    /// Where it stands among the others: the smaller, the higher up. 0 when it has no place yet.
+    pub rank: i64 = 0
+    pub gone: bool = false
+    /// The server hasn't heard of it yet.
+    pub fresh: bool = false
+}
+
+@derive(std.Json)
+pub struct Ledger {
+    pub server: str = ""
+    /// Which device this is, for the others.
+    pub device: str = ""
+    /// Everything up to this version is known here.
+    pub seq: i64 = 0
+    /// The kinds of things it has heard everything about once. Before that it says nothing about them itself.
+    pub met: Vec<str> = []
+    pub marks: Vec<Mark> = []
+}
+
+/// A thing as it is here now. `body` is its JSON.
+pub struct Thing { pub key: str, pub body: str }
+
+/// What goes to the server, before it is sealed.
+pub struct Letter { pub kind: str, pub key: str, pub base: i64, pub at: i64, pub text: str }
+
+/// What another device did.
+@derive(Eq, Show)
+pub struct News { pub kind: str, pub key: str, pub gone: bool, pub text: str }
+
+/// What each letter says on the outside. The rest is the business of its kind.
+@derive(std.Json)
+priv struct Head { pub kind: str, pub key: str, pub at: i64, pub rank: i64 = 0, pub gone: bool = false }
+
+/// The body as it was written by this program. From another one it may look different, and then it is simply news.
+priv fn body_of(text: str) -> str {
+    let at = text.find("\"body\":") ?? text.len()
+    if at + 8 < text.len() { text[at + 7..text.len() - 1].clone() } else { "" }
+}
+
+/// What was there before a device joined counts as older than anything the others did since.
+priv const BEFORE: i64 = 1
+/// Far apart, so that something always fits in between. All of it stays exact in programs that only know f64.
+priv const STEP: i64 = 1_048_576
+priv const MIDDLE: i64 = 1_099_511_627_776
+/// So long it is remembered that something was deleted, in milliseconds.
+priv const REMEMBERED: i64 = 7_776_000_000
+
+pub fn print(text: str) -> str { std.enc.hex_str(std.crypto.sha256(text))[0..24].clone() }
+
+priv fn Ledger.places(l: Ledger, kind: str) -> Map<str, u64> {
+    let out = Map.new<str, u64>()
+    for i in 0..l.marks.len() { if l.marks[i].kind == kind { out.insert(l.marks[i].key.clone(), i) } }
+    out
+}
+
+/// The kinds this version knows. Others are left alone, and fetched once an update knows them.
+pub fn kinds() -> Vec<str> { ["task"] }
+
+/// What an update has to do before it goes on: hear everything once more when it knows more kinds than before.
+pub fn Ledger.ready(mut l: Ledger) {
+    for k in kinds() { if !l.met.contains(k) { l.seq = 0 } }
+}
+
+/// Everything was heard.
+pub fn Ledger.caught_up(mut l: Ledger) { l.met = kinds() }
+
+/// The list of a kind is empty, although there were things in it: it was lost, not emptied. Nobody else loses anything.
+pub fn Ledger.lost(mut l: Ledger, kind: str) {
+    if !(l.marks.any(|m| m.kind == kind && !m.gone)) { return }
+    l.marks = [m.clone() for m in l.marks if m.kind != kind]
+    l.met = [k.clone() for k in l.met if k != kind]
+    l.seq = 0
+}
+
+/// This device couldn't make anything of it. It isn't deleted for that: it is as if it had never come.
+pub fn Ledger.pass(mut l: Ledger, kind: str, key: str) { if l.find(kind, key) is .Some(i) { let _ = l.marks.remove(i) catch { NotFound { .. } => { return } } } }
+
+/// Places for things that are in this order now. As many as possible keep the one they had, so that moving one thing is
+/// one change and not a hundred.
+pub fn ranks(had: [i64]) -> Vec<i64> {
+    let n = had.len()
+    // The longest row of them that is still in order stays. `ends[k]` is where the best row of length k + 1 ends.
+    let ends: Vec<u64> = []
+    let before = Vec.filled<u64>(n, n)
+    for i in 0..n {
+        if had[i] == 0 { continue }
+        let (low, high) = (0u64, ends.len())
+        while low < high { let mid = (low + high) / 2; if had[ends[mid]] < had[i] { low = mid + 1 } else { high = mid } }
+        if low > 0 { before[i] = ends[low - 1] }
+        if low == ends.len() { ends.push(i) } else { ends[low] = i }
+    }
+    let out = Vec.filled<i64>(n, 0)
+    if !ends.is_empty() { let at = ends[ends.len() - 1]; while at < n { out[at] = had[at]; at = before[at] } }
+    let i: u64 = 0
+    while i < n {
+        if out[i] != 0 { i += 1; continue }
+        let end = i
+        while end < n && out[end] == 0 { end += 1 }
+        let count = (end - i).to_i64()
+        for k in 0..count {
+            let at = i + k.to_u64()
+            if i == 0 && end == n { out[at] = MIDDLE + k * STEP }
+            else if end == n { out[at] = out[i - 1] + (k + 1) * STEP }
+            else if i == 0 { out[at] = out[end] - (count - k) * STEP }
+            else {
+                // Nothing fits in between any more: everybody gets a new place.
+                if out[end] - out[i - 1] <= count { return [MIDDLE + j.to_i64() * STEP for j in 0..n] }
+                out[at] = out[i - 1] + (out[end] - out[i - 1]) * (k + 1) / (count + 1)
+            }
+        }
+        i = end
+    }
+    out
+}
+
+/// Compares what is here with what was here. `now` in milliseconds. Returns whether the server has to hear of anything.
+pub fn Ledger.note(mut l: Ledger, kind: str, things: [Thing], now: i64) -> bool {
+    let places = l.places(kind)
+    let rank = ranks([if places.lookup(t.key) is .Some(i) { if l.marks[i].gone { 0 } else { l.marks[i].rank } } else { 0 } for t in things])
+    let here = Map.new<str, bool>()
+    for n in 0..things.len() {
+        let t = things[n]
+        here.insert(t.key.clone(), true)
+        let looks = print("${rank[n]} ${t.body}")
+        if places.lookup(t.key) is .Some(i) {
+            if l.marks[i].print == looks && !l.marks[i].gone { continue }
+            l.marks[i].print = looks
+            l.marks[i].rank = rank[n]
+            l.marks[i].gone = false
+            l.marks[i].change(now)
+        } else { l.marks.push(Mark { kind: kind.clone(), key: t.key.clone(), at: if l.met.contains(kind) { now } else { BEFORE }, print: looks, rank: rank[n], fresh: true }) }
+    }
+    let any = false
+    for m in mut l.marks {
+        if m.kind == kind && !m.gone && here.lookup(m.key).is_none() { m.gone = true; m.print = ""; m.change(now) }
+        any = any || m.fresh
+    }
+    any
+}
+
+/// A clock that runs behind must not make a new change look like an old one.
+priv fn Mark.change(mut m: Mark, now: i64) { m.at = std.num.max(now, m.at + 1); m.fresh = true }
+
+/// What the server has to hear, for `most` things and no more.
+pub fn Ledger.letters(l: Ledger, kind: str, things: [Thing], most: u64) -> Vec<Letter> {
+    let bodies = Map.new<str, u64>()
+    for i in 0..things.len() { bodies.insert(things[i].key.clone(), i) }
+    let out: Vec<Letter> = []
+    for i in 0..l.marks.len() {
+        let m = l.marks[i]
+        if !m.fresh || m.kind != kind { continue }
+        if out.len() == most { break }
+        let head = "{\"kind\":${std.json.encode(m.kind)},\"key\":${std.json.encode(m.key)},\"at\":${m.at}"
+        let text = if m.gone { "$head,\"gone\":true}" } else if bodies.lookup(m.key) is .Some(t) { "$head,\"rank\":${m.rank},\"body\":${things[t].body}}" } else { continue }
+        out.push(Letter { kind: m.kind.clone(), key: m.key.clone(), base: m.seq, at: m.at, text })
+    }
+    out
+}
+
+/// The server has written a letter down. What was changed since still has to go.
+pub fn Ledger.written(mut l: Ledger, kind: str, key: str, at: i64, seq: i64) {
+    let .Some(i) = l.find(kind, key) else { return }
+    if seq <= l.marks[i].seq { return }
+    l.marks[i].seq = seq
+    if l.marks[i].at == at { l.marks[i].fresh = false }
+}
+
+/// A letter of another device. `.None` when there is nothing to do here: it is an old one, or this device has a later change.
+pub fn Ledger.hear(mut l: Ledger, seq: i64, text: str) -> Option<News> {
+    let .Some(h) = std.json.decode<Option<Head>>(text) ?? .None else { return .None }
+    if h.at <= 0 || h.key.is_empty() || !kinds().contains(h.kind) { return .None }
+    let .Some(i) = l.find(h.kind, h.key) else {
+        l.marks.push(Mark { kind: h.kind.clone(), key: h.key.clone(), seq, at: h.at, rank: h.rank, gone: h.gone })
+        return if h.gone { .None } else { .Some(News { kind: h.kind, key: h.key, gone: false, text: text.clone() }) }
+    }
+    if seq <= l.marks[i].seq { return .None }
+    l.marks[i].seq = seq
+    // The later one wins. The server could also show an old one again: then it hears the later one once more.
+    if l.marks[i].at > h.at { l.marks[i].fresh = true; return .None }
+    l.marks[i].fresh = false
+    // This device's own letter, before it heard that it was written down. Or both did the same.
+    let same = if h.gone { l.marks[i].gone } else { !l.marks[i].gone && l.marks[i].print == print("${h.rank} ${body_of(text)}") }
+    l.marks[i].at = h.at
+    l.marks[i].rank = h.rank
+    l.marks[i].gone = h.gone
+    if same { return .None }
+    .Some(News { kind: h.kind, key: h.key, gone: h.gone, text: text.clone() })
+}
+
+/// What other devices sent is in place. How it looks here is no change of this device.
+pub fn Ledger.settle(mut l: Ledger, kind: str, things: [Thing], heard: [News]) {
+    let places = l.places(kind)
+    let keys = Map.new<str, bool>()
+    for n in heard { if n.kind == kind { keys.insert(n.key.clone(), true) } }
+    for t in things {
+        if keys.lookup(t.key).is_none() { continue }
+        if places.lookup(t.key) is .Some(i) { l.marks[i].print = print("${l.marks[i].rank} ${t.body}") }
+    }
+}
+
+/// Looks through all of them: cheaper than an index for one.
+pub fn Ledger.find(l: Ledger, kind: str, key: str) -> Option<u64> {
+    for i in 0..l.marks.len() { if l.marks[i].key == key && l.marks[i].kind == kind { return .Some(i) } }
+    .None
+}
+
+/// For each key its place, or 0.
+pub fn Ledger.order(l: Ledger, kind: str, keys: [str]) -> Vec<i64> {
+    let places = l.places(kind)
+    [if places.lookup(k) is .Some(i) { l.marks[i].rank } else { 0 } for k in keys]
+}
+
+/// Something that has no business being sent, because it can't be.
+pub fn Ledger.skip(mut l: Ledger, kind: str, key: str) { if l.find(kind, key) is .Some(i) { l.marks[i].fresh = false } }
+
+/// What was deleted long ago needs no mark any more.
+pub fn Ledger.tidy(mut l: Ledger, now: i64) {
+    l.marks = [m.clone() for m in l.marks if !m.gone || m.fresh || m.at > now - REMEMBERED]
+}
+
+test "moving one thing changes one place" {
+    let a = ranks([0, 0, 0, 0])
+    for i in 1..a.len() { assert a[i] > a[i - 1] }
+    // The last one goes to the top, then the first one into the middle.
+    let b = ranks([a[3], a[0], a[1], a[2]])
+    assert b[1] == a[0] && b[2] == a[1] && b[3] == a[2] && b[0] < b[1]
+    let c = ranks([a[1], a[2], a[0], a[3]])
+    assert c[0] == a[1] && c[1] == a[2] && c[3] == a[3] && c[2] > c[1] && c[2] < c[3]
+    // New ones between two others, until nothing fits in any more.
+    let tight = ranks([10, 0, 11])
+    assert tight[0] < tight[1] && tight[1] < tight[2]
+    assert ranks([5, 0, 0, 9]) == [5, 6, 7, 9]
+    assert ranks([]).is_empty()
+}
+
+// ---------------------------------------------------------------- two devices and a server, without any of them
+
+priv struct Side { pub l: Ledger = Ledger { met: kinds() }, pub things: Vec<Thing> = [] }
+priv struct Kept { pub seq: i64, pub key: str, pub text: str }
+
+/// Sends and fetches until nothing is left, like the real thing.
+priv fn Side.meet(mut s: Side, mut server: Vec<Kept>, now: i64) {
+    for _round in 0..4 {
+        let _any = s.l.note("task", s.things, now)
+        let heard: Vec<News> = []
+        for m in s.l.letters("task", s.things, 100) {
+            let there: i64 = 0
+            let text = ""
+            let top: i64 = 0
+            for k in server { top = std.num.max(top, k.seq); if k.key == m.key && k.seq > there { there = k.seq; text = k.text.clone() } }
+            if there == m.base { server.push(Kept { seq: top + 1, key: m.key.clone(), text: m.text.clone() }); s.l.written(m.kind, m.key, m.at, top + 1) }
+            else if s.l.hear(there, text) is .Some(n) { heard.push(n) }
+        }
+        for k in server { if s.l.hear(k.seq, k.text) is .Some(n) { heard.push(n) } }
+        for n in heard {
+            s.things = [Thing { key: t.key.clone(), body: t.body.clone() } for t in s.things if t.key != n.key]
+            if !n.gone {
+                let at = n.text.find("\"body\":") ?? 0
+                s.things.push(Thing { key: n.key.clone(), body: n.text[at + 7..n.text.len() - 1].clone() })
+            }
+        }
+        let keys = [t.key.clone() for t in s.things]
+        let rank = s.l.order("task", keys)
+        let order: Vec<(i64, u64)> = []
+        for i in 0..rank.len() { order.push((rank[i], i)) }
+        order.sort_by_key(|x| x.0)
+        s.things = [Thing { key: s.things[i].key.clone(), body: s.things[i].body.clone() } for (_r, i) in order]
+        s.l.settle("task", s.things, heard)
+    }
+}
+
+priv fn Side.says(s: Side) -> str { std.text.join(["${t.key}${t.body}" for t in s.things], " ") }
+
+test "two devices end up with the same" {
+    let server: Vec<Kept> = []
+    let (a, b) = (Side {}, Side { l: Ledger {} })
+    a.things = [Thing { key: "x", body: "1" }, Thing { key: "y", body: "1" }]
+    a.meet(mut server, 100)
+    assert server.len() == 2
+    // The other one joins with something of its own, and with an older copy of y. What the account has wins.
+    b.things = [Thing { key: "z", body: "1" }, Thing { key: "y", body: "0" }]
+    b.meet(mut server, 9000)
+    b.l.caught_up()
+    a.meet(mut server, 200)
+    assert a.says() == b.says() && a.things.len() == 3 && a.says().contains("y1")
+    let quiet = server.len()
+    a.meet(mut server, 300); b.meet(mut server, 300)
+    assert server.len() == quiet
+    // Both change the same thing while they are apart: the later one wins, on both.
+    a.things[0].body = "7"
+    let key = a.things[0].key.clone()
+    let _a = a.l.note("task", a.things, 15000)
+    for t in mut b.things { if t.key == key { t.body = "8" } }
+    let _b = b.l.note("task", b.things, 14000)
+    b.meet(mut server, 15100); a.meet(mut server, 15200); b.meet(mut server, 15300)
+    assert a.says() == b.says() && a.says().contains("${key}7")
+    // Both clocks are behind, so both changes look equally late: the one the server had first stays, on both.
+    for t in mut a.things { if t.key == key { t.body = "5" } }
+    for t in mut b.things { if t.key == key { t.body = "6" } }
+    b.meet(mut server, 10); a.meet(mut server, 10); b.meet(mut server, 10)
+    assert a.says() == b.says() && a.says().contains("${key}6")
+    // One is deleted here and moved there: again the later one.
+    let first = b.things[0].key.clone()
+    b.things = [Thing { key: t.key.clone(), body: t.body.clone() } for t in b.things if t.key != first]
+    b.meet(mut server, 16000); a.meet(mut server, 16100)
+    assert a.says() == b.says() && a.things.len() == 2
+    // It comes back with Undo, although this clock is far behind.
+    b.things.insert(0, Thing { key: first.clone(), body: "9" }) catch { NotFound { .. } => { assert false } }
+    b.meet(mut server, 50); a.meet(mut server, 60)
+    assert a.says() == b.says() && a.says().starts_with("${first}9")
+}
+
+test "an old version the server shows again changes nothing" {
+    let l = Ledger { met: kinds() }
+    let things: Vec<Thing> = [Thing { key: "x", body: "1" }]
+    assert l.note("task", things, 100)
+    let old = l.letters("task", things, 9)[0].text.clone()
+    l.written("task", "x", 100, 1)
+    things[0].body = "2"
+    assert l.note("task", things, 200)
+    l.written("task", "x", 200, 2)
+    assert !l.note("task", things, 300)
+    assert l.hear(3, old).is_none() && l.marks[0].fresh && l.letters("task", things, 9)[0].base == 3
+    assert l.hear(4, "nonsense").is_none() && l.hear(4, "{\"kind\":\"t\",\"key\":\"\",\"at\":5}").is_none()
+    // Changed again while the letter was on its way.
+    l.written("task", "x", 199, 4)
+    assert l.marks[0].fresh && l.marks[0].seq == 4
+}
+
+test "a lost list is fetched again, not deleted everywhere" {
+    let l = Ledger { met: kinds(), seq: 7 }
+    let things: Vec<Thing> = [Thing { key: "x", body: "1" }]
+    assert l.note("task", things, 100)
+    l.lost("task")
+    assert l.seq == 0 && l.marks.is_empty() && !l.note("task", [], 200)
+    l.lost("task")
+    // Something only a newer version knows leaves no trace, so nobody takes it for deleted.
+    assert l.hear(9, "{\"kind\":\"song\",\"key\":\"a\",\"at\":5,\"body\":{}}").is_none() && l.marks.is_empty()
+}

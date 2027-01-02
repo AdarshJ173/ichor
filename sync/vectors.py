@@ -9,7 +9,7 @@ import json
 import pathlib
 import sys
 
-# Ichor itself seals with libgcrypt, and the phone with Android's own. This is OpenSSL, so the examples compare different hands.
+# Ichor seals in C, see pkg/gtkweb/shim/sync.h. tests/ui/instep.py lets both read what the other one sealed.
 ssl = ctypes.CDLL(ctypes.util.find_library("crypto"))
 for f in ("EVP_CIPHER_CTX_new", "EVP_aes_256_gcm"):
     getattr(ssl, f).restype = ctypes.c_void_p

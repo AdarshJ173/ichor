@@ -1,6 +1,6 @@
-# The same day on laptop and phone
+# The same day on every computer of yours
 
-As of 3 January 2027. How Ichor keeps devices in step, why it is done this way, and the protocol both apps speak.
+As of 3 January 2027. How Ichor keeps devices in step, why it is done this way, and the protocol. Tasks are in step since 3 January 2027, see `pkg/core/sync.blood` (who is right), `pkg/shell/sync.blood` (when to talk) and `pkg/gtkweb/shim/sync.h` (sealing). Bookmarks, tabs and settings are not built yet.
 
 ## What is proven, and what went wrong
 
@@ -13,12 +13,12 @@ As of 3 January 2027. How Ichor keeps devices in step, why it is done this way, 
 
 ## 90% the same, 10% ours
 
-The same: sealed on the device, a QR code for the second device, a code for the worst case.
+The same: sealed on the device, and a code that brings in the next one.
 
 Ours:
 
 1. **One code, for good.** 32 letters, eight groups of four, no letters that look alike. It never changes. It is the account, the password and the key. A letter typed wrong is noticed nearly always (255 of 256).
-2. **It is a backup, because people use it as one.** Switching sync on ends with keeping the code: print it, save it, or put it into the password manager. Until that is done, Ichor says so once a week, and calmly.
+2. **It is a backup, because people use it as one.** Switching sync on ends with the code on the screen and the advice to write it down. A reminder for those who didn't is not built yet.
 3. **Nothing can wipe everything.** The server only knows single items. The one exception is deleting the account, which needs a header of its own.
 4. **Thirty days back.** Replaced versions stay for 30 days. A mistake on one device can be taken back on all.
 5. **No doubles.** An item's name comes from what it is: the same bookmark has the same name on every device, so two lists become one.
@@ -41,8 +41,6 @@ It could hold something back or show an old version. Every item therefore says i
 
 `sync/vectors.json` has fixed examples. Every version of this code has to give exactly those.
 
-The QR code for a second device is `ichor:sync#` followed by the code. It is shown only on request, and a phone that scans it asks first.
-
 ## Talking to the server
 
 `Authorization: Bearer ACCOUNT.TOKEN` on every request. Behind TLS.
@@ -59,19 +57,23 @@ The QR code for a second device is `ichor:sync#` followed by the code. It is sho
 
 ## Items
 
-Each text is JSON with `kind`, `key`, `at` (milliseconds, when it was changed) and, when it was deleted, `"gone": true` and nothing else. Unknown fields are kept and sent back, so an older app doesn't destroy what a newer one wrote.
+Each text is JSON with `kind`, `key`, `at` (milliseconds, when it was changed), `rank` (its place among the others, the smaller the higher up) and `body`. When it was deleted it has `"gone": true` instead of `rank` and `body`.
+
+A version that doesn't know a `kind` leaves it alone, and fetches it once it does. A new field in a `body` is lost when an older version changes that item, so new fields need a value that does no harm when they are missing.
 
 | `kind` | `key` | Holds |
 |---|---|---|
-| `task` | Random, made once | The fields of `core.todo.Task` without `id`. `by`: the device that is at work on it, and until when |
-| `bookmark` | The address | Title, folder, place |
-| `tabs` | The device | Its name and its open tabs. Private ones never |
-| `setting` | The setting's name | Its value. Not those that belong to a device, like the window or this computer's graphics |
-| `visit` | The day and the device | Addresses and times of that day. Only when switched on |
+| `task` | Random, made once | `core.todo.Sent`. `by` and `till`: the device that is about to do it, and until when nobody else may |
+| `bookmark`, not built | The address | Title, folder, place |
+| `tabs`, not built | The device | Its name and its open tabs. Private ones never |
+| `setting`, not built | The setting's name | Its value. Not those that belong to a device, like the window or this computer's graphics |
+| `visit`, not built | The day and the device | Addresses and times of that day. Only when switched on |
 
-**Two changes to the same item:** the later `at` wins as a whole. Simple, and the same on every device. The other version stays on the server for 30 days.
+**Two changes to the same item:** the later `at` wins as a whole. Equally late: the one the server had first. A change is always later than the version it changes, even when the clock runs behind. Simple, and the same on every device. The other version stays on the server for 30 days.
 
-**Who does a task of Ichor's:** a device writes `by` with `base` set, and begins only when that is in `done`. `by` runs out after ten minutes. A task that needs a sign-in names its site, and only a device signed in there takes it.
+**Who does a task of Ichor's:** a device writes `by` with `base` set, and begins only when that is in `done`. `by` runs out after two minutes: until then it has begun, and the alarm has moved on for everybody. When the server can't be reached, a device begins without asking: twice is better than never, and it buys nothing without a yes.
+
+**A list that got lost:** when the file with the tasks is damaged or empty at the start, it is fetched again. Nobody takes that for "all deleted".
 
 ## Not decided
 

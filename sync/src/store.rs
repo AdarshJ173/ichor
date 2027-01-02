@@ -229,12 +229,12 @@ mod tests {
         let mut s = store();
         let w = s.write(A, &[change("a", 0, "one"), change("b", 0, "two")], 10).unwrap();
         assert_eq!((w.seq, w.done.len(), w.clash.len()), (2, 2, 0));
-        let w = s.write(A, &[change("a", 1, "one from the phone")], 20).unwrap();
+        let w = s.write(A, &[change("a", 1, "one from the other")], 20).unwrap();
         assert_eq!(w.done[0].seq, 3);
         // The laptop didn't know yet. Its other item goes through all the same.
-        let w = s.write(A, &[change("a", 1, "one from the laptop"), change("b", 2, "two again")], 21).unwrap();
-        assert_eq!((w.clash[0].seq, w.clash[0].data.as_str(), w.done[0].seq), (3, "one from the phone", 4));
-        assert_eq!(data(&s.since(A, 2).unwrap()), ["one from the phone", "two again"]);
+        let w = s.write(A, &[change("a", 1, "one from here"), change("b", 2, "two again")], 21).unwrap();
+        assert_eq!((w.clash[0].seq, w.clash[0].data.as_str(), w.done[0].seq), (3, "one from the other", 4));
+        assert_eq!(data(&s.since(A, 2).unwrap()), ["one from the other", "two again"]);
         assert_eq!(s.since(A, 4).unwrap(), Answer { seq: 4, more: false, items: vec![] });
     }
 

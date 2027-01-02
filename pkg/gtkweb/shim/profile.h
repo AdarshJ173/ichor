@@ -4,7 +4,7 @@
 #include <unistd.h>
 
 static char *profile_file(uint32_t which) {
-    static const char *const names[] = {"session.json", "library.json", "preferences.json", "hidden.json", "downloads.json", "todo.json", "reminders.json", "history.tsv", "flags.json"};
+    static const char *const names[] = {"session.json", "library.json", "preferences.json", "hidden.json", "downloads.json", "todo.json", "reminders.json", "history.tsv", "flags.json", "sync.json"};
     return which < G_N_ELEMENTS(names) ? g_build_filename(data_dir, names[which], NULL) : NULL;
 }
 

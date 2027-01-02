@@ -37,7 +37,7 @@ check() {
     { blood lint && blood test core; } & jobs+=($!)
     SPELL_TARGET=$home/build/spell-target tools/spelling.sh --test & jobs+=($!)
     { c++ -std=c++20 -O1 -Wall -Wextra tests/engine/jars.cpp $(pkg-config --cflags --libs libsoup-3.0) -o build/jars && build/jars; } & jobs+=($!)
-    { export CARGO_TARGET_DIR=$home/build/sync-target; cargo test -q --manifest-path sync/Cargo.toml && cargo build -q --release --manifest-path sync/Cargo.toml && python3 sync/vectors.py --check && python3 tests/sync.py; } & jobs+=($!)
+    { export CARGO_TARGET_DIR=$home/build/sync-target; cargo test -q --manifest-path sync/Cargo.toml && cargo build -q --release --manifest-path sync/Cargo.toml && python3 sync/vectors.py --check && python3 tests/sync.py && cp "$CARGO_TARGET_DIR/release/ichor-sync" build/; } & jobs+=($!)
     for j in "${jobs[@]}"; do wait "$j" || bad=1; done
     ((bad)) && { echo "error: a build or unit test failed"; return 1; }
     if [[ $bundle == 1 ]]; then

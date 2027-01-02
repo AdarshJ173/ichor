@@ -52,6 +52,12 @@ pub enum Key {
     Signed
     Folder
     Ask
+    SyncServer
+    SyncStart
+    SyncJoin
+    SyncState
+    SyncCode
+    SyncWipe
     Main
     Bring
     Version
@@ -88,9 +94,10 @@ pub const TABS: u64 = 2
 pub const SEARCH: u64 = 3
 pub const PRIVACY: u64 = 4
 pub const DOWNLOADS: u64 = 5
-pub const SYSTEM: u64 = 6
-pub const SHORTCUTS: u64 = 7
-pub const ABOUT: u64 = 8
+pub const DEVICES: u64 = 6
+pub const SYSTEM: u64 = 7
+pub const SHORTCUTS: u64 = 8
+pub const ABOUT: u64 = 9
 
 pub struct Section { pub title: str, pub icon: str, pub says: str }
 
@@ -119,6 +126,7 @@ pub fn sections() -> Vec<Section> {
         Section { title: "Search", icon: "search", says: "Where your words go when you press Enter" },
         Section { title: "Privacy", icon: "shield-check", says: "What sites may load and remember" },
         Section { title: "Downloads", icon: "download", says: "Where your files go" },
+        Section { title: "Devices", icon: "laptop", says: "The same tasks on every computer of yours" },
         Section { title: "System", icon: "bell", says: "Ichor and the rest of your computer" },
         Section { title: "Shortcuts", icon: "keyboard", says: "Everything the keyboard can do" },
         Section { title: "About", icon: "info", says: "What you are using" },
@@ -292,6 +300,12 @@ pub fn all() -> Vec<Item> {
         keys("Window", "Fullscreen", "F11"),
         keys("Window", "Quit", "Ctrl Q"),
 
+        Item { section: DEVICES, key: .SyncState, kind: .Act, title: "In step", also: "sync synchronize account cloud status", names: ["Stop here…"], lasting: true },
+        Item { section: DEVICES, key: .SyncCode, kind: .Act, title: "Your code", note: "It brings in your next device, and it is the only key there is. Write it down: nobody can send you a new one.", also: "sync pair laptop computer key backup recovery", names: ["Show"], lasting: true },
+        Item { section: DEVICES, key: .SyncWipe, kind: .Act, title: "Delete everything on the server", note: "What is on your devices stays there.", also: "sync account remove erase", names: ["Delete…"], lasting: true },
+        Item { section: DEVICES, key: .SyncServer, kind: .Line, title: "Your server", note: "Ichor has none of its own yet. ichor-sync is one small program for a computer of yours.", also: "sync address host self", lasting: true },
+        Item { section: DEVICES, key: .SyncStart, kind: .Act, title: "Start with this device", note: "Your tasks are sealed here before they leave. The server can’t read them, and nobody needs your name or email.", also: "sync synchronize account cloud laptop computer", names: ["Start"], lasting: true },
+        Item { section: DEVICES, key: .SyncJoin, kind: .Line, title: "Or join another one", note: "Type its code here. It is there under Settings, Devices.", also: "sync pair code laptop computer", lasting: true },
         Item { section: SYSTEM, group: "Browser", key: .Main, kind: .Act, title: "Default browser", also: "standard main links other apps", names: ["Make default"], lasting: true },
         Item { section: SYSTEM, group: "Browser", key: .Bring, kind: .Act, title: "Bookmarks from another browser", note: "Zen, Firefox, Brave, Chrome and others, or a file. What is here stays as it is.", also: "import bookmarks favorites html bring over migrate", names: ["Bring over…"], lasting: true },
         Item { section: SYSTEM, group: "Tasks", key: .Notices, kind: .List, title: "Desktop reminders", note: "Alerts can appear even when Ichor is closed. Paused reminders wait until you resume them. Do Not Disturb is respected.", also: "notifications to-do todo alarm dynamic island snooze background desktop", names: ["Top center", "System notifications", "Pause alerts"], lasting: true },
