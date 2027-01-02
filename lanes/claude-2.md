@@ -2,7 +2,7 @@
 
 Owns `pkg/core/agent.blood`, `pkg/shell/agent.blood`, `pkg/shell/aide.blood`, `ui/agent.js`, all styles and the layout in `ui/`, the start page, the address field, the README.
 
-**Next:** sync: the server and its protocol, then Ichor's side.
+**Next:** Ichor's side of sync: sealing, tasks first.
 
 ## To do
 
@@ -22,7 +22,8 @@ Owns `pkg/core/agent.blood`, `pkg/shell/agent.blood`, `pkg/shell/aide.blood`, `u
 
 | Time | Commit | What |
 |---|---|---|
-| 3 Jan 00:06 | *this one* | `core/proof.blood`: figures of two digits or more and quotes of three words or more in an answer have to be on a page the AI or its helpers read, or in the person's words. What isn't gets named under the answer: "Not on any page it read: 4.80". No second model. It finds made-up figures and quotes, not every wrong sentence. Tests: `ai`, `jobs` |
+| 3 Jan 00:13 | *this one* | One code of 32 letters is the account and the key, without an email address. Items are sealed on the device. Of two devices that take the same task, one gets it (tried with 20 at once). Replaced versions stay for 30 days, nothing can wipe everything by accident, and a deleted account is gone from the disk too. The sealing matches NIST's and RFC 5869's examples. Landing checks it: `tests/sync.py`. Ichor doesn't talk to it yet, and it runs nowhere yet |
+| 3 Jan 00:06 | `5eb366a` | `core/proof.blood`: figures of two digits or more and quotes of three words or more in an answer have to be on a page the AI or its helpers read, or in the person's words. What isn't gets named under the answer: "Not on any page it read: 4.80". No second model. It finds made-up figures and quotes, not every wrong sentence. Tests: `ai`, `jobs` |
 | 3 Jan 00:03 | `ac31525` | "Every morning at 8 tell me the top story" in the AI's line, `/later`, or the droplet in the to-do list makes a task Ichor does itself. It works in a tab behind the page, writes its answer under the task and closes the tab. Buying and deleting always wait for a yes, whatever the task says. Missed while closed: done once after the next start. The person's own tasks come back too, also with the browser closed. Found on the way: what a helper was told counted as the person's words, so a helper could have sent a message without a yes. Fixed. Tests: `jobs`, `delivery`. Not tried with the real model yet |
 | 2 Jan 23:48 | `e7fc388` | A sentence of three words or more, or with a question mark, can be searched for or handed to the AI. Ctrl+Enter hands over anything. "Offer the AI" in Settings, Search takes every trace of it away. The AI saw only the last 30 lines of what it did, so a longer settings list hid "Theme" from it: now it gets the list whole. Plan for the assistant, sync and the phone: `research/assistant.md`. Test: `onefield` |
 | 2 Jan 23:40 | `a5f2298` | Landing no longer waits for a tidy folder |

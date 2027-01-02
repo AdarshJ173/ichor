@@ -77,6 +77,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 | `tests/ui/` | Click tests, one file for each topic. `ichor.py` is the helper (`Seat` is keyboard and mouse, `Ichor` the browser), `fixture.py` a small web server |
 | `tests/engine/` | Tests of the repaired engine |
 | `reminders/` | The program that reminds of tasks while the browser is closed |
+| `sync/` | The server that keeps devices in step, in Rust. It can't read what it keeps. Protocol: `research/sync.md`, fixed examples: `sync/vectors.json` |
 | `tools/` | Build, test, install, compare, land |
 
 **How something happens:** GTK or WebKit calls the C layer → it queues an event with `push(EV_…, id, a, b, text)` → `Browser.on` in `browser.blood` handles it → Blood calls `gtkweb.Sys.…` to change what is on screen. No page script can reach Blood directly.
