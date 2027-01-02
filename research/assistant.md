@@ -1,6 +1,6 @@
 # An assistant that works while you don't
 
-As of 3 January 2027. The owner wants Ichor's own version of OpenAI Dots, Grok Bot and Claude's cloud tasks, in the browser and on the phone.
+As of 2 January 2027. The owner wants Ichor's own version of OpenAI Dots, Grok Bot and Claude's cloud tasks, in the browser and on the phone.
 
 ## What is proven
 
