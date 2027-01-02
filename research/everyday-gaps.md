@@ -1,7 +1,7 @@
 # Everyday gaps
 
 What people complain about in Chrome, Firefox, Zen, Brave and Arc, and what keeps them from switching. Last looked at: 2 January 2027.
-HN links are single comments on Hacker News. Reddit refuses automated reading, so it is missing here.
+HN links are single comments on Hacker News. Reddit is read through a paid service, so only few threads are here.
 
 ## Why people leave, and what they look for
 
@@ -17,7 +17,7 @@ HN links are single comments on Hacker News. Reddit refuses automated reading, s
 | Gap | What people say | In Ichor |
 |---|---|---|
 | Spell checking | "my browser still can't spell check" ([HN](https://news.ycombinator.com/item?id=50496629)), Firefox's is "Gawd Awful" ([HN](https://news.ycombinator.com/item?id=49005410)). "browser spellcheck works fine" is why others need no AI for it ([HN](https://news.ycombinator.com/item?id=47341126)) | Works without installing anything, in English. Other languages when their Hunspell dictionary is on the computer |
-| Video beside other work | "the only reason I use firefox every day is their superior picture-in-picture player" ([HN](https://news.ycombinator.com/item?id=48473588)). On Wayland such a window can't stay on top by itself ([HN](https://news.ycombinator.com/item?id=46495800)) | **Missing** |
+| Video beside other work | "the only reason I use firefox every day is their superior picture-in-picture player" ([HN](https://news.ycombinator.com/item?id=48473588)). On Wayland such a window can't stay on top by itself ([HN](https://news.ycombinator.com/item?id=46495800)) | In a corner of the window when its tab is left. Not yet over other programs |
 | Translation on the computer | "I really enjoy Firefox' local translation … without having to send that text to god knows where", from somebody who dislikes most AI ([HN](https://news.ycombinator.com/item?id=46290000)). 20 to 70 MB for each language pair ([HN](https://news.ycombinator.com/item?id=44388237)) | **Missing** |
 | "Sign in with Google" over the page | One left Chrome over it ([HN](https://news.ycombinator.com/item?id=44717919)), another wants it to "go away forever" ([HN](https://news.ycombinator.com/item?id=49027192)) | Shown. Hiding it everywhere broke real sign-ins, see tasks.md |
 | Films with copy protection | Netflix is one of two reasons to still open another browser ([HN](https://news.ycombinator.com/item?id=51121649)) | "Open in another browser". WebKitGTK has no Widevine |
@@ -25,9 +25,19 @@ HN links are single comments on Hacker News. Reddit refuses automated reading, s
 | Sync without a stranger's server | "I don't want to use a browser without sync, but I also don't want to trust this data with any 3rd party" ([HN](https://news.ycombinator.com/item?id=46555067)) | Missing |
 | Videos that start by themselves | Still a top annoyance ([HN](https://news.ycombinator.com/item?id=47975051)) | Sound needs a click. No switch per site |
 
+## Videos that stay: what people love and hate about it
+
+Firefox and Chrome both let a video go on by itself when its tab is left, and both annoyed people with it.
+
+- **Loved:** "really miss the feature of Arc which makes videos automatically pop out when you switch tabs" ([Reddit](https://www.reddit.com/r/browsers/comments/1idsyiy/any_way_to_get_arc_like_automatic_video_popout_in/)), "I realized I need this" ([Reddit](https://www.reddit.com/r/browsers/comments/1bfyhe2/ways_to_get_automatic_pictureinpicture_when/)).
+- **Hated, because nobody finds the switch:** "This picture in picture is driving me insane", on Firefox, where the setting also came back after a restart ([Reddit](https://www.reddit.com/r/firefox/comments/1ydu1v8/this_picture_in_picture_is_driving_me_insane_i/)). On Chrome people blame the site: "I have mini player disabled in settings but that doesnt work", "I like having it on sometimes, but sometimes … it's annoying that it's always on and can't disable it" ([Reddit](https://www.reddit.com/r/Twitch/comments/1ypx2jp/how_to_disable_automatic_picture_in_picture_when/)).
+- **Over other programs:** on GNOME with Wayland Firefox's window goes behind the others, and people install an extension for it ([Reddit](https://www.reddit.com/r/firefox/comments/1n21la3/picture_in_picture_not_working_correctly_in_gnome/)). KDE needs a rule for windows called "Picture-in-Picture" ([HN](https://news.ycombinator.com/item?id=39549013)).
+
+**What Ichor takes from them:** it starts by itself, one card, a corner to choose, a size to pull, pause, a line to seek with, a click leads back. **What is ours:** closing the card offers "Never on this site" right there, and the page doesn't notice anything: it isn't hidden, gets no other size and keeps its place, so sites that stop a hidden video don't stop it. It lies inside the window, where no desktop has a say. Music without a picture, muted videos and videos shorter than 10 seconds stay where they are.
+
 ## What it means for Ichor
 
-1. Spell checking is done. Next the video in the corner: used daily, missing, and it needs no explaining.
+1. Spell checking and the video in the corner are done. Both are used daily, and neither needs explaining.
 2. Translation is the one "AI" feature that even people who dislike AI ask for, because it stays on the computer. The owner's rule says "never a local model", which was about the assistant. Ask before building.
 3. Bugs cost more users than missing features do. Downloads, text selection and dragging have to work every time.
 4. Extensions: no promise. The real need behind them is a password manager that fills in forms and an ad blocker that works, and both are there.

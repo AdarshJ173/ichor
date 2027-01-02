@@ -34,7 +34,7 @@ pub fn Browser.take_naps(mut b: Browser) needs { gtkweb.Sys } {
     let awake = false
     for i in 0..b.tabs.len() {
         let t = b.tabs[i]
-        if !t.live || t.ephemeral || t.own() || b.in_sight(t.key) || t.kind != core.session.TAB { continue }
+        if !t.live || t.ephemeral || t.own() || b.in_sight(t.key) || t.key == b.corner || t.kind != core.session.TAB { continue }
         if now >= t.left + b.prefs.nap.to_i64() * 60_000 && b.can_rest(i) { b.sleep(i) } else { awake = true }
     }
     if awake { b.watch_naps() }
@@ -43,7 +43,7 @@ pub fn Browser.take_naps(mut b: Browser) needs { gtkweb.Sys } {
 /// Nobody sees it, and nothing in it would be lost: no words somebody typed, no sound, call, download or AI at work.
 priv fn Browser.can_rest(b: Browser, at: u64) -> bool needs { gtkweb.Sys } {
     let t = b.tabs[at]
-    if !t.live || t.own() || t.ephemeral || t.kind == core.session.PEEK || b.in_sight(t.key) || b.ai_works(t.key) { return false }
+    if !t.live || t.own() || t.ephemeral || t.kind == core.session.PEEK || b.in_sight(t.key) || t.key == b.corner || b.ai_works(t.key) { return false }
     if t.scripted || t.loading || t.crashed || !t.arrived { return false }
     for child in b.tabs { if child.from == t.key && child.scripted && child.live { return false } }
     for file in b.files { if file.tab == t.key && file.busy() { return false } }

@@ -80,8 +80,16 @@ if __name__ == "__main__":
             soon("it may go dark", lambda: not wishes)
             seat.click(x + 200, y + 150)
             soon("on again", lambda: wishes)
-            # Behind another tab nobody watches it, although its sound goes on.
+            # In the corner it is still watched.
             b.ask(f"open {url}/plain")
+            b.until("in the corner", lambda s: s["corner"])
+            time.sleep(4)
+            assert wishes, "watched in the corner"
+            b.ask("show 0")
+            # Muted it stays behind its tab, where nobody watches it.
+            seat.press("ctrl+m")
+            b.until("muted", lambda s: s["tabs"][0]["muted"])
+            b.ask("show 1")
             soon("out of sight", lambda: not wishes)
             b.ask("show 0")
             soon("in sight again", lambda: wishes)
@@ -95,4 +103,4 @@ if __name__ == "__main__":
                 time.sleep(.6)
                 assert not wishes, f"{name} is nothing to watch"
     soon("nothing left", lambda: not wishes)
-    print("On while a video plays in sight, off after a pause, behind another tab and after leaving; decoration never counts")
+    print("On while a video plays in sight, also in the corner, off after a pause, behind another tab and after leaving; decoration never counts")

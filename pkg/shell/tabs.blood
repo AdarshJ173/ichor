@@ -181,6 +181,7 @@ pub fn Browser.attend(mut b: Browser, asked: u64) needs { gtkweb.Sys } {
     let key = b.tabs[at].key
     // Only turned to the other one of two pages.
     let turned = key == b.aside
+    let before = b.on_screen()
     if !b.offers(at) { b.go_to(b.owner_of(at)) }
     b.dismiss()
     if b.shown != key { b.find_shut(); b.step_back() }
@@ -192,6 +193,7 @@ pub fn Browser.attend(mut b: Browser, asked: u64) needs { gtkweb.Sys } {
     shell.chrome.mark(b.under(key), true)
     if (b.tabs[at].own() && !turned) || !b.tabs[at].live { b.wake(at) }
     b.lay(!turned)
+    b.stay_with(before)
     b.claim_escape()
     gtkweb.Sys.window_title(shell.ids.WINDOW, b.tabs[at].label())
     gtkweb.Sys.sidebar(2)
@@ -263,6 +265,7 @@ pub fn Browser.size_up(b: Browser, at: u64) needs { gtkweb.Sys } {
 
 /// Nothing is open here: the space's own quiet start.
 pub fn Browser.nothing(mut b: Browser) needs { gtkweb.Sys } {
+    let before = b.on_screen()
     b.find_shut()
     b.step_back()
     b.shown = 0
@@ -270,6 +273,7 @@ pub fn Browser.nothing(mut b: Browser) needs { gtkweb.Sys } {
     b.changed()
     gtkweb.Sys.lay(shell.ids.BLANK, 0)
     gtkweb.Sys.peek(0)
+    b.stay_with(before)
     b.location()
     b.ask(true)
 }

@@ -2,7 +2,7 @@
 /// The real program is `ichor.main`; none of this code is in it.
 ///
 /// It connects to a Unix socket the test already listens on, then reads one command per line and answers each
-/// with one line of JSON: `state`, `shot PATH`, `eval JS`, `open URL`, `show N`,
+/// with one line of JSON: `state`, `shot PATH`, `eval JS`, `eval_at N JS`, `open URL`, `show N`,
 /// `where ID`, `words ID`, `later MINUTES`, `short PERCENT`, `limit MEGABYTES`, `turn "MOVES"`, `rehearse`, `asked`, `answer {"ticket":N,"json":"TEXT"}`, `quit`.
 namespace drive
 
@@ -26,7 +26,7 @@ pub struct FileState { pub number: u32, pub name: str, pub path: str, pub url: s
 /// `active` and `strip` are places in `tabs`. With nothing on screen `active` is the number of tabs.
 /// `awake` is whether the window has the keyboard.
 @derive(std.Json)
-pub struct State { pub awake: bool, pub folders: Vec<core.session.Folder>, pub wants: u64, pub want: str, pub logins: Vec<str>, pub keys: Vec<str>, pub pairs: Vec<Vec<u32>>, pub aside: u32, pub mic: i32, pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks, pub files: Vec<FileState>, pub files_open: bool, pub tasks: Vec<core.todo.Task>, pub todo_view: u32, pub editing: u32, pub hits: Vec<HitState>, pub hit: u64, pub prefs: core.preferences.Settings, pub options: Vec<str>, pub sections: Vec<str>, pub searched: str, pub ai: Vec<AiState>, pub ai_open: bool, pub find: FindState, pub past: Vec<str> }
+pub struct State { pub awake: bool, pub folders: Vec<core.session.Folder>, pub wants: u64, pub want: str, pub logins: Vec<str>, pub keys: Vec<str>, pub pairs: Vec<Vec<u32>>, pub aside: u32, pub corner: u32, pub mic: i32, pub tabs: Vec<TabState>, pub active: u64, pub strip: Vec<u64>, pub spaces: Vec<SpaceState>, pub space: u64, pub closed: u64, pub field_open: bool, pub sidebar: u32, pub side_visible: bool, pub bar_visible: bool, pub zen: bool, pub right: bool, pub together: bool, pub width: u32, pub marks: Marks, pub files: Vec<FileState>, pub files_open: bool, pub tasks: Vec<core.todo.Task>, pub todo_view: u32, pub editing: u32, pub hits: Vec<HitState>, pub hit: u64, pub prefs: core.preferences.Settings, pub options: Vec<str>, pub sections: Vec<str>, pub searched: str, pub ai: Vec<AiState>, pub ai_open: bool, pub find: FindState, pub past: Vec<str> }
 
 @derive(std.Json)
 pub struct FindState { pub open: bool, pub words: str, pub count: i64 }
@@ -161,6 +161,15 @@ priv fn obey(mut b: shell.Browser, mut asked: Vec<Asked>, marks: Marks, line: st
         gtkweb.Sys.view_eval(b.tabs[at].view(), "", line[5..], 0)
         return .None
     }
+    // The same in any tab: `eval_at N JS`.
+    if line.starts_with("eval_at ") {
+        let rest = line[8..].clone()
+        let gap = rest.find(" ") ?? rest.len()
+        let at = std.json.decode<u64>(rest[0..gap]) ?? b.tabs.len()
+        if at >= b.tabs.len() || gap == rest.len() { return .Some(result(false, "no tab")) }
+        gtkweb.Sys.view_eval(b.tabs[at].view(), "", rest[gap + 1..], 0)
+        return .None
+    }
     // From now on questions for the model come here, and the test answers them.
     if line == "rehearse" { gtkweb.Sys.ai_rehearse(); return .Some("{\"ok\":true}") }
     if line == "asked" { let all = std.json.encode(asked); asked = []; return .Some(all) }
@@ -197,5 +206,5 @@ priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
     let options = ["${it.key}".replace("Key.", "") for it in b.pane.items]
     let ai = [AiState { tab: a.tab, mood: "${a.mood}".replace("Mood.", "").clone(), said: a.said.clone(), doing: a.doing.clone(), done: a.done.clone(), steps: a.steps, cost: a.cost, ticket: a.ticket } for a in b.agents]
     let want = for w in b.wants { if w.token == b.want { break "${w.site} ${w.what} ${w.name}".trim() } } else { "" }
-    State { awake: gtkweb.Sys.window_active(shell.ids.WINDOW) != 0, folders: b.shape().folders, wants: b.wants.len(), want, logins: ["${l.name} ${l.site}" for l in b.logins], keys: ["${l.name} ${l.site}" for l in b.keys], pairs: [[p.left, p.right, p.share] for p in b.pairs], aside: b.aside, past: ["${v.times} ${v.typed} ${v.url} ${v.title}" for v in b.past.all], find: FindState { open: b.finding, words: b.find_words.clone(), count: b.find_places }, ai, ai_open: b.ai_open, mic: gtkweb.Sys.voice_state(), prefs: b.prefs.clone(), options, sections: [s.title.clone() for s in core.options.sections()], searched: b.pane.words.clone(), tasks, todo_view: b.todo.view, editing: b.editing, hits, hit: b.hit, tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
+    State { awake: gtkweb.Sys.window_active(shell.ids.WINDOW) != 0, folders: b.shape().folders, wants: b.wants.len(), want, logins: ["${l.name} ${l.site}" for l in b.logins], keys: ["${l.name} ${l.site}" for l in b.keys], pairs: [[p.left, p.right, p.share] for p in b.pairs], aside: b.aside, corner: b.corner, past: ["${v.times} ${v.typed} ${v.url} ${v.title}" for v in b.past.all], find: FindState { open: b.finding, words: b.find_words.clone(), count: b.find_places }, ai, ai_open: b.ai_open, mic: gtkweb.Sys.voice_state(), prefs: b.prefs.clone(), options, sections: [s.title.clone() for s in core.options.sections()], searched: b.pane.words.clone(), tasks, todo_view: b.todo.view, editing: b.editing, hits, hit: b.hit, tabs, active: b.front() ?? b.tabs.len(), strip: b.strip(), spaces, space: b.space, closed: b.closed.len(), field_open: b.field_open, sidebar: b.prefs.sidebar, side_visible: gtkweb.Sys.rail_visible() != 0, bar_visible: gtkweb.Sys.bar_visible() != 0, zen: b.prefs.zen, right: b.prefs.right, together: b.prefs.together, width: b.prefs.width, marks, files, files_open: b.files_open }
 }

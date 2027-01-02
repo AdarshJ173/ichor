@@ -145,6 +145,13 @@ pub struct Browser {
     pub ai_typed: str = ""
     pub ai_words: str = ""
     pub ai_told: u32 = 0
+    /// The tab whose video goes on in the corner. Sites where that isn't wanted while Ichor runs, the ones the person was
+    /// asked about, and the one they are being asked about now.
+    pub corner: u32 = 0
+    pub still: Vec<str> = []
+    pub still_asked: Vec<str> = []
+    pub still_site: str = ""
+    pub still_hidden: bool = false
 }
 
 /// Brings up the address field: for a new tab, or to change where the one on screen goes.
@@ -381,6 +388,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_WANT => b.wanted(ev, text)
         gtkweb.EV_LOGIN => b.login_heard(ev, text)
         gtkweb.EV_BROUGHT => b.brought(ev, text)
+        gtkweb.EV_CORNER => b.corner_event(ev)
         gtkweb.EV_SHORT => b.short_of_memory()
         gtkweb.EV_STARTED => b.started(text)
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
@@ -493,6 +501,7 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.FILES_FOLDER => b.open_folder()
         shell.ids.FILE_SAID => b.open_said()
         shell.ids.FILE_ALLOW => b.allow(b.offered)
+        shell.ids.CORNER_NEVER => b.never_here()
         shell.ids.FILE_WRONG => gtkweb.Sys.unroll(shell.ids.FILES)
         shell.ids.FILE_TRUST => b.open_file(b.asked, true)
         shell.ids.EDIT_DELETE => b.remove_space()

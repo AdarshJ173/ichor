@@ -267,6 +267,7 @@ static WebKitUserContentManager *protected_content(WebKitNetworkSession *session
     webkit_user_content_manager_register_script_message_handler(content, "logins", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "held", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "watching", PAGE_WORLD);
+    webkit_user_content_manager_register_script_message_handler(content, "corner", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "wheel", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "anyway", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "top", PAGE_WORLD);
@@ -294,17 +295,28 @@ static WebKitUserContentManager *protected_content(WebKitNetworkSession *session
 #embed "ui/top.js" suffix(,)
         0
     };
+    static const char corner_source[] = {
+#embed "ui/corner.js" suffix(,)
+        0
+    };
+    static char *corner;
+    if (!corner) {
+        // Only Ichor's own scripts know the word they use between a page and its frames.
+        g_autofree char *secret = g_uuid_string_random();
+        g_auto(GStrv) parts = g_strsplit(corner_source, "@SECRET@", 2);
+        corner = g_strjoinv(secret, parts);
+    }
     static const char sooner[] = {
 #embed "ui/sooner.js" suffix(,)
         0
     };
-    const char *const all[] = { cosmetic, logins, held, watching, wheel, top, sooner };
+    const char *const all[] = { cosmetic, logins, held, watching, wheel, top, corner, sooner };
     // A private tab tells a site nothing before the link is really followed.
     guint count = G_N_ELEMENTS(all) - (webkit_network_session_is_ephemeral(session) ? 1 : 0);
     for (guint i = 0; i < count; i++) {
         WebKitUserScript *script = webkit_user_script_new_for_world(all[i],
-            // The pointer may be over a frame, and the page around it hears nothing of its wheel.
-            all[i] == wheel ? WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES : WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+            // The pointer may be over a frame, and the page around it hears nothing of its wheel. Players are in frames as well.
+            all[i] == wheel || all[i] == corner ? WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES : WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
             WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, PAGE_WORLD, NULL, NULL);
         webkit_user_content_manager_add_script(content, script);
         webkit_user_script_unref(script);

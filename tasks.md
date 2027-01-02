@@ -267,8 +267,9 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 - [x] Full ad-block tests including paths, scripts, cosmetics and breakage on real sites. Also "turn off your ad blocker" walls and harmless stand-ins for blocked scripts (`$redirect` rules)
 - [x] **YouTube:** the video sometimes starts 4 to 9 seconds late because the server holds it back. Shorten it, or say so in the player
 
+- [x] The video stays with you: leave a tab and its video goes on in a small card in the corner
+
 **Something new, one of these**
-- The video stays with you: leave a tab and its video goes on in a small card in the corner
 - Tasks that remember their page: "Bring back on Friday" closes the tab and opens it again then, at the same place
 - Translation under each paragraph in the reading view
 - [x] **What was typed on a page comes back with its tab** after Ctrl+Shift+T and after a restart. Today the fields are empty, also where the page doesn't ask before it goes. Idea: `held.js` already knows the fields a person changed. Never passwords, never private tabs, and not on disk without a limit

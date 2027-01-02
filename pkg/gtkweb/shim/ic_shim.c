@@ -83,6 +83,7 @@ enum {
     EV_CERT = 53,
     EV_BROUGHT = 54,
     EV_TYPED = 55,
+    EV_CORNER = 56,
 };
 
 static GArray *g_events;
@@ -202,6 +203,7 @@ static void leave(GtkWidget *w) {
     else if (GTK_IS_GRID(parent)) gtk_grid_remove(GTK_GRID(parent), w);
     else if (ADW_IS_CAROUSEL(parent)) adw_carousel_remove(ADW_CAROUSEL(parent), w);
     else if (GTK_IS_REVEALER(parent)) gtk_revealer_set_child(GTK_REVEALER(parent), NULL);
+    else if (ADW_IS_BIN(parent)) adw_bin_set_child(ADW_BIN(parent), NULL);
     else if (GTK_IS_OVERLAY(parent)) {
         if (gtk_overlay_get_child(GTK_OVERLAY(parent)) == w) gtk_overlay_set_child(GTK_OVERLAY(parent), NULL);
         else gtk_overlay_remove_overlay(GTK_OVERLAY(parent), w);
@@ -646,6 +648,7 @@ static void login_moved_on(WebKitWebView *v, uint32_t id);
 #include "held.h"
 #include "memory.h"
 #include "awake.h"
+#include "corner.h"
 
 static void hear_anyway(WebKitWebView *v);
 
@@ -673,6 +676,7 @@ static void on_load(WebKitWebView *v, WebKitLoadEvent e, gpointer id) {
         login_moved_on(v, ID(id));
         arrive_with(v);
         watching(v, FALSE);
+        corner_moved_on(v);
     }
     tell_address(v, ID(id), FALSE);
     push(EV_LOAD, ID(id), (int64_t)e, g_get_monotonic_time(), webkit_web_view_get_uri(v));
@@ -754,6 +758,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::logins", G_CALLBACK(on_login_said), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::held", G_CALLBACK(on_held), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::watching", G_CALLBACK(on_watching), DATA(id));
+    g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::corner", G_CALLBACK(on_corner_said), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::wheel", G_CALLBACK(on_wheel), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::anyway", G_CALLBACK(on_anyway), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::top", G_CALLBACK(on_top), DATA(id));

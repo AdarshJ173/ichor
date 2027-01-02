@@ -21,6 +21,8 @@ pub enum Key {
     Restore
     Bottom
     Jump
+    Corner
+    Still
     Nap
     Room
     ShareRenderer
@@ -210,6 +212,8 @@ pub fn all() -> Vec<Item> {
 
         Item { section: TABS, group: "New tabs", key: .Bottom, kind: .Pick, title: "New tabs come", also: "open position order top bottom", names: ["On top", "At the end"] },
         Item { section: TABS, group: "New tabs", key: .Jump, kind: .Switch, title: "Go to them at once", note: "When you open a link with the middle button or with Ctrl.", also: "background foreground switch immediately" },
+        Item { section: TABS, group: "Videos", key: .Corner, kind: .Switch, title: "Videos stay with you", note: "Leave a tab while its video plays, and it goes on in a corner of the window. A click on it brings you back.", also: "picture in picture pip mini player floating pop out youtube twitch watch" },
+        Item { section: TABS, group: "Videos", key: .Still, kind: .Act, title: "Sites whose videos stay in their tab", also: "picture in picture pip never corner", names: ["Put back"], lasting: true },
         Item { section: TABS, group: "Memory", key: .ShareRenderer, kind: .Switch, title: "Reuse a renderer on the same site", note: "New tabs with the same origin and sign-in can share a process. This saves memory. If it crashes, several tabs may need to reload. Private tabs stay separate.", also: "performance process isolation ram memory efficiency" },
         Item { section: TABS, group: "Memory", key: .Room, kind: .Switch, title: "Make room when memory runs out", note: "Only then: tabs you haven’t looked at for longest go to sleep, and wake up where they were. Without this, the system may end all of Ichor.", also: "out of memory ram oom full crash sleep discard pressure low" },
         Item { section: TABS, group: "Memory", key: .Nap, kind: .List, title: "Let tabs sleep", note: "Also with memory to spare, to save battery. Pins and favorites stay awake. So does any tab with words you typed, sound, a call, a download or a private page.", also: "memory saver unload discard suspend ram battery", names: ["Never", "After 30 minutes", "After 1 hour", "After 3 hours", "After 12 hours"], values: [0, 30, 60, 180, 720] },

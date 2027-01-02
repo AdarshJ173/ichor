@@ -95,6 +95,14 @@ pub const EV_CERT: u32 = 53
 pub const EV_BROUGHT: u32 = 54
 /// Something else is typed in a page now, or nothing any more.
 pub const EV_TYPED: u32 = 55
+/// Something about the video in the corner: `a` says what, as in `CORNER_…`, and `b` its new corner or width.
+pub const EV_CORNER: u32 = 56
+pub const CORNER_GONE: i64 = 0
+pub const CORNER_THERE: i64 = 1
+pub const CORNER_BACK: i64 = 2
+pub const CORNER_SHUT: i64 = 3
+pub const CORNER_PLACE: i64 = 4
+pub const CORNER_WIDE: i64 = 5
 pub const BRING_TREE: i64 = 0
 pub const BRING_PLACES: i64 = 1
 pub const BRING_PAGE: i64 = 2
@@ -285,6 +293,9 @@ pub extern service Sys {
     fn add(parent: u32, child: u32) = "ic_add"
     fn insert(box_id: u32, child: u32, at: i32) = "ic_insert"
     fn stack_show(stack: u32, child: u32) = "ic_stack_show"
+    /// A tab that was just left: if a video plays in it, it goes on in a card in a corner of the window.
+    fn corner(view: u32, place: u32, wide: u32) = "ic_corner"
+    fn corner_away() = "ic_corner_away"
     fn lay(left: u32, right: u32) = "ic_lay"
     fn peek(page: u32) = "ic_peek"
     fn mute(id: u32, on: i32) = "ic_mute"

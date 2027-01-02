@@ -361,3 +361,14 @@ window.ichor .rights .not label { color: var(--dim); }
 window.ichor .rights .clear { margin: 6px 0 0 -6px; }
 window.ichor .row.records button.shut.sound, window.ichor .row.records button.shut.sound:hover { opacity: 1; color: #d95b68; }
 window.ichor .tile.records .site-icon, window.ichor .compact .row.records .site-icon { background: radial-gradient(circle 3px at calc(100% - 2px) 2px, #d95b68 92%, transparent); }
+
+/* The video that stays: the card, and its two buttons while the pointer is on it. */
+window.ichor .corner { border-radius: 12px; background: #000; box-shadow: 0 0 0 1px var(--edge), 0 12px 34px rgba(21,22,16,.28); }
+window.ichor .corner.there { animation: peek .17s cubic-bezier(.2,.8,.3,1); }
+window.ichor .corner button { min-width: 30px; min-height: 30px; margin: 8px; padding: 0; border-radius: 15px; background: rgba(20,20,20,.66); color: #fff; box-shadow: none; opacity: 0; transition: opacity .12s; }
+window.ichor .corner button:hover { background: rgba(20,20,20,.9); }
+window.ichor .corner scale { margin: 0 20px 4px; padding: 6px; opacity: 0; transition: opacity .12s; }
+window.ichor .corner scale trough { min-height: 4px; background: rgba(255,255,255,.35); }
+window.ichor .corner scale highlight { background: #fff; }
+window.ichor .corner scale slider { min-width: 10px; min-height: 10px; margin: -4px; background: #fff; }
+window.ichor .corner:hover scale, window.ichor .corner:hover button, window.ichor .corner button:focus-visible, window.ichor .corner.paused button { opacity: 1; }

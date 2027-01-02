@@ -1,0 +1,59 @@
+/// A video goes on in a corner of the window when its tab is left. Only one that plays with sound, only one at a time, and
+/// not on sites where the person said no. That question comes where it matters: when they close the card.
+namespace shell
+
+/// What is on screen now and may be left in a moment.
+pub fn Browser.on_screen(b: Browser) -> Vec<u32> { [key for key in [b.shown, b.under(b.shown), b.aside] if key != 0] }
+
+/// These were on screen before. The first one that isn't any more and that plays something may go on.
+pub fn Browser.stay_with(b: Browser, before: Vec<u32>) needs { gtkweb.Sys } {
+    if !b.prefs.corner { return }
+    for key in before {
+        let .Some(i) = b.index_of(key) else { continue }
+        let t = b.tabs[i]
+        if b.in_sight(key) || !t.sounds || t.muted || !t.live || t.own() || t.uses != 0 || b.stays_home(t) { continue }
+        gtkweb.Sys.corner(t.view(), b.prefs.corner_place, b.prefs.corner_wide)
+        return
+    }
+}
+
+/// The site of a tab, as it is called in the list of those whose videos stay in their tab.
+priv fn video_site(t: Tab) -> str { core.address.name_of(core.address.site_of(t.url)) }
+
+priv fn Browser.stays_home(b: Browser, t: Tab) -> bool { let site = video_site(t); b.prefs.still.contains(site) || b.still.contains(site) }
+
+pub fn Browser.corner_event(mut b: Browser, ev: gtkweb.RawEvent) needs { gtkweb.Sys } {
+    let key = shell.ids.tab(ev.id)
+    match ev.a {
+        gtkweb.CORNER_GONE => { if b.corner == key { b.corner = 0; if b.index_of(key) is .Some(i) { b.tabs[i].left = gtkweb.Sys.ticks().to_i64(); b.watch_naps() } } }
+        gtkweb.CORNER_THERE => { b.corner = key }
+        gtkweb.CORNER_BACK => { if b.index_of(key) is .Some(i) { b.show(i) } }
+        gtkweb.CORNER_SHUT => { b.ask_still(key) }
+        gtkweb.CORNER_PLACE => { b.prefs.corner_place = ev.b.to_u32(); b.save_settings() }
+        gtkweb.CORNER_WIDE => { b.prefs.corner_wide = ev.b.to_u32(); b.save_settings() }
+        _ => {}
+    }
+}
+
+/// Once for each site and run, so that closing a card never becomes a question every time.
+priv fn Browser.ask_still(mut b: Browser, key: u32) needs { gtkweb.Sys } {
+    let .Some(i) = b.index_of(key) else { return }
+    let site = video_site(b.tabs[i])
+    if site.is_empty() || b.still_asked.contains(site) { return }
+    b.still_asked.push(site.clone())
+    b.still_site = site.clone()
+    b.still_hidden = b.tabs[i].ephemeral
+    gtkweb.Sys.offer(shell.ids.CORNER_NEVER, "Paused", "Never on ${core.session.short(site, 28)}")
+}
+
+pub fn Browser.never_here(mut b: Browser) needs { gtkweb.Sys } {
+    if b.still_site.is_empty() { return }
+    // What happens in a private tab is written down nowhere.
+    if b.still_hidden || b.private_window { b.still.push(b.still_site.clone()) } else {
+        b.prefs.still.push(b.still_site.clone())
+        b.save_settings()
+        b.show_setting(.Still)
+    }
+    gtkweb.Sys.toast("Videos on ${core.session.short(b.still_site, 28)} stay in their tab")
+    b.still_site = ""
+}

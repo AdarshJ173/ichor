@@ -157,6 +157,7 @@ static void on_crashed(WebKitWebView *v, WebKitWebProcessTerminationReason why, 
     typed_back(v, g_object_steal_data(G_OBJECT(v), "ic-typed"));
     part_from_crashed(v, id);
     watching(v, FALSE);
+    corner_moved_on(v);
     leave_cinema(v);
     if (why == WEBKIT_WEB_PROCESS_TERMINATED_BY_API) return;
     // A terminated process may reset its view to about:blank before the next idle.
