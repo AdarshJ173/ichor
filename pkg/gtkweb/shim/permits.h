@@ -167,6 +167,56 @@ void ic_trust(const uint8_t *calls, size_t calls_n, const uint8_t *yes, size_t y
     if (engine) note_rules(pages(), NULL);
 }
 
+// ---------------------------------------------------------------- what sites do without asking
+
+enum { HOUSE_STARTS = 512, HOUSE_SCRIPTS = 1024 };  // as in core.permits; sound is not decided here
+typedef struct { uint32_t yes, no; } House;
+static GHashTable *houses[2];  // "https://a.example" -> House, for normal tabs and for private ones
+static gboolean usually_starts = TRUE;
+
+static GHashTable *read_house(const uint8_t *rules, size_t n) {
+    GHashTable *all = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    g_autofree char *text = DUP(rules, n);
+    g_auto(GStrv) lines = g_strsplit(text, "\n", -1);
+    for (char **line = lines; *line; line++) {
+        House h;
+        int name = 0;
+        if (sscanf(*line, "%u %u %n", &h.yes, &h.no, &name) == 2 && name) g_hash_table_insert(all, g_strdup(*line + name), g_memdup2(&h, sizeof h));
+    }
+    return all;
+}
+
+void ic_house(const uint8_t *rules, size_t rules_n, const uint8_t *lent, size_t lent_n, int32_t starts) {
+    for (int i = 0; i < 2; i++) if (houses[i]) g_hash_table_unref(houses[i]);
+    houses[0] = read_house(rules, rules_n);
+    houses[1] = read_house(lent, lent_n);
+    usually_starts = starts != 0;
+}
+
+// Only Ichor's own engine has a word for it.
+int32_t ic_can_mute_scripts(void) {
+    g_autoptr(GTypeClass) all = g_type_class_ref(WEBKIT_TYPE_WEBSITE_POLICIES);
+    return g_object_class_find_property(G_OBJECT_CLASS(all), "ichor-scripts") != NULL;
+}
+
+// Lets a page load the way its site may. `loud`: the person went to a video, so that may start with sound.
+static gboolean use_house(WebKitWebView *v, WebKitPolicyDecision *d, const char *uri, gboolean loud) {
+    const char *at = uri && g_str_has_prefix(uri, "http") ? strstr(uri, "://") : NULL;
+    GHashTable *all = houses[webkit_network_session_is_ephemeral(webkit_web_view_get_network_session(v))];
+    if (!at || !all) return FALSE;
+    g_autofree char *scheme = g_strndup(uri, at + 3 - uri), *front = g_strndup(at + 3, strcspn(at + 3, "/?#"));
+    const char *host = strrchr(front, '@');
+    g_autofree char *low = g_ascii_strdown(host ? host + 1 : front, -1), *site = g_strconcat(scheme, low, NULL);
+    const House *h = g_hash_table_lookup(all, site);
+    gboolean starts = h && (h->yes | h->no) & HOUSE_STARTS ? h->yes & HOUSE_STARTS : usually_starts;
+    WebKitAutoplayPolicy videos = !starts ? WEBKIT_AUTOPLAY_DENY : loud ? WEBKIT_AUTOPLAY_ALLOW : WEBKIT_AUTOPLAY_ALLOW_WITHOUT_SOUND;
+    g_autoptr(WebKitWebsitePolicies) how = ic_can_mute_scripts() ?
+        g_object_new(WEBKIT_TYPE_WEBSITE_POLICIES, "autoplay", videos, "ichor-scripts", !(h && h->no & HOUSE_SCRIPTS), NULL) :
+        webkit_website_policies_new_with_policies("autoplay", videos, NULL);
+    webkit_policy_decision_use_with_policies(d, how);
+    return TRUE;
+}
+
 // Whether the desktop tells programs where this computer is.
 int32_t ic_place_known(void) {
     GSettingsSchemaSource *all = g_settings_schema_source_get_default();

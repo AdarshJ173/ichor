@@ -1,0 +1,42 @@
+/// A page that stays empty because Ichor blocked something on it. People don't know that, so Ichor says it first, and opens
+/// the site without protection if they want.
+namespace shell
+
+pub const LOOK_EMPTY: u32 = 25
+pub const EMPTY: i64 = -5
+/// A slow page gets this long to draw something.
+priv const DRAWN_MS: u32 = 3000
+/// No words and nothing else to see. What lies in closed parts of a page can't be read, so there the page counts as drawn.
+priv const IS_EMPTY: str = r#"(()=>{const seen=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>40&&r.height>16&&s.visibility!='hidden'&&+s.opacity>0};
+const b=document.body;if(!b)return false;if(/\S/.test(b.innerText))return false;
+for(const e of document.querySelectorAll('*')){if(e.localName.includes('-')||e.shadowRoot)return false;if(/^(img|svg|canvas|video|iframe|embed|object|input|button|frameset)$/.test(e.localName)&&seen(e))return false}
+return true})()"#
+
+/// The page in front has loaded.
+pub fn Browser.watch_empty(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    let t = b.tabs[at]
+    if t.key == b.doubted { gtkweb.Sys.hush(shell.ids.EMPTY_OPEN) }
+    if t.key != b.shown || t.failed || t.own() || b.empties.contains(core.address.site_of(t.url)) { return }
+    b.doubted = t.key
+    b.doubted_url = t.url.clone()
+    gtkweb.Sys.timer(LOOK_EMPTY, DRAWN_MS)
+}
+
+priv fn Browser.still_doubted(b: Browser) -> Option<u64> {
+    let .Some(at) = b.index_of(b.doubted) else { return .None }
+    if b.doubted == b.shown && b.tabs[at].live && !b.tabs[at].loading && b.tabs[at].url == b.doubted_url { .Some(at) } else { .None }
+}
+
+pub fn Browser.look_empty(b: Browser) needs { gtkweb.Sys } {
+    if b.still_doubted() is .Some(at) && gtkweb.Sys.blocked(b.tabs[at].view()) > 0 { gtkweb.Sys.view_eval(b.tabs[at].view(), "io.ichor.shell", IS_EMPTY, EMPTY) }
+}
+
+/// Once for each site and run.
+pub fn Browser.is_empty(mut b: Browser, said: str) needs { gtkweb.Sys } {
+    let .Some(at) = b.still_doubted() else { return }
+    if said != "true" { return }
+    b.empties.push(core.address.site_of(b.tabs[at].url))
+    gtkweb.Sys.offer(shell.ids.EMPTY_OPEN, "Nothing here. Blocking ads may be why", "Try without")
+}
+
+pub fn Browser.open_empty(mut b: Browser) needs { gtkweb.Sys } { if b.still_doubted().is_some() { b.toggle_site() } }

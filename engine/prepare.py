@@ -470,5 +470,56 @@ edit("WebKit/UIProcess/API/APIProcessPoolConfiguration.h", "70e920c39f52860cd284
 edit("WebKit/UIProcess/WebProcessCache.cpp", "01b809015151d45b5ec5e5b9b05a334e25fa7dad2dc5f1dfafabe3a36cd60509",
      ("Seconds WebProcessCache::cachedProcessLifetime { 5_min };", "Seconds WebProcessCache::cachedProcessLifetime { 10_s };"))
 
+# One site without its scripts. The engine can do that for each visit, and then also shows what a page keeps for readers without
+# them, but GTK programs had no way to say it. Only the page itself decides, not what it embeds.
+edit("WebKit/UIProcess/API/glib/WebKitWebsitePolicies.cpp", "f2f04e66fc64043850a006f3b05500be85b8bd69174857fd1223b1b5f30caa96",
+     ("    PROP_CUSTOM_USER_AGENT,\n};", "    PROP_CUSTOM_USER_AGENT,\n    PROP_ICHOR_SCRIPTS,\n};"),
+     ("""        g_value_set_string(value, webkit_website_policies_get_custom_user_agent(policies));
+        break;
+""", """        g_value_set_string(value, webkit_website_policies_get_custom_user_agent(policies));
+        break;
+    case PROP_ICHOR_SCRIPTS:
+        g_value_set_boolean(value, policies->priv->websitePolicies->allowsContentJavaScript() == WebCore::AllowsContentJavaScript::Yes);
+        break;
+"""),
+     ("""            policies->priv->websitePolicies->setCustomUserAgent(String::fromUTF8(customUserAgent));
+        break;
+""", """            policies->priv->websitePolicies->setCustomUserAgent(String::fromUTF8(customUserAgent));
+        break;
+    case PROP_ICHOR_SCRIPTS:
+        policies->priv->websitePolicies->setAllowsContentJavaScript(g_value_get_boolean(value) ? WebCore::AllowsContentJavaScript::Yes : WebCore::AllowsContentJavaScript::No);
+        break;
+"""),
+     ("""            "custom-user-agent",
+            nullptr, nullptr,
+            nullptr,
+            static_cast<GParamFlags>(WEBKIT_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY)));
+""", """            "custom-user-agent",
+            nullptr, nullptr,
+            nullptr,
+            static_cast<GParamFlags>(WEBKIT_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY)));
+
+    g_object_class_install_property(
+        gObjectClass,
+        PROP_ICHOR_SCRIPTS,
+        g_param_spec_boolean(
+            "ichor-scripts",
+            nullptr, nullptr,
+            TRUE,
+            static_cast<GParamFlags>(WEBKIT_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY)));
+"""))
+edit("WebKit/WebProcess/WebPage/WebFrame.cpp", "012dea38695b1e7729412201e470699f13ba39e35b0f1dd2030ed2ca44d93b8d",
+     ("""        if (page())
+            page()->setAllowsContentJavaScriptFromMostRecentNavigation(""", """        if (page() && isMainFrame())
+            page()->setAllowsContentJavaScriptFromMostRecentNavigation("""))
+edit("WebCore/bindings/js/ScriptController.cpp", "4b01fdd90cd79b397b63fef91f2c44545222a6bdf11925557fdd78d6bcdb33ba",
+     ("""    if (!frame->page())
+        return;
+
+    JSDOMGlobalObject* globalObject = jsWindowProxy(mainThreadNormalWorldSingleton()).window();""", """    if (!frame->page() || !ownerDocument->allowsContentJavaScript())
+        return;
+
+    JSDOMGlobalObject* globalObject = jsWindowProxy(mainThreadNormalWorldSingleton()).window();"""))
+
 for path, data in changes.items():
     write(path, data)

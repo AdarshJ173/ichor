@@ -83,6 +83,8 @@ pub struct Browser {
     pub key_gone: u32 = 0
     /// What the list under the shield shows now.
     pub rights: str = ""
+    /// The site whose whole list somebody wanted to see.
+    pub all_rights: str = ""
     pub folders: Vec<core.session.Folder> = []
     pub next_folder: u32 = 1
     /// The tabs of last time are coming back, one after the other.
@@ -156,6 +158,10 @@ pub struct Browser {
     pub still_asked: Vec<str> = []
     pub still_site: str = ""
     pub still_hidden: bool = false
+    /// The page that may have stayed empty, and the sites Ichor has asked about.
+    pub doubted: u32 = 0
+    pub doubted_url: str = ""
+    pub empties: Vec<str> = []
 }
 
 /// Brings up the address field: for a new tab, or to change where the one on screen goes.
@@ -425,6 +431,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
             else if shell.ids.is_find(ev.id) { b.find_click(ev.id) }
             else if shell.ids.is_book(ev.id) { b.book_click(ev.id) }
             else if shell.ids.is_flag(ev.id) { b.flag_click(ev.id) }
+            else if shell.ids.is_right(ev.id) { if ev.id == shell.ids.RIGHTS_MORE { b.more_rights() } else { b.flip_right(ev.id - shell.ids.RIGHT) } }
             else if ev.id == shell.ids.PAST_OPEN { b.open_past() }
             else if shell.ids.is_past(ev.id) { b.past_click(ev.id) }
             else if shell.ids.is_folder(ev.id) { b.toggle_folder(shell.ids.folder_of(ev.id)) }
@@ -449,6 +456,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
         VISITS => b.save_visits()
         TRAILS => b.save_trails(false)
         GO_ON => b.go_on_now()
+        LOOK_EMPTY => b.look_empty()
         _ => ()
     }
 }
@@ -507,11 +515,12 @@ priv fn Browser.click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
         shell.ids.FILE_SAID => b.open_said()
         shell.ids.FILE_ALLOW => b.allow(b.offered)
         shell.ids.CORNER_NEVER => b.never_here()
+        shell.ids.EMPTY_OPEN => b.open_empty()
         shell.ids.FILE_WRONG => gtkweb.Sys.unroll(shell.ids.FILES)
         shell.ids.FILE_TRUST => b.open_file(b.asked, true)
         shell.ids.EDIT_DELETE => b.remove_space()
         shell.ids.LAUNCH => { gtkweb.Sys.launch(b.outside); b.outside = "" }
-        _ => { if id >= shell.ids.RIGHT { b.flip_right(id - shell.ids.RIGHT) } else if id >= shell.ids.EDIT_TINT { b.edit_click(id) } else { b.page_action(id) } }
+        _ => { if id >= shell.ids.EDIT_TINT { b.edit_click(id) } else { b.page_action(id) } }
     }
 }
 
@@ -597,8 +606,8 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
             b.tabs[at].loading = ev.a != gtkweb.LOAD_FINISHED
             if ev.a == gtkweb.LOAD_FINISHED && !b.tabs[at].failed { gtkweb.Sys.view_read(ev.id, 0, ARTICLE) }
             if ev.a == gtkweb.LOAD_FINISHED && !b.tabs[at].failed && !b.tabs[at].titled && b.tabs[at].arrived { b.call_page(at, core.session.caption(core.downloads.page_name(b.tabs[at].url))) }
-            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].titled = false; b.tabs[at].article = false; b.tabs[at].reading = false; b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut(); b.login_away() }; b.drop_wants(key, false); b.size_up(at); b.landed(at) }
-            if ev.a == gtkweb.LOAD_FINISHED { b.moved(at) }
+            if ev.a == gtkweb.LOAD_COMMITTED { b.tabs[at].titled = false; b.tabs[at].article = false; b.tabs[at].reading = false; b.tabs[at].crashed = false; b.tabs[at].arrived = true; if front { b.find_shut(); b.login_away() }; b.drop_wants(key, false); b.size_up(at); b.hush(at); b.landed(at) }
+            if ev.a == gtkweb.LOAD_FINISHED { b.moved(at); b.watch_empty(at) }
             shell.chrome.busy(key, b.tabs[at].loading)
             if front { b.location() }
             b.ai_load(key, ev.a)
@@ -612,7 +621,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         gtkweb.EV_OUTSIDE => { b.outside(at, text) }
         gtkweb.EV_WHEEL => { b.grow(at, ev.a != 0) }
         gtkweb.EV_CERT => { b.welcome(at, text) }
-        gtkweb.EV_RESULT => { if ev.a == ARTICLE || ev.a == READING { b.read_heard(at, ev.a, text) } else if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a < SEEN { b.ai_saw((SEEN - ev.a).to_u32(), ev.b != 0, text) } }
+        gtkweb.EV_RESULT => { if ev.a == ARTICLE || ev.a == READING { b.read_heard(at, ev.a, text) } else if ev.a == EMPTY { b.is_empty(text) } else if ev.a == LOOK_UP && ev.b != 0 { b.look_up(at, text) } else if ev.a < SEEN { b.ai_saw((SEEN - ev.a).to_u32(), ev.b != 0, text) } }
         gtkweb.EV_CRASHED => {
             b.tabs[at].crashed = true
             b.tabs[at].loading = false

@@ -14,6 +14,17 @@ HN links are single comments on Hacker News.
 - WebKitGTK has a bad name: "much slower compared to more popular browser engines and is particularly bad with RAM usage" ([22 June 2026](https://news.ycombinator.com/item?id=48635004)), "slow, unstable, and frequently lagging behind" ([22 June 2026](https://news.ycombinator.com/item?id=48627505)).
 - Speed also means that the window doesn't get worse over weeks: Zen "got very slow" and crashed at random, and that person went to Brave within minutes ([22 Oct 2026](https://news.ycombinator.com/item?id=50198316)).
 
+## Why people leave a browser over speed, battery or broken sites
+
+Looked at on 3 January 2027, in threads on Reddit and Hacker News. Single voices, not a survey.
+
+- **Battery decides more switches than speed.** With the same pages and add-ons, one person got "nearly 6h20m" in Brave and "barely" 5 hours in Firefox on Linux, and stopped using it ([r/firefox, 24 Jan 2026](https://www.reddit.com/r/firefox/comments/1qlob1m/comment/o1foki1/)). Another: "1 hrs of extra battery life was enough for me to switch" ([same thread](https://www.reddit.com/r/firefox/comments/1qlob1m/comment/o1fz6ax/)).
+- **It's the tabs nobody looks at.** With 30 tabs in Firefox a laptop took 12 watts, without it 5 ([r/framework, 6 Jan 2026](https://www.reddit.com/r/framework/comments/1q59iq2/browser_battery_life_in_linux/)). The answers were browsers that put tabs to sleep: Vivaldi, Edge, Brave, where "fans dont act up with many tabs" ([same thread](https://www.reddit.com/r/framework/comments/1q59iq2/comment/nxzvtbt/)).
+- **A site that doesn't open is compared with Chrome within a minute.** "It won't load facebook where chrome loads it instantly" ([r/firefox, Sept 2025](https://www.reddit.com/r/firefox/comments/1neyi6m/comment/ni0gjw2/)). For one person it was the secure DNS setting ([same thread](https://www.reddit.com/r/firefox/comments/1neyi6m/comment/ndxq5vi/)). The advice was always the same work: turn off add-ons, make a new profile, clear the cache.
+- **Protection takes the blame, and people don't know where it is.** Somebody new to Brave, "relatively ignorant" in their own words, can't open stock sites and wonders whether that is normal ([r/browsers, 2 Jan 2027](https://www.reddit.com/r/browsers/comments/1yzo2ll/brave_not_loading_some_websites/)). The answer was a switch behind an icon they had never clicked.
+- **Hangs in the browser's own window count more than slow pages.** Back to another browser because "the app hangs for 1~2 sec partway through typing a URL" ([HN, 10 June 2026](https://news.ycombinator.com/item?id=48478825)).
+- **A browser that isn't cared for loses people too.** Arc was "too buggy since" its makers stopped, and that person went back to Brave ([HN, 23 Oct 2026](https://news.ycombinator.com/item?id=50204841)).
+
 ## What the engine does (WebKitGTK 2.54.6, read in the source and measured here)
 
 - A process whose last page is gone is parked for the next visit to the same site: up to 32 of them, for 5 minutes, stopped after 30 s (`UIProcess/WebProcessCache.cpp`). Three closed tabs, MB per process, measured on 2 January 2027 on this laptop:
@@ -56,3 +67,5 @@ The page is not frozen and loses nothing.
 1. Memory that comes back is worth more than memory that is saved by a percent: a closed tab has to be gone within seconds, and it has to be visible in the system monitor.
 2. Measure what stays after hours, not only the first minute. A test that opens and closes tabs for a long time belongs to the release.
 3. Never promise "light" without a table beside it. WebKitGTK's reputation means people will check.
+4. Battery belongs into the comparison: watts with 30 open tabs, not only seconds. Not measured yet.
+5. When a page stays empty, Ichor should say itself that it may be the protection, and offer to open it without. Nobody should have to know what the shield is.

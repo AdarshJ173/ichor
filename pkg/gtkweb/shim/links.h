@@ -105,9 +105,11 @@ static gboolean is_video(const char *uri) {
     return FALSE;
 }
 
+static gboolean use_house(WebKitWebView *v, WebKitPolicyDecision *d, const char *uri, gboolean loud);  // see permits.h
+
 // The engine starts a film with sound only after a click on its own page. A click on the link to it counts here as well,
 // and so does its address. Not behind other tabs, and not in a tab that only came back, as after a restart.
-static gboolean may_play(WebKitWebView *v, WebKitPolicyDecision *d, WebKitNavigationAction *a, WebKitPolicyDecisionType type, const char *uri) {
+static gboolean goes_on(WebKitWebView *v, WebKitPolicyDecision *d, WebKitNavigationAction *a, WebKitPolicyDecisionType type, const char *uri) {
     if (type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) return FALSE;
     WebKitNavigationType how = webkit_navigation_action_get_navigation_type(a);
     gboolean woken = g_object_steal_data(G_OBJECT(v), "ic-woken") != NULL, went = g_object_steal_data(G_OBJECT(v), "ic-went") != NULL;
@@ -115,10 +117,7 @@ static gboolean may_play(WebKitWebView *v, WebKitPolicyDecision *d, WebKitNaviga
     if (!webkit_navigation_action_is_redirect(a))
         g_object_set_data(G_OBJECT(v), "ic-meant", DATA(!woken && (went || webkit_navigation_action_is_user_gesture(a) ||
             how == WEBKIT_NAVIGATION_TYPE_RELOAD || how == WEBKIT_NAVIGATION_TYPE_BACK_FORWARD)));
-    if (!g_object_get_data(G_OBJECT(v), "ic-meant") || !is_video(uri) || !gtk_widget_get_mapped(GTK_WIDGET(v))) return FALSE;
-    g_autoptr(WebKitWebsitePolicies) loud = webkit_website_policies_new_with_policies("autoplay", WEBKIT_AUTOPLAY_ALLOW, NULL);
-    webkit_policy_decision_use_with_policies(d, loud);
-    return TRUE;
+    return use_house(v, d, uri, g_object_get_data(G_OBJECT(v), "ic-meant") && is_video(uri) && gtk_widget_get_mapped(GTK_WIDGET(v)));
 }
 
 static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolicyDecisionType type, gpointer id) {
@@ -150,7 +149,7 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolic
             uri && (g_str_has_prefix(uri, "https://") || g_str_has_prefix(uri, "http://")))
             g_object_set_data(G_OBJECT(v), "ic-reuse-turn", DATA(popup_input_turn));
     }
-    if (webkit_navigation_action_get_navigation_type(a) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED) return may_play(v, d, a, type, uri);
+    if (webkit_navigation_action_get_navigation_type(a) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED) return goes_on(v, d, a, type, uri);
     guint button = webkit_navigation_action_get_mouse_button(a), mods = webkit_navigation_action_get_modifiers(a);
     if (button == GDK_BUTTON_PRIMARY && (mods & (GDK_ALT_MASK | GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == GDK_ALT_MASK) {
         push(EV_OPEN, ID(id), 0, PEEK, uri);
@@ -158,7 +157,7 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolic
         return TRUE;
     }
     gboolean behind = button == GDK_BUTTON_MIDDLE || (mods & GDK_CONTROL_MASK);
-    if (!behind && !(button && mods & GDK_SHIFT_MASK)) return may_play(v, d, a, type, uri);
+    if (!behind && !(button && mods & GDK_SHIFT_MASK)) return goes_on(v, d, a, type, uri);
     push(EV_OPEN, ID(id), 0, behind && !(mods & GDK_SHIFT_MASK) ? BEHIND : 0, uri);
     webkit_policy_decision_ignore(d);
     return TRUE;

@@ -40,3 +40,17 @@ test "a damaged file gives nobody more than they had" {
     assert sites(all, CALLS, false) == "https://a.example" && sites(all, NOTES, false).is_empty()
     assert listing(all) == "a.example: microphone; not camera"
 }
+
+test "sound, videos and scripts are fine until somebody says no, without https too" {
+    let all: Vec<Permit> = []
+    let a = "http://a.example"
+    assert place_of("http://A.example/x") == a && place_of("ichor:todo").is_empty()
+    assert lets(all, a, SOUND, true) && !lets(all, a, STARTS, false) && lets(all, "", SCRIPTS, true)
+    decide(mut all, a, SOUND | SCRIPTS, false)
+    decide(mut all, a, STARTS, true)
+    assert !lets(all, a, SOUND, true) && lets(all, a, STARTS, false) && !lets(all, a, SCRIPTS, true)
+    assert house(all) == "512 1280 http://a.example" && sound(all).len() == 1
+    all = clear(all, a, SCRIPTS)
+    assert house(all) == "512 256 http://a.example"
+    assert clear(all, a, HOUSE).is_empty()
+}

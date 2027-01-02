@@ -24,6 +24,9 @@ pub struct Tab {
     /// It plays sound now. And: the person doesn't want to hear it.
     pub sounds: bool = false
     pub muted: bool = false
+    /// The site it was on when its sound was last decided, and whether the site was the reason.
+    pub heard: str = ""
+    pub silenced: bool = false
     /// What it records, as in `core.permits`, and that the person has paused it.
     pub uses: u32 = 0
     pub paused: bool = false
@@ -540,6 +543,7 @@ pub fn Browser.toggle_star(mut b: Browser, at: u64) needs { gtkweb.Sys } {
 pub fn Browser.toggle_mute(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if b.tabs[at].own() { return }
     b.tabs[at].muted = !b.tabs[at].muted
+    b.tabs[at].silenced = false
     gtkweb.Sys.mute(b.tabs[at].view(), if b.tabs[at].muted { 1 } else { 0 })
     shell.chrome.sound(b.tabs[at])
 }

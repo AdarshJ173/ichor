@@ -59,6 +59,8 @@ pub struct Settings {
     pub jump: bool = false
     /// A video goes on in a corner when its tab is left: 0 and 1 are on top, 0 and 2 on the left. So long is its longer side.
     pub corner: bool = true
+    /// Videos without sound may start by themselves. Single sites can differ, see `core.permits.STARTS`.
+    pub starts: bool = true
     pub corner_place: u32 = 3
     pub corner_wide: u32 = 416
     /// Except on these sites.
@@ -128,6 +130,7 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Bottom => bit(s.bottom)
         .Jump => bit(s.jump)
         .Corner => bit(s.corner)
+        .Starts => bit(s.starts)
         .Nap => s.nap
         .Room => bit(s.room)
         .ShareRenderer => bit(s.share_renderer)
@@ -168,6 +171,7 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Bottom => { s.bottom = on }
         .Jump => { s.jump = on }
         .Corner => { s.corner = on }
+        .Starts => { s.starts = on }
         .Nap => { s.nap = value }
         .Room => { s.room = on }
         .ShareRenderer => { s.share_renderer = on }

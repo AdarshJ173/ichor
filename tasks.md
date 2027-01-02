@@ -320,7 +320,7 @@ Each of these was seen happening in the test build. The tests `whole` and `sturd
 
 ## 8. Only if you want them
 
-- Settings: JavaScript, images and autoplay per site, proxy, fonts, darken light pages, own shortcuts, clear everything on closing
+- Settings: images per site, proxy, fonts, darken light pages, own shortcuts, clear everything on closing
 - A picture switcher for Ctrl+Tab, swiping between spaces, a second normal window
 - Search suggestions while typing. This would send what you type, so it is off by design today
 - Direct connections for calls on every site. Some file-sharing sites need them

@@ -329,6 +329,10 @@ pub extern service Sys {
     fn cookies(all: i32) = "ic_cookies"
     fn answer(token: u32, yes: i32) = "ic_answer"
     fn capture(id: u32, state: i32) = "ic_capture"
+    /// What sites may not do, one per line: `core.permits.house`. First for normal tabs, then for private ones.
+    fn house(rules: [u8], lent: [u8], starts: i32) = "ic_house"
+    /// Whether the engine can leave out the scripts of one site.
+    fn can_mute_scripts() -> i32 = "ic_can_mute_scripts"
     fn trust(calls: [u8], notes: [u8], quiet: [u8]) = "ic_trust"
     fn place_known() -> i32 = "ic_place_known"
     fn login_fill(which: u32) = "ic_login_fill"

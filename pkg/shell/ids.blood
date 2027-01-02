@@ -77,6 +77,8 @@ pub const MENU: u32 = 212
 pub const FILE_WRONG: u32 = 213
 /// No more videos in the corner from this site.
 pub const CORNER_NEVER: u32 = 199
+/// Show an empty page without protection.
+pub const EMPTY_OPEN: u32 = 198
 /// The question before something typed on a page is lost.
 pub const PART_OK: u32 = 254
 pub const VOICE_OK: u32 = 214
@@ -111,7 +113,6 @@ pub const PEEK_OUT: u32 = 250
 pub const PEEK_SHUT: u32 = 251
 pub const PEEK_KEEP: u32 = 252
 pub const PEEK_SIDE: u32 = 253
-pub const RIGHT: u32 = 232
 // 240 to 247 belong to the clock of a reminder, see reminders.h.
 
 /// The kinds of things that can be dragged. Each lands only where its kind is welcome.
@@ -411,4 +412,9 @@ pub const FLAG_META: u32 = 3
 pub const FLAG_CHOICE: u32 = 4
 pub const FLAG_LOCK: u32 = 5
 pub fn flag(row: u64) -> u32 { FLAG_ROWS + row.to_u32() * FLAG_BLOCK }
-pub fn is_flag(id: u32) -> bool { id >= FLAGS && id < 0x7600_0000 }
+pub fn is_flag(id: u32) -> bool { id >= FLAGS && id < RIGHT }
+
+/// A button for each kind in the list under the shield, and the one that shows all of them.
+pub const RIGHT: u32 = 0x7600_0000
+pub const RIGHTS_MORE: u32 = RIGHT + 100
+pub fn is_right(id: u32) -> bool { id >= RIGHT && id < 0x7700_0000 }
