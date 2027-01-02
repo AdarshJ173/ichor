@@ -63,6 +63,7 @@ pub fn build() needs { gtkweb.Sys } {
                         <child><object class='GtkLabel' id='n${shell.ids.TODO_ADD_DAY}'><property name='visible'>0</property><property name='valign'>center</property><style><class name='chip'/></style></object></child>
                         <child><object class='GtkImage' id='n${shell.ids.TODO_ADD_FLAG}'><property name='visible'>0</property><property name='icon-name'>ic-flag</property><property name='tooltip-text'>Important</property><style><class name='flag'/></style></object></child>
                         <child><object class='GtkImage' id='n${shell.ids.TODO_ADD_RUSH}'><property name='visible'>0</property><property name='icon-name'>ic-zap</property><property name='tooltip-text'>Urgent</property><style><class name='rush'/></style></object></child>
+                        <child><object class='GtkButton' id='n${shell.ids.TODO_HAND}'><property name='icon-name'>ic-droplet</property><property name='valign'>center</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Let Ichor do it</property><style><class name='remind'/><class name='hand'/></style></object></child>
                         <child><object class='GtkButton' id='n${shell.ids.TODO_BELL}'><property name='icon-name'>ic-bell</property><property name='valign'>center</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Set a reminder</property><style><class name='remind'/></style></object></child>
                       </object>
                     </child>
@@ -230,6 +231,10 @@ priv fn add(number: u32) needs { gtkweb.Sys } {
             <style><class name='task'/></style>
             <child><object class='GtkCheckButton' id='n${n + shell.ids.TASK_TICK}'><property name='valign'>start</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Done</property><style><class name='tick'/></style></object></child>
             <child>
+             <object class='GtkBox'>
+              <property name='orientation'>vertical</property>
+              <property name='hexpand'>1</property>
+              <child>
               <object class='GtkBox' id='n${n + shell.ids.TASK_BODY}'>
                 <property name='hexpand'>1</property>
                 <child>
@@ -252,6 +257,22 @@ priv fn add(number: u32) needs { gtkweb.Sys } {
                   </object>
                 </child>
               </object>
+              </child>
+              <child>
+                <object class='GtkButton' id='n${n + shell.ids.TASK_SAY}'>
+                  <property name='visible'>0</property>
+                  <property name='focus-on-click'>0</property>
+                  <style><class name='say'/></style>
+                  <child>
+                    <object class='GtkBox'>
+                      <property name='spacing'>7</property>
+                      <child><object class='GtkImage'><property name='icon-name'>ic-droplet</property><property name='valign'>start</property></object></child>
+                      <child><object class='GtkLabel' id='n${n + shell.ids.TASK_TOLD}'><property name='xalign'>0</property><property name='hexpand'>1</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><property name='width-chars'>4</property></object></child>
+                    </object>
+                  </child>
+                </object>
+              </child>
+             </object>
             </child>
             <child><object class='GtkButton' id='n${n + shell.ids.TASK_BELL}'><property name='icon-name'>ic-bell</property><property name='valign'>start</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Set or change reminder</property><style><class name='shut'/><class name='remind'/></style></object></child>
             <child><object class='GtkButton' id='n${n + shell.ids.TASK_MORE}'><property name='icon-name'>ic-ellipsis</property><property name='valign'>start</property><property name='focus-on-click'>0</property><property name='tooltip-text'>Day, marks and more</property><style><class name='shut'/></style></object></child>
@@ -264,7 +285,7 @@ priv fn add(number: u32) needs { gtkweb.Sys } {
 }
 
 pub fn remove(number: u32) needs { gtkweb.Sys } {
-    for part in 0..shell.ids.TASK_BELL + 1 { gtkweb.Sys.drop_object(shell.ids.task(number, part)) }
+    for part in 0..shell.ids.TASK_TOLD + 1 { gtkweb.Sys.drop_object(shell.ids.task(number, part)) }
 }
 
 /// Everything on a card. What its place says already is not said twice.
@@ -273,7 +294,8 @@ pub fn draw(t: core.todo.Task, view: u32, today: i64) needs { gtkweb.Sys } {
     if gtkweb.Sys.exists(n) == 0 { return }
     let done = t.stage == core.todo.DONE
     let timed = t.alarm > 0 && !done
-    let day = timed || (t.due > 0 && !done && !(view == core.todo.LIST && t.due == today))
+    let again = t.every > 0 && !done
+    let day = timed || again || (t.due > 0 && !done && !(view == core.todo.LIST && t.due == today))
     show(n + shell.ids.TASK_BELL, !done)
     class(n + shell.ids.TASK_BELL, "scheduled", timed)
     let flag = t.important && !done && view != core.todo.MATRIX
@@ -282,15 +304,29 @@ pub fn draw(t: core.todo.Task, view: u32, today: i64) needs { gtkweb.Sys } {
     gtkweb.Sys.text(n + shell.ids.TASK_TEXT, t.text)
     gtkweb.Sys.check(n + shell.ids.TASK_TICK, if done { 1 } else { 0 })
     gtkweb.Sys.set(n + shell.ids.TASK_BODY, "orientation", if view == core.todo.LIST { 0 } else { 1 })
-    if day { gtkweb.Sys.text(n + shell.ids.TASK_DAY, if timed { shell.alarm_text(t.alarm, today) } else { core.todo.day_text(t.due, today) }) }
-    class(n + shell.ids.TASK_DAY, "late", t.due < today)
+    if day { gtkweb.Sys.text(n + shell.ids.TASK_DAY, if again { "${core.todo.every_text(t.every)}${if timed { "  ·  ${core.reminders.clock(gtkweb.Sys.local_minutes(t.alarm) % 1440)}" } else { "" }}" } else if timed { shell.alarm_text(t.alarm, today) } else { core.todo.day_text(t.due, today) }) }
+    class(n + shell.ids.TASK_DAY, "late", t.due > 0 && t.due < today)
     class(n + shell.ids.TASK_DAY, "now", t.due == today)
+    show(n + shell.ids.TASK_SAY, t.ichor || !t.said.is_empty())
+    gtkweb.Sys.text(n + shell.ids.TASK_TOLD, told(t, today))
+    class(n + shell.ids.TASK_SAY, "works", t.how == core.todo.WORKS)
+    class(n + shell.ids.TASK_SAY, "asks", t.how == core.todo.ASKS)
+    gtkweb.Sys.hint(n + shell.ids.TASK_SAY, if t.how == core.todo.ASKS { "Answer" } else if t.how == core.todo.WORKS { "Watch" } else { core.address.site_of(t.from) })
     class(n, "done", done)
     show(n + shell.ids.TASK_DAY, day)
     show(n + shell.ids.TASK_FLAG, flag)
     show(n + shell.ids.TASK_RUSH, rush)
     show(n + shell.ids.TASK_STAGE, doing)
     show(n + shell.ids.TASK_CHIPS, day || flag || rush || doing)
+}
+
+/// What Ichor says about a task of its own.
+priv fn told(t: core.todo.Task, today: i64) -> str {
+    if t.how == core.todo.WORKS { return "Working on it" }
+    if t.how == core.todo.ASKS { return "Waits for you  ·  ${t.said}" }
+    if t.ran == 0 { return "Ichor does this" }
+    let when = if t.ran / 1440 == today { core.reminders.clock(t.ran % 1440) } else { core.todo.day_text(t.ran / 1440, today) }
+    "$when${if t.how == core.todo.FAILED { "  ·  Not finished" } else { "" }}  ·  ${t.said}"
 }
 
 /// Swaps the text of a card for an entry, or back. The entry only exists that long: it is the heaviest part of a card.
@@ -337,12 +373,14 @@ pub fn turn(view: u32) needs { gtkweb.Sys } {
 
 /// What the line for new tasks has understood so far, and where the task will go.
 pub fn understood(d: core.todo.Draft, today: i64) needs { gtkweb.Sys } {
-    if d.alarm > 0 { gtkweb.Sys.text(shell.ids.TODO_ADD_DAY, shell.alarm_text(d.alarm, today)) }
+    if d.every > 0 { gtkweb.Sys.text(shell.ids.TODO_ADD_DAY, shell.marks_of(core.todo.Draft { text: "", every: d.every, alarm: d.alarm, minute: d.minute }, today)) }
+    else if d.alarm > 0 { gtkweb.Sys.text(shell.ids.TODO_ADD_DAY, shell.alarm_text(d.alarm, today)) }
     else if d.alarm < 0 { gtkweb.Sys.text(shell.ids.TODO_ADD_DAY, "Choose a future time") }
     else if d.due > 0 { gtkweb.Sys.text(shell.ids.TODO_ADD_DAY, core.todo.day_text(d.due, today)) }
+    else if d.ichor { gtkweb.Sys.text(shell.ids.TODO_ADD_DAY, "Now") }
     class(shell.ids.TODO_BELL, "scheduled", d.alarm > 0)
     class(shell.ids.TODO_ADD_DAY, "late", d.alarm < 0)
-    show(shell.ids.TODO_ADD_DAY, d.due > 0 || d.alarm != 0)
+    show(shell.ids.TODO_ADD_DAY, d.due > 0 || d.alarm != 0 || d.every > 0 || d.ichor)
     show(shell.ids.TODO_ADD_FLAG, d.important)
     show(shell.ids.TODO_ADD_RUSH, d.urgent)
 }

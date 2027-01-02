@@ -139,7 +139,24 @@ if __name__ == "__main__":
         assert not windows() and worker.poll() is None
         assert (home / "reminders.json").stat().st_mode & 0o077 == 0
         assert "Review the project notes" not in (home / "reminders.json").read_text()
-        print("Closed and open delivery, exact centering, concurrent reminders, snooze, done, deletion and restart passed")
+        # One that comes back every day, missed for three days: told once for all of them, then again at its time today.
+        now = int(time.time())
+        daily = {"id": 1, "text": "Water the plants", "every": 127, "alarm": now + 6 - 3 * 86400, "ticket": 71}
+        # A task of Ichor's own is no alarm, only what came of it is news. Once.
+        own = {"id": 2, "text": "Look at the weather", "ichor": True, "every": 127, "alarm": now - 50, "ticket": 72}
+        (home / "todo.json").write_text(json.dumps({"tasks": [daily, own]}))
+        click("done")
+        assert time.time() < now + 6
+        time.sleep(max(0, now + 5 - time.time()))
+        assert not windows()
+        click("close")
+        assert time.time() >= now + 6
+        own |= {"said": "It rains until noon.", "how": 1, "told": int(time.time())}
+        (home / "todo.json").write_text(json.dumps({"tasks": [daily, own]}))
+        click("close", "island-result")
+        time.sleep(1)
+        assert not windows() and action(72, "shown") == own["told"]
+        print("Closed and open delivery, exact centering, concurrent reminders, snooze, done, deletion, restart, every day and results passed")
     finally:
         worker.terminate()
         worker.wait(4)

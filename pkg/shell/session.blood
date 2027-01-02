@@ -72,6 +72,7 @@ pub fn Browser.start(mut b: Browser, args: Vec<str>, skip: u64) -> bool needs { 
     if show is .Some(at) { b.show(at) }
     gtkweb.Sys.window_present(shell.ids.WINDOW)
     if b.shown == 0 { b.nothing() }
+    b.jobs_first()
     true
 }
 

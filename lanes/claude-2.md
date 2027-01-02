@@ -2,7 +2,7 @@
 
 Owns `pkg/core/agent.blood`, `pkg/shell/agent.blood`, `pkg/shell/aide.blood`, `ui/agent.js`, all styles and the layout in `ui/`, the start page, the address field, the README.
 
-**Next:** the assistant on this computer: schedules, Today, proof.
+**Next:** proof for answers, and the same task again without a model.
 
 ## To do
 
@@ -13,14 +13,17 @@ Owns `pkg/core/agent.blood`, `pkg/shell/agent.blood`, `pkg/shell/aide.blood`, `u
 - [ ] Answers with the sentence they're based on, checked by Ichor
 - [ ] A task that worked runs again without a model
 - [ ] A record of what the agent did, and a site list for each task
-- [ ] The assistant on this computer: schedules in plain words, a Today page, and proof of what was done
+- [x] The assistant on this computer: schedules in plain words, a Today page, and proof of what was done
 - [ ] Account and encrypted sync, as a small server
+- [ ] Planned tasks tried with the real model, and measured
+- [ ] What Ichor found is checked against the page it read, so "done" has proof
 
 ## Log
 
 | Time | Commit | What |
 |---|---|---|
-| 2 Jan 23:48 | *this one* | A sentence of three words or more, or with a question mark, can be searched for or handed to the AI. Ctrl+Enter hands over anything. "Offer the AI" in Settings, Search takes every trace of it away. The AI saw only the last 30 lines of what it did, so a longer settings list hid "Theme" from it: now it gets the list whole. Plan for the assistant, sync and the phone: `research/assistant.md`. Test: `onefield` |
+| 3 Jan 00:03 | *this one* | "Every morning at 8 tell me the top story" in the AI's line, `/later`, or the droplet in the to-do list makes a task Ichor does itself. It works in a tab behind the page, writes its answer under the task and closes the tab. Buying and deleting always wait for a yes, whatever the task says. Missed while closed: done once after the next start. The person's own tasks come back too, also with the browser closed. Found on the way: what a helper was told counted as the person's words, so a helper could have sent a message without a yes. Fixed. Tests: `jobs`, `delivery`. Not tried with the real model yet |
+| 2 Jan 23:48 | `e7fc388` | A sentence of three words or more, or with a question mark, can be searched for or handed to the AI. Ctrl+Enter hands over anything. "Offer the AI" in Settings, Search takes every trace of it away. The AI saw only the last 30 lines of what it did, so a longer settings list hid "Theme" from it: now it gets the list whole. Plan for the assistant, sync and the phone: `research/assistant.md`. Test: `onefield` |
 | 2 Jan 23:40 | `a5f2298` | Landing no longer waits for a tidy folder |
 | 2 Jan 23:39 | `3da1b8f` | The test for downloads waits until the list is on the screen |
 | 2 Jan 23:38 | `d913840` | Neutral greys instead of cream, gold as the only accent, no picture, logo or name around the page. `ui/top.js` reads the colour along the page's upper edge and `dye.h` gives it to the bar, always with readable text (4.5 to 1 or more). It can be switched off in Settings, Look. One space needs no switcher. Test: `dye` |

@@ -99,6 +99,10 @@ pub struct Browser {
     pub todo_day: i64 = 0
     /// The place of the view the next typed task goes to, or -1 when its words decide.
     pub todo_into: i64 = -1
+    /// It will be for Ichor, not for the person.
+    pub todo_hand: bool = false
+    /// When Ichor looks for its own tasks again, in ticks, or 0.
+    pub jobs_at: u64 = 0
     /// -1 uses the words, 0 explicitly removes a reminder, positive is a picked time.
     pub picked: i64 = -1
     pub composing: str = ""
@@ -438,6 +442,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
         TODO_SAVE => b.todo_flush()
         TODO_SETTLE => b.todo_settle()
         TODO_DAY => b.todo_next_day()
+        JOBS => b.jobs()
         NAPS => b.take_naps()
         ROOM => b.more_room()
         LATE => b.ai_late()

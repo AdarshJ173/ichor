@@ -207,6 +207,8 @@ pub const TODO_EMPTY: u32 = 0x3000_0012
 pub const TODO_SAID: u32 = 0x3000_0013
 pub const TODO_OPEN: u32 = 0x3000_0014
 pub const TODO_BELL: u32 = 0x3000_0015
+/// The next one typed is for Ichor.
+pub const TODO_HAND: u32 = 0x3000_0016
 
 /// Every view has up to four places: the box its tasks are in, what surrounds that, how many there are, and a plus.
 pub const PLACE: u32 = 0x3000_0040
@@ -231,6 +233,9 @@ pub const TASK_STAGE: u32 = 10
 pub const TASK_MORE: u32 = 11
 pub const TASK_GONE: u32 = 12
 pub const TASK_BELL: u32 = 13
+/// What Ichor has to say about it, and the words of that.
+pub const TASK_SAY: u32 = 14
+pub const TASK_TOLD: u32 = 15
 
 pub fn task(number: u32, part: u32) -> u32 { TODO_BASE + number * TAB_BLOCK + part }
 pub fn is_todo(id: u32) -> bool { id >= TODO_BASE && id < HITS }

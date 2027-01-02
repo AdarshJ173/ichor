@@ -156,3 +156,53 @@ test "reminder tickets survive reordering and loading but completing cancels the
     saved.tasks[0].advance(core.todo.DONE, 200)
     assert saved.tasks[0].alarm == 0 && saved.tasks[0].ticket == 0
 }
+
+priv fn again(text: str) -> str {
+    let d = core.todo.read(text, TODAY)
+    "${d.text}|${core.todo.every_text(d.every)}|${d.minute}"
+}
+
+test "some tasks come back" {
+    assert again("water the plants every monday at 9:00") == "water the plants|Every Monday|540"
+    assert again("water the plants at 9:00 every monday") == "water the plants|Every Monday|540"
+    assert again("stretch every day") == "stretch|Every day|-1" && again("stretch daily at 8 am") == "stretch|Every day|480"
+    assert again("stand up every weekday at 10:30") == "stand up|Weekdays|630"
+    assert again("run every Monday, Wednesday and Friday") == "run|Mon, Wed, Fri|-1" && again("choir on Thursdays at 7 pm") == "choir|Every Thursday|1140"
+    // The part of the day is a time of its own, and settles which half a bare hour is in.
+    assert again("tell me the news every morning") == "tell me the news|Every day|480"
+    assert again("read at 8 every evening") == "read|Every day|1200" && again("read every morning at 7") == "read|Every day|420"
+    assert core.todo.falls(core.todo.WEEKDAYS, TODAY) && !core.todo.falls(core.todo.WEEKENDS, TODAY) && core.todo.falls(4, TODAY)
+    for text in ["look at every page", "the last of every", "buy milk and"] { assert core.todo.read(text, TODAY) == (core.todo.Draft { text: text.clone() }) }
+    assert core.todo.read("pay rent on monday", TODAY).every == 0
+}
+
+test "what Ichor should do says when first, or last" {
+    let a = core.todo.plan("Every morning at 7:30, tell me what is due tomorrow", TODAY)
+    assert a.text == "tell me what is due tomorrow" && a.every == core.todo.DAILY && a.minute == 450 && a.due == 0
+    let b = core.todo.plan("tomorrow at 8:00 check whether the shop is open", TODAY)
+    assert b.text == "check whether the shop is open" && b.due == TODAY + 1 && b.minute == 480
+    let c = core.todo.plan("tell me the top story every weekday at 9:00", TODAY)
+    assert c.text == "tell me the top story" && c.every == core.todo.WEEKDAYS && c.minute == 540
+    let d = core.todo.plan("every monday: list new jobs at 9:00", TODAY)
+    assert d.text == "list new jobs" && d.every == 2 && d.minute == 540
+    assert core.todo.plan("in 10 minutes look at the score", TODAY).delay == 600
+    assert core.todo.plan("close all tabs", TODAY) == (core.todo.Draft { text: "close all tabs" })
+    for text in ["every day at 8 tell me the weather", "check the price of rye daily", "Every friday list what is new"] { assert core.todo.standing(text, TODAY) }
+    for text in ["what runs every day at 8:00?", "every day is a gift", "what is on tomorrow", "call Sam at 9:00"] { assert !core.todo.standing(text, TODAY) }
+}
+
+test "what Ichor found out today stays with today" {
+    let s = core.todo.Shape {}
+    let id = s.add(core.todo.Draft { text: "news", every: core.todo.DAILY, ichor: true, due: TODAY + 1, alarm: 1_800_000_012, ticket: 7 }, 5)
+    assert s.members(core.todo.LIST, 1, TODAY) == [id]
+    s.tasks[0].ran = TODAY * 1440 + 480
+    s.tasks[0].how = core.todo.FINE
+    s.tasks[0].said = "Rye is cheaper"
+    assert s.members(core.todo.LIST, 0, TODAY) == [id] && s.members(core.todo.LIST, 1, TODAY + 1).is_empty()
+    let back = core.todo.decode(std.json.encode(s)) ?? core.todo.Shape {}
+    assert back.tasks[0].said == "Rye is cheaper" && back.tasks[0].every == core.todo.DAILY && back.tasks[0].ichor && back.tasks[0].ticket == 7
+    // Work that was under way when Ichor closed isn't finished, and nobody says it is.
+    s.tasks[0].how = core.todo.WORKS
+    let cut = core.todo.decode(std.json.encode(s)) ?? core.todo.Shape {}
+    assert cut.tasks[0].how == core.todo.FAILED && cut.tasks[0].said.contains("closed")
+}

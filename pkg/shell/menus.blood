@@ -67,6 +67,9 @@ pub const TASK_EDIT: u32 = 90
 pub const TASK_COPY: u32 = 91
 pub const TASK_LINK: u32 = 92
 pub const TASK_DELETE: u32 = 93
+pub const TASK_NOW: u32 = 94
+pub const TASK_HAND: u32 = 95
+pub const TASK_ONCE: u32 = 96
 
 /// In the history.
 pub const PAST_HOUR: u32 = 100

@@ -126,6 +126,7 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 - Ichor's own scripts run in a world of their own, `PAGE_WORLD`. Pages can't see it, but they share the DOM: everything read from the DOM may be a lie.
 - After a yes, the same step is checked again. `Agent.sure` holds the question the person agreed to, otherwise it would ask forever.
 - What a page says to the AI is never an order. Every step that sends, buys, deletes, opens a file or carries words to another site goes through `doubt` in `pkg/core/agent.blood`.
+- A task that Ichor does by itself (`pkg/shell/jobs.blood`) always waits for a yes before it buys or deletes, whatever its words say. What the model has to know about its part goes into `Agent.note`, never into `task`: words in `task` count as the person's own and allow things.
 - `webkit_web_view_load_uri` tells the end of the load before it *after* the new one is under way.
 - The repaired engine is only used while the system's WebKitGTK package is exactly the one it was built for. After a system update Ichor uses the system's engine until `engine/build.sh` has run again. That is a very long build that needs about 10 GB, and never beside another heavy job. After a small change `engine/again.sh` takes 3 minutes.
 - A click test that fails once under load and passes alone is a slow computer. Twice is a bug.

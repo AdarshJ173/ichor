@@ -98,3 +98,12 @@ window.ichor popover.reminder > contents { background: var(--surface); color: va
 window.ichor popover.reminder button { border-radius: 10px; padding: 4px 9px; }
 window.ichor popover.reminder calendar { border: none; background: none; }
 window.ichor popover.reminder calendar button { padding: 0; }
+
+/* What Ichor says about a task of its own. */
+window.ichor .todo-add button.hand { margin-left: 0; }
+window.ichor .task button.say { min-height: 0; margin: -3px 6px 7px 0; padding: 2px 6px; border: none; border-radius: 7px; background: none; box-shadow: none; color: var(--dim); font-weight: 400; font-size: 13px; }
+window.ichor .task button.say:hover { background: var(--hover); color: var(--ink); }
+window.ichor .task button.say image { -gtk-icon-size: 13px; margin-top: 3px; color: var(--accent-color); }
+window.ichor .task button.say.asks { color: var(--accent-color); }
+window.ichor .task button.say.works image { animation: at-work 1.6s ease-in-out infinite; }
+window.ichor .cards > .task button.say { margin: -4px 0 8px; }

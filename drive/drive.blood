@@ -201,7 +201,7 @@ priv fn state(b: shell.Browser, marks: Marks) -> State needs { gtkweb.Sys } {
     } for t in b.tabs]
     let spaces = [SpaceState { id: s.id, name: s.name.clone(), icon: s.icon.clone(), tint: s.tint, folded: s.folded, apart: s.apart } for s in b.spaces]
     let files = [FileState { number: d.number, name: d.file.name.clone(), path: d.file.path.clone(), url: d.file.url.clone(), site: d.file.site.clone(), state: d.file.state, size: d.file.size, got: d.got, note: d.note(), there: d.there, ephemeral: d.ephemeral, lanes: d.plan.parts.len(), good: d.plan.good, most: d.plan.most, ours: d.planned } for d in b.files]
-    let tasks = [core.todo.Task { id: t.id, text: t.text.clone(), stage: t.stage, important: t.important, urgent: t.urgent, due: t.due, alarm: t.alarm, ticket: t.ticket, made: t.made, done: t.done } for t in b.todo.tasks]
+    let tasks = [t.clone() for t in b.todo.tasks]
     let hits = [HitState { title: h.title.clone(), more: h.more.clone(), note: h.note.clone(), line: h.line.clone() } for h in b.hits]
     let options = ["${it.key}".replace("Key.", "") for it in b.pane.items]
     let ai = [AiState { tab: a.tab, mood: "${a.mood}".replace("Mood.", "").clone(), said: a.said.clone(), doing: a.doing.clone(), done: a.done.clone(), steps: a.steps, cost: a.cost, ticket: a.ticket } for a in b.agents]

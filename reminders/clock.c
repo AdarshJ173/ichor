@@ -220,6 +220,25 @@ static void present(void) {
     system_banner();
 }
 
+// A task that comes back: its latest time nobody was told about, or else its next one. Days missed are not told one by one.
+static gint64 occurrence(gint64 first, gint64 every, gint64 shown) {
+    g_autoptr(GDateTime) base = g_date_time_new_from_unix_local(first);
+    gint64 here = now(), last = 0;
+    if (!base) return 0;
+    int from = CLAMP((shown - first) / 86400 - 1, 0, 100000);
+    for (int i = from; i < from + 800; i++) {
+        g_autoptr(GDateTime) day = g_date_time_add_days(base, i);
+        if (!day) break;
+        // GLib counts from Monday, 1, to Sunday, 7.
+        if (!(every >> g_date_time_get_day_of_week(day) % 7 & 1)) continue;
+        gint64 stamp = g_date_time_to_unix(day);
+        if (stamp <= shown) continue;
+        if (stamp > here) return last ? last : stamp;
+        last = stamp;
+    }
+    return last;
+}
+
 static gboolean quiet(void) {
     return locked || style == 2 || (notifications && !g_settings_get_boolean(notifications, "show-banners"));
 }
@@ -245,14 +264,18 @@ static void scan(void) {
         JsonNode *node = json_array_get_element(tasks, i);
         if (!JSON_NODE_HOLDS_OBJECT(node)) continue;
         JsonObject *t = json_node_get_object(node);
-        gint64 stamp = number(t, "alarm"), ticket = number(t, "ticket");
+        gint64 stamp = number(t, "alarm"), ticket = number(t, "ticket"), every = number(t, "every");
+        // What Ichor does by itself is no alarm. What came of it is told, when its window was not in front.
+        gboolean own = json_object_get_boolean_member_with_default(t, "ichor", FALSE);
+        if (own) stamp = number(t, "told");
         if (number(t, "stage") == 2 || stamp <= 0 || stamp >= 253402300800LL || ticket < 1) continue;
-        const char *title = json_object_get_string_member_with_default(t, "text", NULL);
+        const char *title = json_object_get_string_member_with_default(t, own ? "said" : "text", NULL);
         if (!title || !*title) continue;
         Receipt *r = receipt(ticket);
         r->present = TRUE;
-        if (r->done) continue;
-        stamp = MAX(stamp, r->until);
+        if (r->done && !every) continue;
+        if (every && !own) stamp = r->until > r->shown ? r->until : occurrence(stamp, every & 127, r->shown);
+        else stamp = MAX(stamp, r->until);
         if (stamp <= r->shown || stamp >= 253402300800LL) continue;
         if (ticket == showing.ticket && stamp == showing.time && !strncmp(title, showing.text, strlen(showing.text))) valid = TRUE;
         if (next == 0 || stamp < next) { next = stamp; id = ticket; text = title; }

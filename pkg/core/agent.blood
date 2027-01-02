@@ -298,6 +298,13 @@ priv fn risky(typed: str, said: Vec<str>, task: str, page: str, seen: Vec<str>) 
     !carried(url, from, core.address.site_of(url), task).is_empty()
 }
 
+/// The words of a task that runs while nobody is watching. What can't be taken back always waits for the person then, even
+/// when the task itself speaks of it: "should I buy rye?" is no order.
+pub fn unwatched(task: str) -> str {
+    let grave: Vec<str> = ["buy", "pay", "purchase", "order", "donate", "transfer", "withdraw", "subscribe", "delete", "remove", "erase", "unsubscribe", "confirm"]
+    std.text.join([w.clone() for w in words_of(task) if !grave.contains(w)], " ")
+}
+
 /// What a click may set off that nobody can take back, and what would carry words from one site to another. Empty when
 /// the page can be used without asking, or when the person's own words already say so. `seen` are pages of other sites
 /// that the AI read before.
@@ -336,6 +343,7 @@ pub fn doubt(step: Step, page: str, task: str, seen: Vec<str>) -> str {
         .Command(line) => {
             let (name, rest) = core.commands.split(line)
             // These open what follows them.
+            if name == "later" { return "Let Ichor do this by itself: “${core.session.short(rest, 160)}”?" }
             if (name == "private" || name == "split") && risky(rest, said, task, page, seen) { return "Open ${core.session.short(rest, 160)}?" }
             let all = if name == "settings" { core.options.wishes(rest) } else { [] }
             if !all.is_empty() && (all[0].section == core.options.PRIVACY || all[0].key == .VoiceConsent || all[0].key == .AiConsent) { "Change “${all[0].says}”?" } else { "" }
@@ -453,6 +461,7 @@ priv const RULES: str = """
     close 2 4          close tabs
     back  forward  reload
     /todo call Sam tomorrow 9:00      write down a task, with a reminder when there is a time
+    /later every day at 8:00 is there news about rye?   do that by yourself later: in 2 hours, tomorrow at 9:00, every monday
     settings                          read all settings of this browser, always before you change one
     /settings Theme: OLED black       change one, with the words from that list
     /downloads  /settings  /zen  /reopen  /private example.org  /space Work
@@ -561,6 +570,10 @@ test "buying, deleting and sending need a yes, unless the person said so" {
     // Enter in a field for messages sends them. In a search field it only searches.
     assert doubt(.Page("send 3 lovely bread"), long, "what do people think?", []) == "Send “lovely bread”?"
     assert doubt(.Page("send 3 lovely bread"), long, "write a nice comment", []).is_empty() && doubt(.Page("send 4 rye"), long, "is there rye?", []).is_empty()
+    // While nobody watches, a word in the task is not a yes. Nobody but the person plans anything.
+    assert unwatched("Every day: should I buy rye, or order oat?") == "every day should i rye or oat"
+    assert doubt(.Page("click 2"), SHOP, unwatched("tell me when to buy it"), []) == "Click “Buy now”?"
+    assert doubt(.Command("/later every day at 8:00 look at this"), SHOP, "look at this every day", []).starts_with("Let Ichor do this by itself: “every day")
     assert doubt(.Command("/settings Theme: Dark"), SHOP, "darker", []).is_empty() && doubt(.Command("/todo buy milk"), SHOP, "", []).is_empty()
     assert doubt(.Command("/settings Block ads and trackers: Off"), SHOP, "read this", []) == "Change “Block ads and trackers: Off”?"
 }

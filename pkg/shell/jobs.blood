@@ -1,0 +1,248 @@
+/// What Ichor does by itself: the tasks of the list that belong to it and not to the person, each at its time.
+/// Nothing happens here that nobody wrote down, and nothing while Ichor is closed. What was missed is done once, soon
+/// after the next start.
+namespace shell
+
+pub const JOBS: u32 = 24
+/// The first look comes when the window has settled.
+priv const FIRST_MS: u64 = 3000
+/// A computer that slept is never further behind than this.
+priv const LONGEST: i64 = 60
+/// An AI with a task of the list has no tab until it goes somewhere. Until then it goes by this and the task's number.
+pub const JOB_TAB: u32 = 0x00F0_0000
+priv const AT_ONCE: u64 = 2
+/// When somebody names a day and no time.
+priv const MORNING: i64 = 540
+
+/// The next time something comes back after this moment. A minute that a clock change leaves out is skipped that day.
+pub fn next_time(every: u32, minute: i64, after: i64) -> i64 needs { gtkweb.Sys } {
+    let day = gtkweb.Sys.local_minutes(after) / 1440
+    for d in 0i64..9 {
+        if !core.todo.falls(every, day + d) { continue }
+        let at = gtkweb.Sys.at_time(day + d, minute)
+        if at > after { return at }
+    }
+    0
+}
+
+/// Sets a task that comes back to its next time.
+priv fn Browser.roll(mut b: Browser, i: u64) needs { gtkweb.Sys } {
+    let (every, alarm) = (b.todo.tasks[i].every, b.todo.tasks[i].alarm)
+    let today = gtkweb.Sys.today()
+    if alarm > 0 {
+        let next = next_time(every, gtkweb.Sys.local_minutes(alarm) % 1440, std.num.max(alarm, gtkweb.Sys.now()))
+        b.todo.tasks[i].alarm = next
+        b.todo.tasks[i].due = if next > 0 { gtkweb.Sys.local_minutes(next) / 1440 } else { today }
+        // What the notifier remembers about its own ones goes on: it told their last result already.
+        if !b.todo.tasks[i].ichor { b.todo.tasks[i].ticket = gtkweb.Sys.ticket() }
+        return
+    }
+    let day = std.num.max(today, b.todo.tasks[i].due) + 1
+    while !core.todo.falls(every, day) { day += 1 }
+    b.todo.tasks[i].due = day
+}
+
+/// Tasks that come back and were ticked off are open again, for the next time.
+pub fn Browser.comebacks(mut b: Browser) needs { gtkweb.Sys } {
+    for i in 0..b.todo.tasks.len() {
+        if b.todo.tasks[i].every == 0 || b.todo.tasks[i].stage != core.todo.DONE { continue }
+        b.todo.tasks[i].advance(core.todo.OPEN, gtkweb.Sys.now())
+        b.roll(i)
+        b.todo_redraw(b.todo.tasks[i].id)
+    }
+}
+
+// ---------------------------------------------------------------- when
+
+/// Looks for work in so many milliseconds, unless it will already look before that.
+priv fn Browser.jobs_in(mut b: Browser, ms: u64) needs { gtkweb.Sys } {
+    let at = gtkweb.Sys.ticks() + ms
+    if b.private_window || !b.prefs.ai || (b.jobs_at != 0 && b.jobs_at <= at) { return }
+    b.jobs_at = at
+    gtkweb.Sys.timer(JOBS, ms.to_u32())
+}
+
+pub fn Browser.jobs_first(mut b: Browser) needs { gtkweb.Sys } { b.jobs_in(FIRST_MS) }
+
+/// Something about the tasks has changed.
+pub fn Browser.jobs_soon(mut b: Browser) needs { gtkweb.Sys } {
+    for t in b.todo.tasks { if t.ichor && t.alarm > 0 && t.stage != core.todo.DONE { b.jobs_in(40); return } }
+}
+
+pub fn Browser.jobs(mut b: Browser) needs { gtkweb.Sys } {
+    // Another look was asked for since, and comes later or came already.
+    if b.jobs_at == 0 || gtkweb.Sys.ticks() + 20 < b.jobs_at { return }
+    b.jobs_at = 0
+    if !b.prefs.ai { return }
+    if !b.todo_read {
+        if !read_profile(5).contains("\"ichor\":true") { return }
+        b.todo_load()
+    }
+    // The person hasn't said yet that an AI may do anything at all.
+    if !b.prefs.ai_consent { return }
+    let busy: u64 = 0
+    for a in b.agents { if a.job != 0 && a.mood != .Over && a.mood != .Asking && a.mood != .Doubting { busy += 1 } }
+    let now = gtkweb.Sys.now()
+    let due: Vec<u32> = []
+    let next: i64 = 0
+    for t in b.todo.tasks {
+        if !t.ichor || t.alarm == 0 || t.stage == core.todo.DONE || b.job_of(t.id).is_some() { continue }
+        if t.alarm > now { if next == 0 || t.alarm < next { next = t.alarm } } else if busy + due.len() < AT_ONCE { due.push(t.id) }
+    }
+    for id in due { b.job_begin(id) }
+    if next > 0 { b.jobs_in((std.num.min(next - now, LONGEST) * 1000).to_u64()) }
+}
+
+// ---------------------------------------------------------------- doing it
+
+/// Who works on this task.
+pub fn Browser.job_of(b: Browser, number: u32) -> Option<u64> {
+    for i in 0..b.agents.len() { if b.agents[i].job == number { return .Some(i) } }
+    .None
+}
+
+priv fn Browser.job_begin(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+    let .Some(i) = b.todo.find(number) else { return }
+    let earlier: Vec<str> = []
+    if b.todo.tasks[i].how == core.todo.FINE { earlier.push("you, the last time: ${core.session.short(b.todo.tasks[i].said, 600)}") }
+    if b.todo.tasks[i].every > 0 && b.todo.tasks[i].alarm <= gtkweb.Sys.now() { b.roll(i) } else if b.todo.tasks[i].every == 0 { b.todo.tasks[i].alarm = 0 }
+    b.todo.tasks[i].how = core.todo.WORKS
+    let note = "You do this by yourself at the time it was planned for. Nobody is watching. Today is ${core.todo.full_day(gtkweb.Sys.today())}. Use go, not open, unless a page should stay open for the person. End with say: what you found or did, in one to three short sentences, then done."
+    b.agents.push(Agent { tab: JOB_TAB + number, job: number, task: b.todo.tasks[i].text.clone(), note, earlier, since: gtkweb.Sys.ticks(), doing: "Starting" })
+    b.todo_redraw(number)
+    b.ai_look(b.agents.len() - 1, "")
+}
+
+/// The person wants it now, whatever its time is.
+pub fn Browser.job_now(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+    if b.job_of(number).is_some() || !b.may_ai() { return }
+    b.job_begin(number)
+}
+
+/// Whether the AI may do anything at all. Asks the person if they were never asked.
+pub fn Browser.may_ai(mut b: Browser) -> bool needs { gtkweb.Sys } {
+    if !b.prefs.ai_consent { b.ai_ask_consent("") }
+    b.prefs.ai_consent
+}
+
+/// It can't go on without the person: an answer, or a yes.
+pub fn Browser.job_waits(mut b: Browser, i: u64, question: str) needs { gtkweb.Sys } {
+    if b.agents[i].job == 0 { return }
+    // Without a page there is nothing to show with the question.
+    if b.index_of(b.agents[i].tab).is_none() { b.ai_rest(i, "This needs you: $question"); return }
+    b.job_told(b.agents[i].job, core.todo.ASKS, question, "")
+}
+
+/// It goes on.
+pub fn Browser.job_goes(mut b: Browser, i: u64) needs { gtkweb.Sys } {
+    if b.todo.find(b.agents[i].job) is .Some(k) { b.todo.tasks[k].how = core.todo.WORKS; b.todo.tasks[k].told = 0; b.todo_redraw(b.agents[i].job) }
+}
+
+/// Its work is over, one way or the other.
+pub fn Browser.job_over(mut b: Browser, i: u64, said: str) needs { gtkweb.Sys } {
+    let job = b.agents[i].job
+    let how = if b.agents[i].fine { core.todo.FINE } else { core.todo.FAILED }
+    let from = core.agent.place(b.agents[i].page)
+    if from.is_empty() && !b.agents[i].seen.is_empty() { from = core.agent.place(b.agents[i].seen[b.agents[i].seen.len() - 1]) }
+    b.job_drop(job)
+    b.job_told(job, how, said, from)
+}
+
+/// Nobody needs it any more. The tabs it made for itself go too, unless the person looks at one.
+pub fn Browser.job_drop(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+    let .Some(i) = b.job_of(number) else { return }
+    let key = b.agents[i].tab
+    let mine = [k for k in b.agents[i].mine]
+    let _none = b.ai_ticket(i)
+    b.ai_dismiss(key)
+    let .Some(now) = b.job_of(number) else { return }
+    let _gone = b.agents.remove(now) catch { NotFound { .. } => { return } }
+    for k in mine { if !b.in_sight(k) && b.index_of(k) is .Some(at) { b.close_tab(at, false) } }
+    b.ai_draw(key)
+    b.jobs_soon()
+}
+
+/// Writes down what came of it, and lets the person know.
+pub fn Browser.job_told(mut b: Browser, number: u32, how: u32, said: str, from: str) needs { gtkweb.Sys } {
+    let .Some(i) = b.todo.find(number) else { return }
+    let now = gtkweb.Sys.now()
+    b.todo.tasks[i].how = how
+    b.todo.tasks[i].said = core.session.short(said, 1000)
+    b.todo.tasks[i].from = if from.starts_with("http") { from.clone() } else { "" }
+    b.todo.tasks[i].ran = gtkweb.Sys.local_minutes(now)
+    let away = gtkweb.Sys.window_active(shell.ids.WINDOW) == 0
+    b.todo.tasks[i].told = if away { now } else { 0 }
+    b.todo_redraw(number)
+    if away { b.todo_flush() }
+    else if b.front() is .Some(at) && b.tabs[at].url == core.address.TODO { () }
+    else { gtkweb.Sys.offer(shell.ids.TODO_SAID, core.session.short(said, 90), "Show") }
+}
+
+// ---------------------------------------------------------------- what the person does with it
+
+/// How words for Ichor are understood. A day without a time means in the morning.
+pub fn job_draft(typed: str, today: i64, picked: i64) -> core.todo.Draft needs { gtkweb.Sys } {
+    let d = core.todo.plan(typed, today)
+    if d.minute < 0 && d.delay == 0 && (d.every > 0 || d.due > today) { d.minute = MORNING }
+    let out = timed(d, today, picked)
+    out.ichor = true
+    out
+}
+
+/// Writes down something for Ichor to do. Without a day or a time it starts at once.
+pub fn Browser.write_job(mut b: Browser, typed: str, picked: i64) -> Option<core.todo.Draft> needs { gtkweb.Sys } {
+    if b.private_window { gtkweb.Sys.toast("Your tasks are in the normal window"); return .None }
+    if !b.prefs.ai { return .None }
+    b.todo_load()
+    let d = job_draft(typed, gtkweb.Sys.today(), picked)
+    if d.text.is_empty() { return .None }
+    if d.alarm < 0 { gtkweb.Sys.toast("Choose a future time"); return .None }
+    let now = gtkweb.Sys.now()
+    let _may = b.may_ai()
+    let shown = d.clone()
+    if d.alarm == 0 { d.alarm = now }
+    d.ticket = gtkweb.Sys.ticket()
+    let number = b.todo.add(d, now)
+    if number == 0 { return .None }
+    b.todo_step([core.todo.Was { id: number, at: 0, task: .None }])
+    b.todo_redraw(number)
+    b.todo_flush()
+    b.jobs_soon()
+    .Some(shown)
+}
+
+/// The same, from outside the list, with a word about how it was understood.
+pub fn Browser.plan_job(mut b: Browser, typed: str) needs { gtkweb.Sys } {
+    let .Some(d) = b.write_job(typed, -1) else { return }
+    let marks = marks_of(d, gtkweb.Sys.today())
+    gtkweb.Sys.offer(shell.ids.TODO_SAID, "Ichor does “${core.session.short(d.text, 40)}”${if marks.is_empty() { "" } else { "  ·  $marks" }}", "Show")
+}
+
+/// Hands a task over to Ichor, or takes it back. One without a time is done at once.
+pub fn Browser.hand_over(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+    let .Some(i) = b.todo.find(number) else { return }
+    if b.todo.tasks[i].ichor {
+        b.job_drop(number)
+        b.todo.tasks[i].ichor = false
+        if b.todo.tasks[i].how >= core.todo.ASKS { b.todo.tasks[i].how = 0; b.todo.tasks[i].said = "" }
+    } else {
+        b.todo.tasks[i].ichor = true
+        if b.todo.tasks[i].ticket == 0 { b.todo.tasks[i].ticket = gtkweb.Sys.ticket() }
+        if b.todo.tasks[i].alarm == 0 { b.job_now(number) }
+    }
+    b.todo_redraw(number)
+}
+
+/// A click on what Ichor says about a task: to where it works or waits, or to the page it has that from.
+pub fn Browser.job_open(mut b: Browser, number: u32) needs { gtkweb.Sys } {
+    if b.job_of(number) is .Some(i) {
+        if b.index_of(b.agents[i].tab) is .Some(at) { b.show(at); b.ai_show(true) }
+        return
+    }
+    if b.todo.find(number) is .Some(i) && !b.todo.tasks[i].from.is_empty() {
+        let list = b.shown
+        b.open(b.todo.tasks[i].from.clone(), true)
+        // Closing it leads back to the list.
+        if b.index_of(b.shown) is .Some(at) && b.shown != list { b.tabs[at].from = list }
+    }
+}

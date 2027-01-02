@@ -75,12 +75,16 @@ priv fn Browser.hits_for(b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys }
     let (name, rest) = core.commands.split(text)
     let out: Vec<Hit> = []
     for c in core.commands.matching(text) {
-        if c.what == .Ai && !b.prefs.ai { continue }
+        if (c.what == .Ai || c.what == .Later) && !b.prefs.ai { continue }
         let line = "/${c.name}"
         if c.what == .Todo && !rest.is_empty() {
             let today = gtkweb.Sys.today()
             let d = draft(rest, today, -1)
             out.push(Hit { icon: "plus", title: "Add “${core.session.short(d.text, 80)}”", note: marks_of(d, today), line: "$line $rest" })
+        } else if c.what == .Later && !rest.is_empty() {
+            let today = gtkweb.Sys.today()
+            let d = job_draft(rest, today, -1)
+            out.push(Hit { icon: c.icon.clone(), title: "Ichor does “${core.session.short(d.text, 80)}”", note: if d.alarm == 0 { "Now" } else { marks_of(d, today) }, line: "$line $rest" })
         } else if c.what == .Space && (!rest.is_empty() || text.ends_with(" ")) {
             for s in b.spaces {
                 if core.address.lower(s.name).starts_with(core.address.lower(rest)) { out.push(Hit { icon: "layers", title: s.name.clone(), note: "Space", line: "$line ${s.name}", space: s.id }) }
@@ -108,7 +112,8 @@ priv fn Browser.hits_for(b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys }
 pub fn marks_of(d: core.todo.Draft, today: i64) -> str {
     let marks: Vec<str> = []
     if d.alarm < 0 { marks.push("Choose a future time") }
-    else if d.alarm > 0 { marks.push(core.todo.day_text(d.due, today)); marks.push(core.reminders.clock(d.minute)) }
+    else if d.alarm > 0 { marks.push(if d.every > 0 { core.todo.every_text(d.every) } else { core.todo.day_text(d.due, today) }); marks.push(core.reminders.clock(d.minute)) }
+    else if d.every > 0 { marks.push(core.todo.every_text(d.every)) }
     else if d.due > 0 { marks.push(core.todo.day_text(d.due, today)) }
     if d.important { marks.push("Important") }
     if d.urgent { marks.push("Urgent") }
@@ -144,6 +149,7 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
                 gtkweb.Sys.offer(shell.ids.TODO_SAID, "Added “${core.session.short(d.text, 40)}”${if marks.is_empty() { "" } else { "  ·  $marks" }}", "Show")
             }
         }
+        .Later => { if rest.is_empty() { b.open_todo(); b.todo_handing(true) } else { b.plan_job(rest) } }
         .Ai => { if rest.is_empty() { b.ai_show(true) } else { b.ask_ai(rest) } }
         .Space => { if b.find_space(space) is .Some(i) { b.enter(i) } else { b.new_space(rest) } }
         .History => { b.open_past(); if !rest.is_empty() { gtkweb.Sys.text(shell.ids.PAST_FIND, rest); b.past_typing(rest) } }

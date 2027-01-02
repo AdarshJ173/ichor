@@ -14,6 +14,17 @@ pub const OPEN: u32 = 0
 pub const DOING: u32 = 1
 pub const DONE: u32 = 2
 
+/// How a task that Ichor does went the last time.
+pub const FINE: u32 = 1
+pub const FAILED: u32 = 2
+/// It waits for an answer, or is at work.
+pub const ASKS: u32 = 3
+pub const WORKS: u32 = 4
+
+pub const DAILY: u32 = 127
+pub const WEEKDAYS: u32 = 62
+pub const WEEKENDS: u32 = 65
+
 @derive(std.Json, Eq)
 pub struct Task {
     pub id: u32
@@ -23,10 +34,20 @@ pub struct Task {
     pub urgent: bool = false
     /// The day it is due, counted from 1 January 1970, or 0.
     pub due: i64 = 0
-    /// When it was written down and when it was done, in seconds.
-    /// A one-off reminder, in Unix seconds. Its ticket survives reordering and renumbering.
+    /// When it rings, in Unix seconds. Its ticket survives reordering and renumbering.
     pub alarm: i64 = 0
     pub ticket: i64 = 0
+    /// The weekdays it comes back on, one bit each, from Sunday on. 0 when it is done once.
+    pub every: u32 = 0
+    /// Ichor does it, not the person. How that went, what it found out, where, and when, in local minutes.
+    pub ichor: bool = false
+    pub how: u32 = 0
+    pub said: str = ""
+    pub from: str = ""
+    pub ran: i64 = 0
+    /// Since when there is something the person should hear about, in Unix seconds.
+    pub told: i64 = 0
+    /// When it was written down and when it was done, in seconds.
     pub made: i64 = 0
     pub done: i64 = 0
 }
@@ -37,7 +58,7 @@ pub struct Shape { pub tasks: Vec<Task> = [], pub view: u32 = 0, pub next: u32 =
 
 /// What a line of typed text says.
 @derive(Eq, Show)
-pub struct Draft { pub text: str, pub due: i64 = 0, pub minute: i64 = -1, pub delay: i64 = 0, pub alarm: i64 = 0, pub ticket: i64 = 0, pub important: bool = false, pub urgent: bool = false }
+pub struct Draft { pub text: str, pub due: i64 = 0, pub minute: i64 = -1, pub delay: i64 = 0, pub alarm: i64 = 0, pub ticket: i64 = 0, pub every: u32 = 0, pub ichor: bool = false, pub important: bool = false, pub urgent: bool = false }
 
 @derive(Copy, Eq, Show)
 pub struct Date { pub year: i64, pub month: i64, pub day: i64 }
@@ -56,7 +77,11 @@ pub fn decode(text: str) -> Option<Shape> {
         if words.is_empty() || out.tasks.len() >= LIMIT { continue }
         let stage = if t.stage <= DONE { t.stage } else { OPEN }
         let timed = t.ticket > 0 && t.alarm > 0 && t.alarm < core.session.LAST && stage != DONE
-        out.tasks.push(Task { alarm: if timed { t.alarm } else { 0 }, ticket: if timed { t.ticket } else { 0 }, id: out.next, text: words, stage, important: t.important, urgent: t.urgent, due: if t.due > 0 && t.due < 2_900_000 { t.due } else { 0 }, made: std.num.clamp(t.made, 0, core.session.LAST), done: if stage == DONE { std.num.clamp(t.done, 0, core.session.LAST) } else { 0 } })
+        // Nothing is at work any more when the list is read again.
+        let cut = t.how >= ASKS
+        out.tasks.push(Task { alarm: if timed { t.alarm } else { 0 }, ticket: if timed || (t.ichor && t.ticket > 0) { t.ticket } else { 0 }, every: if t.every <= DAILY { t.every } else { 0 },
+            ichor: t.ichor, how: if cut { FAILED } else { t.how }, said: if cut { "Ichor was closed before this was finished." } else { core.session.short(t.said, TEXT) }, from: core.session.short(t.from, TEXT),
+            ran: std.num.clamp(t.ran, 0, core.session.LAST), told: std.num.clamp(t.told, 0, core.session.LAST), id: out.next, text: words, stage, important: t.important, urgent: t.urgent, due: if t.due > 0 && t.due < 2_900_000 { t.due } else { 0 }, made: std.num.clamp(t.made, 0, core.session.LAST), done: if stage == DONE { std.num.clamp(t.done, 0, core.session.LAST) } else { 0 } })
         out.next += 1
     }
     .Some(out)
@@ -72,7 +97,7 @@ pub fn Shape.add(mut s: Shape, d: Draft, now: i64) -> u32 {
     if d.text.is_empty() || s.tasks.len() >= LIMIT { return 0 }
     let id = s.next
     s.next += 1
-    s.tasks.insert(0, Task { id, text: d.text.clone(), alarm: d.alarm, ticket: d.ticket, due: d.due, important: d.important, urgent: d.urgent, made: now }) catch { NotFound { .. } => { return 0 } }
+    s.tasks.insert(0, Task { id, text: d.text.clone(), alarm: d.alarm, ticket: d.ticket, every: d.every, ichor: d.ichor, due: d.due, important: d.important, urgent: d.urgent, made: now }) catch { NotFound { .. } => { return 0 } }
     id
 }
 
@@ -133,6 +158,8 @@ pub fn Task.group(t: Task, view: u32, today: i64) -> Option<u64> {
         return .Some(if t.important { if t.urgent { 0 } else { 1 } } else if t.urgent { 2 } else { 3 })
     }
     if t.stage == DONE { return .Some(3) }
+    // What Ichor found out today belongs to today, even when it comes back tomorrow.
+    if t.ichor && (t.how >= ASKS || (t.ran > 0 && t.ran / 1440 == today)) { return .Some(0) }
     .Some(if t.due == 0 { 2 } else if t.due <= today { 0 } else { 1 })
 }
 
@@ -151,7 +178,8 @@ pub fn Task.settle(mut t: Task, view: u32, group: u64, today: i64, now: i64) {
 pub fn Task.advance(mut t: Task, stage: u32, now: i64) {
     if t.stage == stage { return }
     t.stage = stage
-    if stage == DONE { t.alarm = 0; t.ticket = 0 }
+    // One that comes back keeps its time, for the next time.
+    if stage == DONE && t.every == 0 { t.alarm = 0; t.ticket = 0 }
     t.done = if stage == DONE { now } else { 0 }
 }
 
@@ -212,6 +240,8 @@ pub fn read(typed: str, today: i64) -> Draft {
     let due: i64 = 0
     let minute: i64 = -1
     let delay: i64 = 0
+    let every: u32 = 0
+    let usual: i64 = -1
     let important = false
     let urgent = false
     while words.len() > 1 {
@@ -227,7 +257,12 @@ pub fn read(typed: str, today: i64) -> Draft {
                 delay = time.delay
                 n = time.count
             }
-            if n == 0 && due == 0 && day_at_end(words, today) is .Some((day, count)) && count < words.len() {
+            if n == 0 && due == 0 && every == 0 && every_at_end(words) is .Some((days, part, count)) && count < words.len() {
+                every = days
+                usual = part
+                n = count
+            }
+            if n == 0 && due == 0 && every == 0 && day_at_end(words, today) is .Some((day, count)) && count < words.len() {
                 due = day
                 n = count
             }
@@ -236,8 +271,91 @@ pub fn read(typed: str, today: i64) -> Draft {
         for _ in 0..n { let _word = words.pop() catch { NotFound { .. } => { break } } }
     }
     let text = std.text.join(words, " ")
-    if (minute >= 0 || delay > 0) && core.address.lower(text).starts_with("remind me to ") { text = text[13..].trim() }
-    Draft { text, due, important, urgent, minute, delay }
+    // "At 8 every evening" isn't in the morning.
+    if minute < 0 && delay == 0 { minute = usual } else if usual >= 1080 && minute >= 0 && minute < 720 { minute += 720 }
+    if (minute >= 0 || delay > 0 || every > 0) && core.address.lower(text).starts_with("remind me to ") { text = text[13..].trim() }
+    Draft { text, due, important, urgent, minute, delay, every }
+}
+
+/// The same for something Ichor should do. People say when first, or last: `every morning at 8 tell me the top story`.
+pub fn plan(typed: str, today: i64) -> Draft {
+    let words = [w.clone() for w in core.session.short(typed, TEXT).split(" ") if !w.is_empty()]
+    let most = std.num.min(words.len(), 9)
+    for k in 1..most {
+        let front = most - k
+        let phrase = std.text.join([words[i].clone() for i in 0..front], " ")
+        if phrase.ends_with(":") { phrase = phrase[0..phrase.len() - 1].clone() }
+        let when = read("x $phrase", today)
+        if when.text != "x" || when.important || (when.every == 0 && when.minute < 0 && when.delay == 0 && when.due == 0) { continue }
+        when.text = std.text.join([words[i].clone() for i in front..words.len()], " ")
+        // "Every Monday tell me what is on at 9:00"
+        let end = read(when.text, today)
+        if when.minute < 0 && when.delay == 0 && end.minute >= 0 && end.every == 0 && end.due == 0 { when.text = end.text.clone(); when.minute = end.minute }
+        return when
+    }
+    read(typed, today)
+}
+
+/// Whether words for the AI are something to do again and again, and not something to do now.
+pub fn standing(typed: str, today: i64) -> bool {
+    let d = plan(typed, today)
+    if d.every == 0 || typed.trim().ends_with("?") { return false }
+    // "Every day is a gift"
+    let first = core.address.lower(d.text.split(" ")[0])
+    for word in ["is", "are", "was", "were", "has", "i", "we", "you", "when", "that", "of", "it"] { if first == word { return false } }
+    true
+}
+
+/// The weekdays the last words name, the minute of the day they mean, and how many words that takes.
+priv fn every_at_end(words: Vec<str>) -> Option<(u32, i64, u64)> {
+    let last = core.reminders.tidy(words[words.len() - 1])
+    let second = if words.len() < 2 { "" } else { core.reminders.tidy(words[words.len() - 2]) }
+    if last == "daily" || last == "everyday" { return .Some((DAILY, -1, 1)) }
+    if (last == "weekdays" || last == "weekends") && second == "on" { return .Some((if last == "weekdays" { WEEKDAYS } else { WEEKENDS }, -1, 2)) }
+    if second == "every" || second == "each" {
+        match last {
+            "day" => { return .Some((DAILY, -1, 2)) }
+            "morning" => { return .Some((DAILY, 480, 2)) }
+            "afternoon" => { return .Some((DAILY, 900, 2)) }
+            "evening" => { return .Some((DAILY, 1080, 2)) }
+            "night" => { return .Some((DAILY, 1260, 2)) }
+            "weekday" => { return .Some((WEEKDAYS, -1, 2)) }
+            "weekend" => { return .Some((WEEKENDS, -1, 2)) }
+            _ => ()
+        }
+    }
+    // "Every Monday and Thursday", "on Mondays"
+    let found: u32 = 0
+    let plural = true
+    for n in 1..std.num.min(words.len(), 14) + 1 {
+        let word = core.reminders.tidy(words[words.len() - n])
+        if word == "and" && found > 0 { continue }
+        if found > 0 && (word == "every" || word == "each" || (word == "on" && plural)) { return .Some((found, -1, n)) }
+        let many = word.len() > 4 && word.ends_with("days")
+        let .Some(day) = weekday(if many { word[0..word.len() - 1].clone() } else { word }) else { return .None }
+        if !many { plural = false }
+        found = found | bit(day)
+    }
+    .None
+}
+
+priv fn bit(weekday: i64) -> u32 {
+    let out: u32 = 1
+    for _ in 0..weekday { out = out * 2 }
+    out
+}
+
+/// Whether something that comes back on these weekdays is on this day.
+pub fn falls(every: u32, day: i64) -> bool { every / bit((day + 4) % 7) % 2 == 1 }
+
+/// "Every day", "Weekdays", "Every Monday", "Mon, Thu"
+pub fn every_text(every: u32) -> str {
+    if every == DAILY { return "Every day" }
+    if every == WEEKDAYS { return "Weekdays" }
+    if every == WEEKENDS { return "Weekends" }
+    // From Monday on. The fourth of January 1970 was a Sunday.
+    let on = [days()[(d % 7).to_u64()].clone() for d in 1i64..8 if falls(every, d + 3)]
+    if on.len() == 1 { "Every ${on[0]}" } else { std.text.join([d[0..3].clone() for d in on], ", ") }
 }
 
 /// The day the last words name, and how many words that takes.

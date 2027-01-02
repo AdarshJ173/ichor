@@ -43,7 +43,7 @@ Ours, each an answer to a complaint:
 
 ## What the day looks like
 
-One page, **Today**: reminders, what is running, what was done with its proof, and what waits for a yes. A brief in the morning if you ask for one. No chat window to keep up with.
+One page, the to-do list: reminders, what is running, what was done with its proof, and what waits for a yes. A brief in the morning if you ask for one. No chat window to keep up with.
 
 ## Phone
 
@@ -57,7 +57,7 @@ Tabs, bookmarks, history, tasks, settings and the assistant's results, encrypted
 
 ## Order
 
-1. Schedules and reminders for the assistant on the laptop, with the Today page. It proves the idea without a server.
+1. Schedules and reminders for the assistant on the laptop. **Built on 3 January 2027**, without a new page: the to-do list is the one place. A task belongs to you or to Ichor, and Ichor's answer stands under it.
 2. Replay without a model, and proof.
 3. Account and encrypted sync, as a small server that anyone could run.
 4. Android: browsing, ad blocking, sync, Today.

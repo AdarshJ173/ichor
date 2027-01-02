@@ -22,6 +22,7 @@ pub fn Browser.todo_wake(mut b: Browser) needs { gtkweb.Sys } {
         gtkweb.Sys.add(shell.ids.PAGES, shell.ids.TODO_PAGE)
         shell.tasks.turn(b.todo.view)
         b.todo_place(-1)
+        b.todo_hands()
     }
     b.todo_draw(true)
     if !b.todo_watching { b.todo_watching = true; gtkweb.Sys.timer(TODO_DAY, DAY_MS) }
@@ -35,7 +36,7 @@ pub fn Browser.todo_next_day(mut b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.timer(TODO_DAY, DAY_MS)
 }
 
-priv fn Browser.todo_load(mut b: Browser) needs { gtkweb.Sys } {
+pub fn Browser.todo_load(mut b: Browser) needs { gtkweb.Sys } {
     if b.todo_read { return }
     b.todo_read = true
     gtkweb.Sys.watch_reminders()
@@ -61,6 +62,7 @@ pub fn Browser.todo_redraw(mut b: Browser, number: u32) needs { gtkweb.Sys } {
 }
 
 priv fn Browser.todo_changed(mut b: Browser) needs { gtkweb.Sys } {
+    b.jobs_soon()
     if b.todo_dirty { return }
     b.todo_dirty = true
     gtkweb.Sys.timer(TODO_SAVE, 200)
@@ -92,7 +94,7 @@ pub fn Browser.write_task(mut b: Browser, typed: str, into: i64, picked: i64) ->
 /// The next line typed goes to that place of the view, or with -1 wherever its words say.
 priv fn Browser.todo_place(mut b: Browser, group: i64) needs { gtkweb.Sys } {
     b.todo_into = group
-    gtkweb.Sys.hint(shell.ids.TODO_ADD, if group < 0 { "Add a task  ·  “call the bank friday !!”" } else { "Add to “${shell.tasks.place_name(b.todo.view, group.to_u64())}”" })
+    gtkweb.Sys.hint(shell.ids.TODO_ADD, if b.todo_hand { "What should Ichor do?  ·  “every morning at 8 tell me the top story”" } else if group < 0 { "Add a task  ·  “call the bank friday !!”" } else { "Add to “${shell.tasks.place_name(b.todo.view, group.to_u64())}”" })
     if group >= 0 { gtkweb.Sys.focus(shell.ids.TODO_ADD) }
 }
 
@@ -113,6 +115,7 @@ pub fn Browser.todo_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
             shell.ids.TASK_FACE => b.rewrite(number)
             shell.ids.TASK_MORE => b.task_menu(id, -1, -1)
             shell.ids.TASK_GONE => b.delete_task(number)
+            shell.ids.TASK_SAY => b.job_open(number)
             _ => ()
         }
         return
@@ -120,6 +123,7 @@ pub fn Browser.todo_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     if id >= shell.ids.TODO_SWITCH && id < shell.ids.TODO_SWITCH + 3 { b.todo_view(id - shell.ids.TODO_SWITCH) }
     else if shell.ids.is_place(id, shell.ids.PLACE_PLUS) { b.todo_place(((id - shell.ids.PLACE_PLUS) % 4).to_i64()) }
     else if id == shell.ids.TODO_BELL { b.pick_time(0) }
+    else if id == shell.ids.TODO_HAND { b.todo_handing(!b.todo_hand) }
     else if id == shell.ids.TODO_CLEAR { b.clear_done() }
     else if id == shell.ids.TODO_UNDO { b.undelete() }
     else if id == shell.ids.TODO_SAID || id == shell.ids.TODO_OPEN { b.open_todo() }
@@ -131,26 +135,46 @@ pub fn Browser.todo_tick(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys }
     if on == (b.todo.tasks[i].stage == core.todo.DONE) { return }
     b.todo_step(b.todo.was([b.todo.tasks[i].id]))
     b.todo.tasks[i].advance(if on { core.todo.DONE } else { core.todo.OPEN }, gtkweb.Sys.now())
+    if on { b.job_drop(b.todo.tasks[i].id) }
     shell.tasks.draw(b.todo.tasks[i], b.todo.view, gtkweb.Sys.today())
     b.todo_changed()
     gtkweb.Sys.timer(TODO_SETTLE, 420)
 }
 
-pub fn Browser.todo_settle(mut b: Browser) needs { gtkweb.Sys } { b.todo_draw(false) }
+pub fn Browser.todo_settle(mut b: Browser) needs { gtkweb.Sys } { b.comebacks(); b.todo_draw(false) }
+
+/// The next line typed is for Ichor, or for the person again.
+pub fn Browser.todo_handing(mut b: Browser, on: bool) needs { gtkweb.Sys } {
+    b.todo_hand = on && b.prefs.ai
+    gtkweb.Sys.class(shell.ids.TODO_HAND, "scheduled", if b.todo_hand { 1 } else { 0 })
+    b.todo_place(if b.todo_hand { -1 } else { b.todo_into })
+    let words = b.composing.clone()
+    b.todo_typing(shell.ids.TODO_ADD, words)
+    gtkweb.Sys.focus(shell.ids.TODO_ADD)
+    gtkweb.Sys.caret(shell.ids.TODO_ADD)
+}
+
+/// Whether anything can be handed over at all.
+pub fn Browser.todo_hands(mut b: Browser) needs { gtkweb.Sys } {
+    if !b.todo_built { return }
+    if b.todo_hand && !b.prefs.ai { b.todo_handing(false) }
+    gtkweb.Sys.visible(shell.ids.TODO_HAND, if b.prefs.ai { 1 } else { 0 })
+}
 
 /// Something is typed in the line for new tasks.
 pub fn Browser.todo_typing(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
     if id != shell.ids.TODO_ADD { return }
     let today = gtkweb.Sys.today()
     b.composing = text.clone()
-    shell.tasks.understood(draft(text, today, b.picked), today)
+    shell.tasks.understood(if b.todo_hand && !text.trim().is_empty() { job_draft(text, today, b.picked) } else { draft(text, today, b.picked) }, today)
 }
 
 pub fn Browser.todo_enter(mut b: Browser, id: u32, text: str) needs { gtkweb.Sys } {
     if id != shell.ids.TODO_ADD { b.rewritten(shell.ids.task_of(id), text, true); return }
-    if b.write_task(text, b.todo_into, b.picked).is_none() { return }
+    if (if b.todo_hand { b.write_job(text, b.picked) } else { b.write_task(text, b.todo_into, b.picked) }).is_none() { return }
     b.picked = -1
     b.composing = ""
+    if b.todo_hand { b.todo_handing(false) }
     gtkweb.Sys.text(id, "")
     shell.tasks.understood(core.todo.Draft { text: "" }, 0)
 }
@@ -184,7 +208,8 @@ priv fn Browser.rewritten(mut b: Browser, number: u32, text: str, entered: bool)
         b.todo.tasks[i].ticket = gtkweb.Sys.ticket()
         b.todo.tasks[i].alarm = d.alarm
     }
-    if d.text.is_empty() || (d.text == b.todo.tasks[i].text && d.due == 0 && !d.important) { return }
+    if d.every > 0 { b.todo.tasks[i].every = d.every }
+    if d.text.is_empty() || (d.text == b.todo.tasks[i].text && d.due == 0 && !d.important && d.every == 0) { return }
     b.todo.tasks[i].text = d.text.clone()
     if d.due > 0 { b.todo.tasks[i].due = d.due }
     if d.important { b.todo.tasks[i].important = true }
@@ -213,6 +238,7 @@ pub fn Browser.todo_drop(mut b: Browser, box_id: u32, thing: u32, at: i64) needs
     let spot = box_id - shell.ids.PLACE
     b.todo_step(b.todo.was([number]))
     b.todo.put(number, spot / 4, (spot % 4).to_u64(), at.to_u64(), gtkweb.Sys.today(), gtkweb.Sys.now())
+    b.comebacks()
     b.todo_redraw(number)
 }
 
@@ -234,6 +260,7 @@ priv fn Browser.take_out(mut b: Browser, ids: Vec<u32>, says: str) needs { gtkwe
     b.todo_gone = gone.clone()
     b.todo_step(gone)
     for id in ids {
+        b.job_drop(id)
         if b.todo.find(id) is .Some(at) { let _ = b.todo.tasks.remove(at) catch { NotFound { .. } => { continue } } }
         shell.tasks.remove(id)
     }
@@ -314,12 +341,24 @@ pub fn Browser.task_menu(b: Browser, id: u32, x: i32, y: i32) needs { gtkweb.Sys
     ]
     let marks: Vec<str> = [shell.menus.toggle("Important", 1), shell.menus.toggle("Urgent", 2)]
     let stages = [shell.menus.choice(shell.tasks.place_name(core.todo.BOARD, s), 3, shell.menus.TASK_OPEN + s.to_u32()) for s in 0..3]
+    let ichor: Vec<str> = []
+    if b.prefs.ai && t.stage != core.todo.DONE {
+        if t.ichor { ichor.push(shell.menus.item("Do it now", shell.menus.TASK_NOW)) }
+        ichor.push(shell.menus.item(if t.ichor { "Do it myself" } else if t.alarm > 0 { "Let Ichor do it then" } else { "Let Ichor do it" }, shell.menus.TASK_HAND))
+        if t.every > 0 { ichor.push(shell.menus.item("Only once", shell.menus.TASK_ONCE)) }
+    }
     let end: Vec<str> = [shell.menus.item("Change words", shell.menus.TASK_EDIT), shell.menus.item("Copy", shell.menus.TASK_COPY)]
     if !core.links.first(t.text).is_empty() { end.push(shell.menus.item("Open its link", shell.menus.TASK_LINK)) }
     end.push(shell.menus.item("Delete", shell.menus.TASK_DELETE))
     let day: u32 = 0
     for a in shell.menus.TASK_TODAY..shell.menus.TASK_NO_DAY + 1 { if day == 0 && day_for(a, today) == t.due { day = a } }
-    gtkweb.Sys.popup(id, x, y, shell.menus.menu([shell.menus.section(days), shell.menus.section(marks), shell.menus.section(stages), shell.menus.section(end)]),
+    // The days and marks are for what the person does. The stages have a place of their own on the board only.
+    let own: Vec<str> = []
+    if !t.ichor { own.push(shell.menus.section(days)); own.push(shell.menus.section(marks)) }
+    if b.todo.view == core.todo.BOARD { own.push(shell.menus.section(stages)) }
+    own.push(shell.menus.section(ichor))
+    own.push(shell.menus.section(end))
+    gtkweb.Sys.popup(id, x, y, shell.menus.menu(own),
         [day, shell.menus.mark(shell.menus.TASK_IMPORTANT, t.important), shell.menus.mark(shell.menus.TASK_URGENT, t.urgent), shell.menus.TASK_OPEN + t.stage])
 }
 
@@ -341,7 +380,11 @@ pub fn Browser.task_choice(mut b: Browser, anchor: u32, action: u32) needs { gtk
     else if action == shell.menus.TASK_EDIT { b.rewrite(number); return }
     else if action == shell.menus.TASK_COPY { gtkweb.Sys.copy(b.todo.tasks[i].text); gtkweb.Sys.toast("Copied"); return }
     else if action == shell.menus.TASK_LINK { b.open(core.links.first(b.todo.tasks[i].text), true); return }
+    else if action == shell.menus.TASK_NOW { b.job_now(number); return }
+    else if action == shell.menus.TASK_HAND { b.todo_step(before); b.hand_over(number); return }
+    else if action == shell.menus.TASK_ONCE { b.todo.tasks[i].every = 0 }
     else if action == shell.menus.TASK_DELETE { b.delete_task(number); return }
     b.todo_step(before)
+    b.comebacks()
     b.todo_redraw(number)
 }
