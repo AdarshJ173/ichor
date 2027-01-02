@@ -346,6 +346,40 @@ edit(platform + "ScrollingEffectsController.cpp", "2e3c9b34e30a07af0b1c61e3dedd0
         if (followsWheel && is<ScrollAnimationSmooth>(m_currentAnimation.get()) && m_currentAnimation->isActive())
             downcast<ScrollAnimationSmooth>(*m_currentAnimation).followWheel(usesScrollSnap());"""))
 
+# When many scripts finish loading together, WebKit used to run the whole
+# list in one timer, without a chance for a press, a wheel event or a paint.
+# Yield only between scripts. Keep the two queues separate: a newly arrived
+# in-order script must not get ahead of the ones already ready to run.
+edit("WebCore/dom/ScriptRunner.cpp", "2174f4c91a9f0d522e26d39b899f3e3fabdb8b9bc4a0172a0dcf2912094efa7a",
+     ("    while (!m_scriptsToExecuteInOrder.isEmpty() && Ref { m_scriptsToExecuteInOrder.first() }->isLoaded())",
+      """    size_t asyncCount = scripts.size();
+    while (!m_scriptsToExecuteInOrder.isEmpty() && Ref { m_scriptsToExecuteInOrder.first() }->isLoaded())"""),
+     ("""    for (Ref script : scripts) {
+        ASSERT(script->needsLoading());
+        script->element().executePendingScript(script);
+        document->decrementLoadEventDelayCount();
+    }""", """    auto deadline = MonotonicTime::now() + 6_ms;
+    size_t done = 0;
+    while (done < scripts.size()) {
+        Ref script = scripts[done++];
+        ASSERT(script->needsLoading());
+        script->element().executePendingScript(script);
+        document->decrementLoadEventDelayCount();
+        if (done == scripts.size() || MonotonicTime::now() < deadline || !document->frame() || document->activeDOMObjectsAreStopped())
+            continue;
+
+        while (scripts.size() > std::max(done, asyncCount))
+            m_scriptsToExecuteInOrder.prepend(scripts.takeLast());
+        if (done < asyncCount) {
+            scripts.removeAt(0, done);
+            scripts.appendVector(WTF::move(m_scriptsToExecuteSoon));
+            scripts.swap(m_scriptsToExecuteSoon);
+        }
+        if (!document->activeDOMObjectsAreSuspended())
+            resume();
+        break;
+    }"""))
+
 # The bar meant to fade for a moment, but the time until it starts was counted
 # twice. Every small move over a long page kept the window drawing for 4 s.
 edit("WebCore/platform/generic/ScrollbarsControllerGeneric.cpp", "d3a2b6bcb215bed692a616ea73df8447ad2a8ed6db1d2a8b96bdb7d8193cbd70",

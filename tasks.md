@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 12:19:47 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 12:26 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,7 +11,7 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | The wheel and Instagram audio start pass their targeted tests. Next: input during batches of scripts and photos sharing a queue with thumbnails. Test the signed-in feed after installing |
+| Resume here | Page clicks now interrupt a batch between scripts. Check photo queue order and the opening H.264 picture timestamps. Test the signed-in feed after installing |
 | Installed | `b1fd3b5` since 21:13 on 1 January 2027, with the repaired engine (`~/.local/opt/ichor/dcc7a5a2a2f386261900`). `installed.py` passed |
 | Checked | `11e4ab0` on main: 98 logic tests, no lint findings, 1727 cookie checks, both launcher tests and 81 click tests. New engine checks pending |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
@@ -318,7 +318,8 @@ Newest first, in local time. The Instagram playback work starts on 2 January 202
 
 | Time | Commit | What |
 |---|---|---|
-| 12:19 | *this one* | Mouse wheel: keep the 83 px step and native easing but shorten the tail. Six-notch bursts took 200-210 ms to stop after the final event before; 46-61 ms across twelve bursts after. Reverse used to go from 773 down to 830 despite two upward notches, now 942 back to 776. Snap in both directions, Ctrl+wheel and maps passed. No new timing for touchpad, keyboard or script-initiated scrolling |
+| 12:26 | *this one* | Give page input and drawing a turn after 6 ms of ready scripts. No interruption within a script. In `tests/engine/responsive.py` a press used to wait for all 43 scripts, including a new one queued during execution. The new driver took 2-8 ms to handle a press; median to the following animation callback 147 → 24 ms in order and 152 → 27 ms async. Each script ran once, ordered scripts in order. Long individual JS tasks can still delay a page |
+| 12:19 | `d74ec37` | Mouse wheel: keep the 83 px step and native easing but shorten the tail. Six-notch bursts took 200-210 ms to stop after the final event before; 46-61 ms across twelve bursts after. Reverse used to go from 773 down to 830 despite two upward notches, now 942 back to 776. Snap in both directions, Ctrl+wheel and maps passed. No new timing for touchpad, keyboard or script-initiated scrolling |
 | 12:19 | `cbbcfe1` | Instagram audio: a 24.625 ms gap and an automatic seek became zero and zero in the offline test. Same three signed-out public Reels before and after, 720 × 1280 (highest offered) on both: startup seeks 3 → 0, VA picture errors 3 → 0, reported drops 91/42/46 → 0/0/0 over the short samples. Not all old counts were lost pictures. A 94-95 ms callback gap near the start remains to check. Not yet tested signed in |
 | 11:59 | `11e4ab0` | Select an already loaded web tab on primary mouse press, not release. A drag restores the previous tab and the old recency order. Cold tabs, touch, row tools and the active address still wait for a click. With a 100 ms hold in `tools/latency.py`, 12 switches each: median press to page animation callback 107.5 → 13.5 ms. Not a panel scanout time. Press, split, carry, sidebar, naps and peek passed on the native driver |
 | 11:46 | `e570b6a` | Blood 0.0.30 refuses implicit dispatch to 0.0.26. Its migration preview found only the workspace pin. 98 core tests and lint passed. The native release driver with thin LTO passed playback, page and find with the packaged engine. No CPU target forced on other machines |
