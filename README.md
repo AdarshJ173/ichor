@@ -11,12 +11,20 @@ MIT-licensed browser that only runs on the Mac.
 
 ## Build
 
-Needs Blood 0.0.26, Clang 16 or newer, GTK 4 and WebKitGTK 6.0.
+Needs Blood 0.0.30, Clang 16 or newer (18 on Linux arm64), GTK 4 and WebKitGTK 6.0.
 
 ```sh
 blood build ichor.main -o build/ichor
 ./build/ichor https://example.com
 ```
+
+For a local build on the computer that will run it, with LLD installed:
+
+```sh
+env BLOOD_CPU=native blood build ichor.main --release --opt 3 --lto thin -o build/ichor
+```
+
+Keep the default target for binaries you share with other computers.
 
 Tests run on an invisible display, so they never touch your desktop:
 
