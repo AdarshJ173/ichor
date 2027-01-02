@@ -144,6 +144,8 @@ with site(pages) as (url, log):
         seat.press("ctrl+j")
         s = b.until("list open", lambda s: s["files_open"])
         assert newest(s)["note"].startswith("100 kB of 200 kB")
+        # The list is asked for now, and on the screen only when the desktop has placed it. A click before that goes past it.
+        time.sleep(.3)
         seat.click(*b.where(newest(s), "no"))
         b.until("stopped", lambda s: newest(s)["state"] == STOPPED)
         wait(lambda: names() == kept, f"left behind: {names()}")

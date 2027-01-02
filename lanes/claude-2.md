@@ -18,6 +18,7 @@ Owns `pkg/core/agent.blood`, `pkg/shell/agent.blood`, `pkg/shell/aide.blood`, `u
 
 | Time | Commit | What |
 |---|---|---|
-| 2 Jan 23:38 | *this one* | Neutral greys instead of cream, gold as the only accent, no picture, logo or name around the page. `ui/top.js` reads the colour along the page's upper edge and `dye.h` gives it to the bar, always with readable text (4.5 to 1 or more). It can be switched off in Settings, Look. One space needs no switcher. Test: `dye` |
+| 2 Jan 23:39 | *this one* | The test for downloads waits until the list is on the screen |
+| 2 Jan 23:38 | `d913840` | Neutral greys instead of cream, gold as the only accent, no picture, logo or name around the page. `ui/top.js` reads the colour along the page's upper edge and `dye.h` gives it to the bar, always with readable text (4.5 to 1 or more). It can be switched off in Settings, Look. One space needs no switcher. Test: `dye` |
 | 2 Jan 23:29 | `d4db721` | Read 91,641 comments and posts from Hacker News and Reddit, and wrote down in `research/` what follows for Ichor. Counts are rough and both places are not "most people"; that is stated there |
 | 2 Jan 23:04 | `be4176e` | Several AIs can work on Ichor at once: each has its own lane file, and landing takes turns |
