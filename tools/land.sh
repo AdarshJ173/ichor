@@ -26,8 +26,8 @@ check() {
     # What does not depend on each other runs side by side.
     blood check || return 1
     local jobs=() bad=0
-    blood build ichor.main -o build/ichor & jobs+=($!)
-    blood build drive.main -o build/ichor-driven & jobs+=($!)
+    tools/build.sh ichor.main -o build/ichor & jobs+=($!)
+    tools/build.sh drive.main -o build/ichor-driven & jobs+=($!)
     { blood lint && blood test core; } & jobs+=($!)
     { c++ -std=c++20 -O1 -Wall -Wextra tests/engine/jars.cpp $(pkg-config --cflags --libs libsoup-3.0) -o build/jars && build/jars; } & jobs+=($!)
     for j in "${jobs[@]}"; do wait "$j" || bad=1; done

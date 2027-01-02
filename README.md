@@ -11,25 +11,41 @@ MIT-licensed browser that only runs on the Mac.
 
 ## Build
 
-Needs Blood 0.0.30, Clang 16 or newer (18 on Linux arm64), GTK 4 and WebKitGTK 6.0.
+Use Blood 0.0.30, Clang with C23 `#embed` support, LLD, Bash and `pkg-config`.
+Install the development files for GTK 4.22+, libadwaita 1.6+, WebKitGTK 6.0
+(2.52+), JavaScriptCoreGTK, libsoup 3, GLib, libsecret, libcurl, OpenSSL,
+SQLite, PulseAudio, FLAC, Wayland and EGL. The reminder helpers also need
+GTK 3 and JSON-GLib.
+
+`tools/build.sh` takes the same arguments as `blood build`. Use it for the
+browser and its test driver: it finds the headers and library directories
+for this machine. Set `BLOOD_CC` if Clang is not named `clang`.
+
+Build the [content blocker](blocker/README.md) once with Rust, Cargo, Python 3,
+curl and binutils. This downloads the filter lists and builds the page extension
+locally. Then build and run the browser with the system WebKitGTK:
 
 ```sh
-blood build ichor.main -o build/ichor
+tools/filters.sh
+tools/build.sh ichor.main -o build/ichor
 ./build/ichor https://example.com
 ```
 
 For a local build on the computer that will run it, with LLD installed:
 
 ```sh
-env BLOOD_CPU=native blood build ichor.main --release --opt 3 --lto thin -o build/ichor
+env BLOOD_CPU=native tools/build.sh ichor.main --release --opt 3 --lto thin -o build/ichor
 ```
 
 Keep the default target for binaries you share with other computers.
 
-Tests run on an invisible display, so they never touch your desktop:
+Run the logic tests and two smoke tests. The latter use Mutter, D-Bus and
+PyGObject on a private Wayland display with a temporary home:
 
 ```sh
-tools/headless.sh ./build/ichor https://example.com /tmp/page.png
+blood test core
+tools/build.sh drive.main -o build/ichor-driven
+tools/test-ui.sh page blocker
 ```
 
 ## License

@@ -24,9 +24,9 @@ ichor_rules:
 ichor_rules_end:
 .section .note.GNU-stack,"",@progbits
 ASM
-cc -std=gnu17 -Wall -Wextra -Werror -O2 -fPIC -fvisibility=hidden -fstack-protector-strong -D_FORTIFY_SOURCE=3 \
+"${CC:-${BLOOD_CC:-clang}}" -std=gnu23 -Wall -Wextra -Werror -O2 -fPIC -fvisibility=hidden -fstack-protector-strong -D_FORTIFY_SOURCE=3 \
     -shared -Wl,-z,relro,-z,now,-z,noexecstack,--no-undefined,--exclude-libs,ALL,--gc-sections \
     -o "$work/ichor-page.so" blocker/extension.c "$work/rules.S" blocker/target/release/libichor_filter.a \
-    $(pkg-config --cflags --libs webkitgtk-web-process-extension-6.0) -lm -ldl -lcrypto
+    $(pkg-config --cflags --libs webkitgtk-web-process-extension-6.0 libcrypto) -lm -ldl
 strip --strip-unneeded "$work/ichor-page.so"
 mv -f "$work/ichor-page.so" build/extensions/ichor-page.so

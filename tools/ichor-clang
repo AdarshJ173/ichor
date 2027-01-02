@@ -1,0 +1,11 @@
+#!/bin/sh
+# Blood 0.0.30 has no pkg-config field. Its dependency scan and the actual
+# compile must see identical flags. Leave the generated Blood code alone.
+set -eu
+for arg do
+    case "$arg" in
+        */gtkweb/shim/ic_shim.c) exec "$ICHOR_CLANG" "@$ICHOR_FLAGS/compile" "$@" ;;
+        -###) exec "$ICHOR_CLANG" "@$ICHOR_FLAGS/link" "$@" ;;
+    esac
+done
+exec "$ICHOR_CLANG" "$@"

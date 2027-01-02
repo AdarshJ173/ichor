@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 13:09 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 13:17 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,9 +11,9 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Linux builds. Both Ubuntu 26.04.1 and Fedora 44 miss `glibconfig.h` with the original Arch paths. Fix dependency discovery and test clean builds. The owner reports the Instagram, tab and input changes are working so far |
+| Resume here | Fix the minimum text size test: Ubuntu's font has a shorter line box than the one on CachyOS, although both show 12 px after zoom. Then run the packaged gate. The owner reports the Instagram, tab and input changes are working so far |
 | Installed | Clean install from `cf9c588` at 13:03 on 2 January 2027. One native Blood 0.0.30 release, thin LTO, with packaged WebKitGTK (`~/.local/opt/ichor/fbcbeb353088ebbc4e82`). The browser binary matches the clean build. Keep build experiments separate from this installation |
-| Checked | Both 4.22 / 2.52 environments compile the GTK shim with the system's header flags. Flags, PDF printing and settings passed on an isolated CachyOS display. This is not a full browser build on the other distributions yet |
+| Checked | Clean x86-64 builds of the browser, driver, two reminder programs, filter compiler and page extension on CachyOS, Ubuntu 26.04.1 and Fedora 44. All 98 logic tests passed on each. Ubuntu and Fedora used isolated userlands and system WebKit, not the custom engine or whole desktop sessions |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/instagram-playback` is on `build/linux-dependencies` from `cf9c588`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
 
@@ -54,10 +54,10 @@ cp -a $from/blocker/target/release/ichor-filter blocker/target/release/
 Then prove that everything runs. It should end with two lines that begin with `ok`:
 
 ```sh
-blood check && blood build drive.main -o build/ichor-driven && JOBS=2 tools/test-ui.sh find page
+blood check && tools/build.sh drive.main -o build/ichor-driven && JOBS=2 tools/test-ui.sh find page
 ```
 
-On another computer: install Blood 0.0.30, clang, cargo, GTK 4, libadwaita, WebKitGTK 6.0, libsecret and mutter, then run `tools/filters.sh` once. It downloads the filter lists and compiles the blocker.
+On another computer: install the [build dependencies](README.md#build) and Mutter, then run `tools/filters.sh` once. It downloads the filter lists and compiles the blocker. Use `tools/build.sh` rather than plain `blood build` for both GTK targets.
 
 To learn Blood: `blood guide` (language), `blood guide std` (library), `blood show NAME` (one symbol with its callers), `blood map`.
 
@@ -88,8 +88,8 @@ To learn Blood: `blood guide` (language), `blood guide std` (library), `blood sh
 | What | Command | Takes |
 |---|---|---|
 | Types, style, logic | `blood check && blood lint && blood test core` | a few seconds |
-| The browser | `blood build ichor.main -o build/ichor` | a few seconds |
-| The test build | `blood build drive.main -o build/ichor-driven` | a few seconds |
+| The browser | `tools/build.sh ichor.main -o build/ichor` | a few seconds |
+| The test build | `tools/build.sh drive.main -o build/ichor-driven` | a few seconds |
 | Some click tests | `JOBS=6 tools/test-ui.sh links split find` | 2 to 40 s each |
 | Mouse, keyboard and wheel timing on two loaded pages | `tools/headless.sh python3 tools/latency.py` | about 8 s |
 | All click tests | `JOBS=7 tools/test-ui.sh` | about a minute |
@@ -170,7 +170,7 @@ One small tested commit per point.
 - [x] Confirm the root [MIT license](LICENSE) is recognized on GitHub. Keep the original notices for Search, Ladybird, Readability, Lucide and Feather. WebKit, Rust dependencies and filter subscriptions have separate terms.
 - [x] Test the real desktop launcher under isolated Wayland and Xwayland, with both system and packaged WebKit. Rendering, ad blocking, click, zoom, session save and quit passed before the latest guard edit. X11 clipboard and per-tab zoom also passed after focusing the test window with a real click.
 - [x] Ichor crashed at the start on X11 when the Mesa driver was picked by hand, because it took that for Wayland. `tools/test-install.sh` installs into throwaway homes and checks the menu entry on Wayland and X11. It fails on the old guard and is part of `tools/land.sh`
-- [ ] Replace Arch-specific include paths in `pkg/gtkweb/package.blood` with dependency discovery. Check GTK 4.22 SVG and motion APIs, calendar support, libadwaita, WebKitGTK, C23 `#embed` and kernel headers. Test clean builds on Debian/Ubuntu, Fedora and Arch families, then expand the matrix. Package availability is not a passing test.
+- [x] Replace the 18 fixed include paths with `pkg-config` discovery for Blood. GTK 4.22 SVG and reduced motion, calendar, libadwaita, WebKitGTK 2.52+, C23 `#embed` and optional kernel flags checked. Built on Ubuntu 26.04.1, Fedora 44 and CachyOS, including the Rust blocker. More distributions and architectures still need their own tests.
 - [ ] Verify native Xorg and multiple Wayland compositors. Test a session without systemd: the browser already installs with a warning, but background reminders need a supported alternative.
 - [ ] Refresh the README around the existing Ichor mark, real screenshots, build and install steps, supported environments, limitations and measured results. Add contribution, testing, private reporting and third-party notice guidance. Do not relicense dependencies or redistribute filter lists.
 - [ ] **Performance:** finish a new four-browser comparison. The interrupted post-fix run recorded only 7 of 24 rows in `build/timings-e9232ab.json`. Use a new output file. Keep the complete pre-fix comparison separate from the controlled startup results.
@@ -322,7 +322,8 @@ Newest first, in local time. The Instagram playback work starts on 2 January 202
 
 | Time | Commit | What |
 |---|---|---|
-| 13:09 | *this one* | Fixed two more build failures after finding the right headers: WebKitGTK 2.52 has no feature lookup by name, and GTK 4.22 has no automatic cleanup for the print setup. Kept the same feature list and explicit print ownership. Strict C checks passed on Ubuntu and Fedora, plus three click tests on CachyOS |
+| 13:17 | *this one* | Ubuntu and Fedora both failed on `glibconfig.h` before the fix. Use the same local headers for Blood's dependency scan and compile. Three clean x86-64 builds, Clang 21/22/23, GTK 4.22.4/4.22.1/4.24.2 and WebKitGTK 2.52.6/2.52.1/2.54.6. All 18 outputs passed `ldd -r`. Also checked missing dependencies, missing compiler support and compilation without the optional THP flag. Fedora's linker warned about GNU gold |
+| 13:09 | `f255342` | Fixed two more build failures after finding the right headers: WebKitGTK 2.52 has no feature lookup by name, and GTK 4.22 has no automatic cleanup for the print setup. Kept the same feature list and explicit print ownership. Strict C checks passed on Ubuntu and Fedora, plus three click tests on CachyOS |
 | 12:38 | `cf9c588` | Installed `0987afd` after the gate passed. A real click switched a public carousel from a 1041 px source to a 1439 px source in a 599 px slot. Measured the media test itself: the spare showed 18 files, 10 threads and 85 MiB while the player showed 215, 137 and 308. Corrected tests on the native driver: 48 MSE and 30 direct clips resumed, a 15-clip staggered feed peaked at 423 files / 194 threads / 353 MiB with 266 frames and no waits or drops. Four quality-switch clips and 30 overlapping players passed. No production code changed after installation |
 | 12:30 | `0987afd` | Opening pictures: a second H.264 parser recalculated timestamps after negative decode times were clamped to zero. Reproduced with both VA and software. At 24 fps, 0/83/83 ms → 0/42/83 ms at the video sink. The same three public Reels ran at 720 × 1280, 615 frames in short samples with no reported drops, post-start waits, startup seeks, VA picture errors or frame callback gaps over 90 ms. Initial page load can still delay clicks. Signed-in feed not tested |
 | 12:26 | `33a0b89` | Instagram sent 22 image preloads on a public post, including avatars and gallery thumbnails. Give the automatically prioritized 150 and 640 previews a lower place in the queue, not lower resolution. On a local slow server, the 1440 px photo went from behind all 24 previews to behind five (532 → 42 ms); all 24 still loaded. Other hosts and explicit high priority kept their order. A public carousel still loaded 1041 and 1439 px pictures in 599 px slots. These timings are not an internet speed guarantee |
