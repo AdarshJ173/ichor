@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 11:59 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 12:19 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,9 +11,9 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Instagram: test the audio start and picture quality. Check wheel and click latency as well as switching tabs |
+| Resume here | Instagram audio start repaired. Check wheel reversal, clicks on loading pages and the order in which photos load. The signed-in feed needs a test after installing |
 | Installed | `b1fd3b5` since 21:13 on 1 January 2027, with the repaired engine (`~/.local/opt/ichor/dcc7a5a2a2f386261900`). `installed.py` passed |
-| Checked | 86 logic tests, no lint findings, 1727 cookie checks, the packaged engine's checks and 61 click tests passed for `e9232ab`. That is function, not a security certificate |
+| Checked | `11e4ab0` on main: 98 logic tests, no lint findings, 1727 cookie checks, both launcher tests and 81 click tests. New engine checks pending |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/instagram-playback` is working on Instagram from `2789c4d`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
 
@@ -183,6 +183,8 @@ One small tested commit per point.
 
 ## Video feeds
 
+- [x] Instagram HE-AAC can start inside a packet. Keep the audio after time zero instead of discarding the whole packet. On the sealed page the old engine reported three dropped pictures before receiving any video. `tests/engine/instagram.py` also checks an unrelated host, explicit offsets and normal seeking. This does not change available resolutions or tell the site how to adapt.
+
 - [x] Test unmuted playback after scrolling beyond the temporary activation time. Do not use a script evaluation to start the video in this test: WebKit gives that a gesture. Run `tests/engine/playlist.py` with the packaged driver under `tools/headless.sh tools/test-sound.sh`.
 - [x] Check both direct and split-track playback, including video time and presented frames, not just advertised support. Run `tests/engine/formats.py` with the packaged driver and test sound.
 - [x] Bound resource peaks under mixed-codec scrolling. In the first scroll patch, WebKit could refuse to **pause** an audible player once activation expired. This kept removed players alive. In a 1024-descriptor test the next decode failed at clip 24. With normal headroom a 65-clip run peaked at 1767 descriptors and 507 threads. The new pause check keeps play restrictions intact and lets the normal collector release unreachable players. No forced collections or new limits. Run `tests/engine/feed.py` the same way as playlist; `CLIPS=65` for the longer test and `FEED_NOFILE=0` for normal limits.
@@ -316,7 +318,8 @@ Newest first, in local time. The Instagram playback work starts on 2 January 202
 
 | Time | Commit | What |
 |---|---|---|
-| 11:59 | *this one* | Select an already loaded web tab on primary mouse press, not release. A drag restores the previous tab and the old recency order. Cold tabs, touch, row tools and the active address still wait for a click. With a 100 ms hold in `tools/latency.py`, 12 switches each: median press to page animation callback 107.5 → 13.5 ms. Not a panel scanout time. Press, split, carry, sidebar, naps and peek passed on the native driver |
+| 12:19 | *this one* | Instagram audio: a 24.625 ms gap and an automatic seek became zero and zero in the offline test. Same three signed-out public Reels before and after, 720 × 1280 (highest offered) on both: startup seeks 3 → 0, VA picture errors 3 → 0, reported drops 91/42/46 → 0/0/0 over the short samples. Not all old counts were lost pictures. A 94-95 ms callback gap near the start remains to check. Not yet tested signed in |
+| 11:59 | `11e4ab0` | Select an already loaded web tab on primary mouse press, not release. A drag restores the previous tab and the old recency order. Cold tabs, touch, row tools and the active address still wait for a click. With a 100 ms hold in `tools/latency.py`, 12 switches each: median press to page animation callback 107.5 → 13.5 ms. Not a panel scanout time. Press, split, carry, sidebar, naps and peek passed on the native driver |
 | 11:46 | `e570b6a` | Blood 0.0.30 refuses implicit dispatch to 0.0.26. Its migration preview found only the workspace pin. 98 core tests and lint passed. The native release driver with thin LTO passed playback, page and find with the packaged engine. No CPU target forced on other machines |
 | 21:14 | `2789c4d` | Installed: YouTube without the wait, live streams, 18 more kinds of ad rules |
 | 21:13 | `b1fd3b5` | `may_play` in `links.h`: an address that is one video may start with sound when somebody clicked or typed it in the tab in front; not behind, not after a restart, not when a page goes there on its own. Real YouTube: a clicked link moves after 1.7 to 2.1 s, a typed one after 2.6 to 2.8 s |

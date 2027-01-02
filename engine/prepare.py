@@ -202,6 +202,51 @@ edit(mse + "WebKitMediaSourceGStreamer.cpp",
         ichorFlush->finish();
 """))
 
+# Instagram's HE-AAC edit list can put the start of the programme *inside*
+# one 46 ms packet. Dropping that packet leaves the first 23-25 ms empty.
+# The player seeks past the hole as soon as the audio arrives, flushing
+# both decoders before they have even produced a picture. Keep the part
+# after zero; don't move later timestamps, change seeks or hide real holes.
+# Fully negative padding is not a video frame. Sending it down the normal
+# discard path adds a dropped *picture* for each discarded audio packet.
+edit("WebCore/platform/graphics/SourceBufferPrivate.h",
+     "d64b16d2de086585af8e1ce68810a91c05508f5949ac63e3324ffd61da62d759",
+     ("    void setMode(SourceBufferAppendMode);", """    void setMode(SourceBufferAppendMode);
+    bool appendsMediaSegments() const
+    {
+        assertIsCurrent(m_dispatcher.get());
+        return m_appendMode == SourceBufferAppendMode::Segments;
+    }"""))
+edit(mse + "AppendPipeline.cpp", "bbf1a5c72624985deaffd5c219dd0eda788551810e9a5be565c5e1f12b6443ae",
+     ('#include <gst/app/gstappsrc.h>', '#include <gst/app/gstappsrc.h>\n#include <gst/audio/gstaudiometa.h>'),
+     ("        mediaSample->setTimestamps(pts, dts);", """        mediaSample->setTimestamps(pts, dts);
+        if (track.streamType == StreamType::Audio && pts.isFinite() && pts < MediaTime::zeroTime() && pts == dts
+            && mediaSample->duration() <= MediaTime(1, 20) && mediaSample->isSync()
+            && sourceBufferPrivate().appendsMediaSegments() && !sourceBufferPrivate().timestampOffset()
+            && !sourceBufferPrivate().appendWindow().first
+            && sourceBufferPrivate().type().containerType() == "audio/mp4"_s) {
+            RefPtr backend = playerPrivate();
+            RefPtr player = backend ? backend->m_player.get() : nullptr;
+            auto origin = player ? player->documentSecurityOrigin() : SecurityOriginData { };
+            auto* caps = gst_sample_get_caps(mediaSample->sample().get());
+            auto* format = caps && gst_caps_is_fixed(caps) ? gst_caps_get_structure(caps, 0) : nullptr;
+            int version = 0;
+            if (origin.protocol() == "https"_s && (origin.host() == "www.instagram.com"_s || origin.host() == "instagram.com"_s || origin.host() == "m.instagram.com"_s)
+                && format && gst_structure_has_name(format, "audio/mpeg")
+                && gst_structure_get_int(format, "mpegversion", &version) && version == 4) {
+                auto trim = MediaTime::zeroTime() - pts;
+                if (trim >= mediaSample->duration())
+                    return;
+                auto clipped = mediaSample->createCopyWithAdjustedStartTime(trim);
+                auto* packet = gst_sample_get_buffer(clipped->platformSample().gstSample());
+                if (packet && gst_buffer_is_writable(packet) && !gst_buffer_get_audio_clipping_meta(packet)
+                    && gst_buffer_add_audio_clipping_meta(packet, GST_FORMAT_TIME, toGstClockTime(trim), 0)) {
+                    m_sourceBufferPrivate.didReceiveSample(WTF::move(clipped));
+                    return;
+                }
+            }
+        }"""))
+
 # Files from another program. WebKitGTK hides dropped and copied files from
 # every page (webkit.org/b/271957), because a page can name a file itself, put
 # the name on the clipboard or in a drag, and read it after the next paste.
