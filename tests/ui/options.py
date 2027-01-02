@@ -47,7 +47,8 @@ def look(b, seat):
     size = lambda what: b.eval(f"getComputedStyle({what}).fontSize")
     width = b.eval("innerWidth")
     row = b.bounds(b.state["tabs"][0], "row")[3]
-    assert size("plain") == "16px" and not b.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    assert size("plain") == "16px" and size("small") == "5px"
+    assert not b.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
     with Settings(b, seat) as s:
         s.section("Look")
         s.click("Zoom", "more")
@@ -63,10 +64,13 @@ def look(b, seat):
     # The page that was open all along.
     b.until("zoomed", lambda s: abs(b.eval("innerWidth") - width / 1.25) < 2)
     assert size("plain") == "18px", size("plain")
-    assert b.eval("small.getBoundingClientRect().height") >= 12
+    # WebKit applies the minimum after page zoom. A glyph's box also depends
+    # on the system font, so its height isn't the text size.
+    assert b.tab["zoom"] == 125
+    minimum = b.eval("parseFloat(getComputedStyle(small).fontSize)") * b.tab["zoom"] / 100
+    assert abs(minimum - 12) < .01, minimum
     assert b.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
     assert b.bounds(b.state["tabs"][0], "row")[3] < row - 4
-    assert b.tab["zoom"] == 125
     # Its own zoom wins until it is put back.
     seat.press("ctrl+=")
     b.until("bigger", lambda s: s["tabs"][0]["zoom"] == 135)

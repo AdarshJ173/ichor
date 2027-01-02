@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 13:17 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 13:18 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,9 +11,9 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Fix the minimum text size test: Ubuntu's font has a shorter line box than the one on CachyOS, although both show 12 px after zoom. Then run the packaged gate. The owner reports the Instagram, tab and input changes are working so far |
+| Resume here | The next portability point is native Xorg, other Wayland compositors and a session without systemd. Xwayland on Mutter is not native Xorg. Leave the tested installation alone during this work |
 | Installed | Clean install from `cf9c588` at 13:03 on 2 January 2027. One native Blood 0.0.30 release, thin LTO, with packaged WebKitGTK (`~/.local/opt/ichor/fbcbeb353088ebbc4e82`). The browser binary matches the clean build. Keep build experiments separate from this installation |
-| Checked | Clean x86-64 builds of the browser, driver, two reminder programs, filter compiler and page extension on CachyOS, Ubuntu 26.04.1 and Fedora 44. All 98 logic tests passed on each. Ubuntu and Fedora used isolated userlands and system WebKit, not the custom engine or whole desktop sessions |
+| Checked | Clean x86-64 builds and 98 logic tests each on CachyOS, Ubuntu 26.04.1 and Fedora 44. Six UI checks each on the Ubuntu and Fedora binaries with their own libraries on a private Mutter display: page controls, blocking, flags, PDF, calendar and options. CachyOS native thin-LTO build with packaged engine passed isolated Wayland and Xwayland launcher tests |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/instagram-playback` is on `build/linux-dependencies` from `cf9c588`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
 
@@ -322,7 +322,8 @@ Newest first, in local time. The Instagram playback work starts on 2 January 202
 
 | Time | Commit | What |
 |---|---|---|
-| 13:17 | *this one* | Ubuntu and Fedora both failed on `glibconfig.h` before the fix. Use the same local headers for Blood's dependency scan and compile. Three clean x86-64 builds, Clang 21/22/23, GTK 4.22.4/4.22.1/4.24.2 and WebKitGTK 2.52.6/2.52.1/2.54.6. All 18 outputs passed `ldd -r`. Also checked missing dependencies, missing compiler support and compilation without the optional THP flag. Fedora's linker warned about GNU gold |
+| 13:18 | *this one* | The old text test failed twice on Ubuntu. At 125% zoom both systems reported a 9.6 CSS px font (12 px on the page), but its box was 11.2 CSS px with DejaVu and 13.6 with Noto. Check the change from 5 to 12 at the chosen zoom, not line height. Passed on all three systems, including the reduced-motion and restart checks. No change to how pages render |
+| 13:17 | `7fee30d` | Ubuntu and Fedora both failed on `glibconfig.h` before the fix. Use the same local headers for Blood's dependency scan and compile. Three clean x86-64 builds, Clang 21/22/23, GTK 4.22.4/4.22.1/4.24.2 and WebKitGTK 2.52.6/2.52.1/2.54.6. All 18 outputs passed `ldd -r`. Also checked missing dependencies, missing compiler support and compilation without the optional THP flag. Fedora's linker warned about GNU gold |
 | 13:09 | `f255342` | Fixed two more build failures after finding the right headers: WebKitGTK 2.52 has no feature lookup by name, and GTK 4.22 has no automatic cleanup for the print setup. Kept the same feature list and explicit print ownership. Strict C checks passed on Ubuntu and Fedora, plus three click tests on CachyOS |
 | 12:38 | `cf9c588` | Installed `0987afd` after the gate passed. A real click switched a public carousel from a 1041 px source to a 1439 px source in a 599 px slot. Measured the media test itself: the spare showed 18 files, 10 threads and 85 MiB while the player showed 215, 137 and 308. Corrected tests on the native driver: 48 MSE and 30 direct clips resumed, a 15-clip staggered feed peaked at 423 files / 194 threads / 353 MiB with 266 frames and no waits or drops. Four quality-switch clips and 30 overlapping players passed. No production code changed after installation |
 | 12:30 | `0987afd` | Opening pictures: a second H.264 parser recalculated timestamps after negative decode times were clamped to zero. Reproduced with both VA and software. At 24 fps, 0/83/83 ms → 0/42/83 ms at the video sink. The same three public Reels ran at 720 × 1280, 615 frames in short samples with no reported drops, post-start waits, startup seeks, VA picture errors or frame callback gaps over 90 ms. Initial page load can still delay clicks. Signed-in feed not tested |
