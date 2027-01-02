@@ -3,8 +3,8 @@
 namespace shell
 
 /// Something here has changed, and it is time to ask again.
-pub const SYNC: u32 = 25
-pub const SYNC_AGAIN: u32 = 26
+pub const SYNC: u32 = 26
+pub const SYNC_AGAIN: u32 = 27
 priv const LEDGER: u32 = 9
 /// So many things at once.
 priv const LETTERS: u64 = 200
