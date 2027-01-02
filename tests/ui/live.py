@@ -11,7 +11,8 @@ from ichor import Ichor, Seat
 KINDS = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t", ".m4s": "video/iso.segment", ".mp4": "video/mp4", ".key": "application/octet-stream"}
 PAGE = """<title>Television</title><body style="margin:0"><video id=v muted autoplay width=640 height=360></video><script>
 const show = async (address, wait = 9000) => { v.src = address; v.play().catch(() => 0); const end = performance.now() + wait;
-  while (performance.now() < end && !v.error && v.currentTime < .6) await new Promise(go => setTimeout(go, 40));
+  // A live one begins in the middle: its clock says nothing before there is a picture.
+  while (performance.now() < end && !v.error && (v.currentTime < .6 || !v.videoWidth)) await new Promise(go => setTimeout(go, 40));
   return [v.error ? 'error ' + v.error.code : v.currentTime >= .6 ? 'plays' : 'nothing', v.videoWidth].join(' ') };
 const run = (name, job) => { window[name] = 'busy'; job().then(said => window[name] = said, e => window[name] = String(e)); return 1 };
 </script>"""
