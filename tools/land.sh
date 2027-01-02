@@ -9,7 +9,8 @@ home=$PWD; mkdir -p build
 exec 9>"$(git rev-parse --path-format=absolute --git-common-dir)/ichor-land.lock"; flock -n 9 || { echo "another worktree is landing, waiting"; flock 9; }
 git fetch -q origin || exit 1
 if (($# == 0)) && ! git merge-base --is-ancestor origin/main HEAD; then
-    git rebase -q origin/main || { git rebase --abort; echo "NOT PUSHED: conflicts with main, rebase by hand"; exit 1; }
+    # What is still being worked on stays as it is: only commits are checked and landed.
+    git rebase -q --autostash origin/main || { git rebase --abort; echo "NOT PUSHED: conflicts with main, rebase by hand"; exit 1; }
     git push -q --force-with-lease origin HEAD || exit 1
 fi
 sha=$(git rev-parse "${1:-HEAD}") || exit 1; copy=$home/build/land; log=$home/build/land.log
