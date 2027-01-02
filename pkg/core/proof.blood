@@ -1,0 +1,96 @@
+/// Whether an answer stands on what was read. A model that makes something up gives itself away by figures and quotes that
+/// are on none of the pages. Checking that needs no second model, and can't be talked out of it by a page.
+namespace core.proof
+
+priv fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+/// The figures of a text, each as its digits alone and without leading zeros: `1,234.50` is `123450`, `08:00` is `800`.
+/// With `parts`, what stands between the marks counts too, like the year of a date.
+priv fn figures(text: str, parts: bool) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let at: u64 = 0
+    while at < text.len() {
+        if !digit(text.byte(at)) { at += 1; continue }
+        let from = at
+        while at < text.len() && (digit(text.byte(at)) || (at + 1 < text.len() && digit(text.byte(at + 1)) && (text.byte(at) == ',' || text.byte(at) == '.' || text.byte(at) == ':' || text.byte(at) == '-' || text.byte(at) == '/'))) { at += 1 }
+        let whole = text[from..at].clone()
+        out.push((whole.clone(), bare(whole)))
+        if !parts { continue }
+        let plain = whole.replace(",", " ").replace(".", " ").replace(":", " ").replace("-", " ").replace("/", " ")
+        if plain != whole { for p in plain.split(" ") { out.push((p.clone(), bare(p))) } }
+    }
+    out
+}
+
+priv fn bare(figure: str) -> str {
+    let out = ""
+    for c in figure.chars() { if c >= '0' && c <= '9' && !(c == '0' && out.is_empty()) { std.text.push_scalar(mut out, c) } }
+    out
+}
+
+/// Only letters and digits, in small letters, one space between words.
+priv fn flat(text: str) -> str {
+    let low = core.address.lower(text)
+    for mark in ["\n", "\t", ",", ".", "!", "?", ":", ";", "(", ")", "\"", "“", "”", "‘", "’", "'", "…", "—", "–", "-", "|", "[", "]", "*", "_"] { low = low.replace(mark, " ") }
+    " ${std.text.join([w.clone() for w in low.split(" ") if !w.is_empty()], " ")} "
+}
+
+/// What an answer quotes: everything between quotation marks.
+priv fn quotes(said: str) -> Vec<str> {
+    let parts = [p.clone() for p in said.replace("“", "\"").replace("”", "\"").split("\"")]
+    // A mark that is never closed quotes nothing.
+    let last = if parts.len() % 2 == 1 { parts.len() } else { parts.len() - 1 }
+    [parts[k].clone() for k in 0..last if k % 2 == 1]
+}
+
+/// The figures and quotes of an answer that are in none of these texts. Single digits only count things, and short quotes
+/// are names.
+pub fn unread(said: str, texts: Vec<str>) -> Vec<str> {
+    let wanted = figures(said, false)
+    let quoted = [q.clone() for q in quotes(said) if flat(q).split(" ").len() >= 5]
+    if wanted.is_empty() && quoted.is_empty() { return [] }
+    let known = Map.new<str, bool>()
+    for t in texts { for (_whole, b) in figures(t, true) { known.insert(b.clone(), true) } }
+    let out: Vec<str> = []
+    for (whole, b) in wanted {
+        if b.len() < 2 || known.lookup(b).is_some() || out.contains(whole) { continue }
+        // A date or a time written another way: all its parts were read.
+        let dated = if whole.split(".").len() == 3 { whole.replace(".", " ") } else { whole.replace(",", "") }
+        let parts = [x.clone() for (_w, x) in figures(dated.replace(":", " ").replace("-", " ").replace("/", " "), false)]
+        let all = parts.len() > 1
+        for p in parts { if p.len() > 0 && known.lookup(p).is_none() { all = false } }
+        if !all { out.push(whole.clone()) }
+    }
+    if !quoted.is_empty() {
+        let pages = [flat(t) for t in texts]
+        for q in quoted {
+            let line = flat(q)
+            let found = false
+            for p in pages { if p.contains(line) { found = true } }
+            if !found { out.push("“${core.session.short(q, 60)}”") }
+        }
+    }
+    out
+}
+
+/// What the person is told about it, or nothing.
+pub fn doubt(said: str, texts: Vec<str>) -> str {
+    let all = unread(said, texts)
+    if all.is_empty() { return "" }
+    let shown = [all[k].clone() for k in 0..std.num.min(all.len(), 3)]
+    "Not on any page it read: ${std.text.join(shown, ", ")}${if all.len() > 3 { " and ${all.len() - 3} more" } else { "" }}"
+}
+
+priv const PAGE: str = "PAGE Bakery\nRye | 4.20 €\nOpen 08:00 to 18:30, since 1987\nVisitors: 1,234,567\nUpdated 2027-01-03\nThe baker says: “We never add sugar to our dough, and we never will.”"
+
+test "figures and quotes of an answer are on a page, or the person hears it" {
+    let pages: Vec<str> = [PAGE.clone()]
+    for fine in ["Rye costs 4.20 euro.", "Rye: €4,20", "It opens at 8:00 and closes at 18:30.", "Since 1987, 1234567 visitors.", "Updated on 3.1.2027, in 2027.", "1. Rye\n2. Oat\n3. Corn", "He says “we never add sugar to our dough”.", "“Rye” is there.", "Nothing new."] {
+        assert unread(fine.clone(), pages).is_empty()
+    }
+    assert unread("Rye costs 4.80, oat 3.10 and corn 4.80.", pages) == ["4.80", "3.10"]
+    assert unread("Open since 1978.", pages) == ["1978"]
+    assert unread("He says “we only add a little sugar to our dough”.", pages) == ["“we only add a little sugar to our dough”"]
+    assert doubt("10, 11, 12 and 13", pages) == "Not on any page it read: 10, 11, 12 and 1 more"
+    assert doubt("Rye costs 4.20.", pages).is_empty() && doubt("A \" alone", pages).is_empty() && doubt("It is 42.", []) == "Not on any page it read: 42"
+}

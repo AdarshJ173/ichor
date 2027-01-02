@@ -2,7 +2,7 @@
 
 Owns `pkg/core/agent.blood`, `pkg/shell/agent.blood`, `pkg/shell/aide.blood`, `ui/agent.js`, all styles and the layout in `ui/`, the start page, the address field, the README.
 
-**Next:** proof for answers, and the same task again without a model.
+**Next:** sync: the server and its protocol, then Ichor's side.
 
 ## To do
 
@@ -10,19 +10,20 @@ Owns `pkg/core/agent.blood`, `pkg/shell/agent.blood`, `pkg/shell/aide.blood`, `u
 - [x] The new look: neutral, the window takes the page's colour, no picture on the start page
 - [x] One field: address, search, open tabs, and "do this for me"
 - [ ] Search in everything you've read, on this computer, without AI
-- [ ] Answers with the sentence they're based on, checked by Ichor
+- [x] Answers with the sentence they're based on, checked by Ichor
 - [ ] A task that worked runs again without a model
 - [ ] A record of what the agent did, and a site list for each task
 - [x] The assistant on this computer: schedules in plain words, a Today page, and proof of what was done
 - [ ] Account and encrypted sync, as a small server
 - [ ] Planned tasks tried with the real model, and measured
-- [ ] What Ichor found is checked against the page it read, so "done" has proof
+- [x] What Ichor found is checked against the page it read, so "done" has proof
 
 ## Log
 
 | Time | Commit | What |
 |---|---|---|
-| 3 Jan 00:03 | *this one* | "Every morning at 8 tell me the top story" in the AI's line, `/later`, or the droplet in the to-do list makes a task Ichor does itself. It works in a tab behind the page, writes its answer under the task and closes the tab. Buying and deleting always wait for a yes, whatever the task says. Missed while closed: done once after the next start. The person's own tasks come back too, also with the browser closed. Found on the way: what a helper was told counted as the person's words, so a helper could have sent a message without a yes. Fixed. Tests: `jobs`, `delivery`. Not tried with the real model yet |
+| 3 Jan 00:06 | *this one* | `core/proof.blood`: figures of two digits or more and quotes of three words or more in an answer have to be on a page the AI or its helpers read, or in the person's words. What isn't gets named under the answer: "Not on any page it read: 4.80". No second model. It finds made-up figures and quotes, not every wrong sentence. Tests: `ai`, `jobs` |
+| 3 Jan 00:03 | `ac31525` | "Every morning at 8 tell me the top story" in the AI's line, `/later`, or the droplet in the to-do list makes a task Ichor does itself. It works in a tab behind the page, writes its answer under the task and closes the tab. Buying and deleting always wait for a yes, whatever the task says. Missed while closed: done once after the next start. The person's own tasks come back too, also with the browser closed. Found on the way: what a helper was told counted as the person's words, so a helper could have sent a message without a yes. Fixed. Tests: `jobs`, `delivery`. Not tried with the real model yet |
 | 2 Jan 23:48 | `e7fc388` | A sentence of three words or more, or with a question mark, can be searched for or handed to the AI. Ctrl+Enter hands over anything. "Offer the AI" in Settings, Search takes every trace of it away. The AI saw only the last 30 lines of what it did, so a longer settings list hid "Theme" from it: now it gets the list whole. Plan for the assistant, sync and the phone: `research/assistant.md`. Test: `onefield` |
 | 2 Jan 23:40 | `a5f2298` | Landing no longer waits for a tidy folder |
 | 2 Jan 23:39 | `3da1b8f` | The test for downloads waits until the list is on the screen |

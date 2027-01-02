@@ -60,6 +60,8 @@ pub struct Agent {
     pub page: str = ""
     /// The last pages of other sites that it read.
     pub seen: Vec<str> = []
+    /// Everything it read for this task, its helpers' pages too. An answer has to stand on that.
+    pub read: Vec<str> = []
     /// The number of the question or the look it waits for. What comes back for an older one is ignored.
     pub ticket: u32 = 0
     pub reply: str = ""
@@ -220,6 +222,7 @@ pub fn Browser.ai_saw(mut b: Browser, ticket: u32, fine: bool, json: str) needs 
     let page = if mark + 5 < text.len() { text[mark + 5..].clone() } else { "" }
     let (was, now) = (core.agent.place(b.agents[i].page), core.agent.place(page))
     b.ai_leaves(i, page)
+    b.agents[i].read.push(page.clone())
     b.agents[i].page = page
     if !was.is_empty() && was != now { b.agents[i].done.push("  this led to ${core.session.short(now, 120)}") }
     let wrong: Vec<str> = []
@@ -568,24 +571,41 @@ pub fn Browser.ai_rest(mut b: Browser, which: u64, said: str) needs { gtkweb.Sys
             let seen = [p.clone() for p in b.agents[k].seen]
             core.agent.keep(mut seen, b.agents[i].page, "")
             b.agents[k].seen = seen
+            for p in [p.clone() for p in b.agents[i].read] { b.agents[k].read.push(p.clone()) }
         }
         let _gone = b.agents.remove(i) catch { NotFound { .. } => { return } }
         b.ai_leave(key)
         b.ai_report(boss, "  helper on $from: ${core.session.short(said, 1500)}", cost)
         return
     }
-    if b.agents[i].job != 0 { b.job_over(i, said); return }
+    let doubt = b.ai_proof(i, said)
+    if b.agents[i].job != 0 { b.job_over(i, if doubt.is_empty() { said } else { "$said  ·  $doubt" }); return }
     b.ai_dismiss(key)
     i = b.ai_of(key) ?? i
     b.agents[i].mood = .Over
     b.agents[i].said = said.clone()
-    b.agents[i].doing = ""
+    b.agents[i].doing = doubt
+    b.agents[i].read = []
     b.agents[i].plan = []
     b.ai_leaves(i, "")
     b.agents[i].page = ""
     b.agents[i].last_page = ""
     b.ai_draw(key)
     if key != b.shown { b.ai_told = key; gtkweb.Sys.offer(shell.ids.AI_TOLD, core.session.short(said, 90), "Show") }
+}
+
+/// What of an answer is on none of the pages it read, and not in the person's own words either.
+priv fn Browser.ai_proof(b: Browser, i: u64, said: str) -> str needs { gtkweb.Sys } {
+    if !b.agents[i].fine { return "" }
+    let a = b.agents[i]
+    let texts = [p.clone() for p in a.read]
+    for p in a.seen { texts.push(p.clone()) }
+    for line in a.earlier { texts.push(line.clone()) }
+    // What a helper says isn't a page. The page it says that about is there already.
+    for line in a.done { if !line.starts_with("  helper on ") { texts.push(line.clone()) } }
+    for t in b.tabs { texts.push(t.title.clone()) }
+    texts.push("${a.task} ${a.agreed} ${core.todo.date_of(gtkweb.Sys.today()).year}")
+    core.proof.doubt(said, texts)
 }
 
 /// The person wants it to stop.

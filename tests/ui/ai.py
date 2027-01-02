@@ -65,6 +65,13 @@ def begin(seat, b, url, log, pictures):
     assert mine(s)["said"] == "Rye and oat." and mine(s)["steps"] == 2 and abs(mine(s)["cost"] - .00004) < 1e-9, s["ai"]
     if pictures:
         b.shot(pictures + "/ai-answer.png")
+    # It makes up a price: nobody asks another model, the figure is just on none of the pages.
+    ticket, _ = tell(b, seat, "like it again, what is rye?")
+    b.answer(ticket, "say Rye costs 4.80 here.\ndone")
+    s = b.until("its doubt", lambda s: "4.80" in mine(s)["said"] and mine(s)["mood"] == "Over")
+    assert mine(s)["doing"] == "Not on any page it read: 4.80", mine(s)
+    if pictures:
+        b.shot(pictures + "/ai-proof.png")
     # Idle means idle.
     time.sleep(1)
     assert b.ask("asked") == []
@@ -210,4 +217,4 @@ if __name__ == "__main__":
         tabs(seat, b, url, ticket, text)
         together(seat, b)
         helpers(seat, b, url, os.environ.get("PICTURES"))
-        print("Ask, look, act, stream, stop, yes or no, new windows, links behind, two at once, three helpers, and silence when idle passed")
+        print("Ask, look, act, stream, stop, yes or no, new windows, links behind, two at once, three helpers, figures it made up, and silence when idle passed")

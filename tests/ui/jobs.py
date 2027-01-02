@@ -111,10 +111,10 @@ def again(seat, b, url):
     n = len(b.state["tabs"])
     b.answer(ticket, f"go {url}/shop")
     ticket, q = b.asked()
-    b.answer(ticket, "say Rye and oat today.\ndone")
+    b.answer(ticket, "say Rye and oat today, 480 loaves.\ndone")
     s = b.until("done", lambda s: task(s, t["text"])["how"] == FINE)
     new = task(s, t["text"])
-    assert new["said"] == "Rye and oat today." and new["from"] == f"{url}/shop" and new["alarm"] == t["alarm"] and new["stage"] == 0, new
+    assert new["said"] == "Rye and oat today, 480 loaves.  ·  Not on any page it read: 480" and new["from"] == f"{url}/shop" and new["alarm"] == t["alarm"] and new["stage"] == 0, new
     assert len(s["tabs"]) == n and s["ai"] == [] and b.ask("asked") == []
     shot(b, "jobs-done")
     seat.click(*b.where(say(t)))
@@ -170,7 +170,7 @@ if __name__ == "__main__":
         with Ichor() as b:
             b.ask("rehearse")
             ticket, q = b.asked(8)
-            assert "TASK tell me what they bake" in look(q) and "the last time: Rye and oat today." in look(q), look(q)
+            assert "TASK tell me what they bake" in look(q) and "the last time: Rye and oat today" in look(q), look(q)
             s = b.state
             assert task(s, "look whether it rains")["how"] == FAILED and "closed" in task(s, "look whether it rains")["said"]
             assert task(s, "tell me what they bake")["alarm"] > time.time()
@@ -191,4 +191,4 @@ if __name__ == "__main__":
             b.ask("rehearse")
             time.sleep(4)
             assert b.ask("asked") == [] and b.state["ai"] == []
-    print("Planned in words, done behind the page, a yes before buying, missed, cut short, coming back and off passed")
+    print("Planned in words, done behind the page, a yes before buying, figures it made up, missed, cut short, coming back and off passed")
