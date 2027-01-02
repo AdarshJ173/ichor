@@ -3,7 +3,7 @@
 int32_t ic_flag_set(const uint8_t *key, size_t n, int32_t on) {
     if (!n || n > 128 || memchr(key, 0, n)) return 0;
     g_autofree char *name = DUP(key, n);
-    if (!webkit_feature_list_find(engine_features(), name)) return 0;
+    if (!engine_feature(name)) return 0;
     prepare_views();
     return feature(engine_settings(), name, on != 0);
 }

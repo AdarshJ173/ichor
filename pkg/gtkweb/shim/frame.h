@@ -372,16 +372,20 @@ static void on_print_failed(WebKitPrintOperation *job, GError *why, gpointer dat
 
 static void on_printer(GObject *dialog, GAsyncResult *r, gpointer view) {
     g_autoptr(WebKitWebView) web = view;
-    g_autoptr(GtkPrintSetup) how = gtk_print_dialog_setup_finish(GTK_PRINT_DIALOG(dialog), r, NULL);
+    GtkPrintSetup *how = gtk_print_dialog_setup_finish(GTK_PRINT_DIALOG(dialog), r, NULL);
     choosing_printer = FALSE;
     if (!how) return;
-    if (is_pdf(web)) { print_pdf(web, GTK_PRINT_DIALOG(dialog), how); return; }
-    WebKitPrintOperation *job = webkit_print_operation_new(web);
-    webkit_print_operation_set_print_settings(job, gtk_print_setup_get_print_settings(how));
-    webkit_print_operation_set_page_setup(job, gtk_print_setup_get_page_setup(how));
-    g_signal_connect(job, "failed", G_CALLBACK(on_print_failed), NULL);
-    g_signal_connect(job, "finished", G_CALLBACK(g_object_unref), NULL);
-    webkit_print_operation_print(job);
+    if (is_pdf(web)) {
+        print_pdf(web, GTK_PRINT_DIALOG(dialog), how);
+    } else {
+        WebKitPrintOperation *job = webkit_print_operation_new(web);
+        webkit_print_operation_set_print_settings(job, gtk_print_setup_get_print_settings(how));
+        webkit_print_operation_set_page_setup(job, gtk_print_setup_get_page_setup(how));
+        g_signal_connect(job, "failed", G_CALLBACK(on_print_failed), NULL);
+        g_signal_connect(job, "finished", G_CALLBACK(g_object_unref), NULL);
+        webkit_print_operation_print(job);
+    }
+    gtk_print_setup_unref(how);  // GTK 4.22 has no autoptr cleanup for this type.
 }
 
 // WebKit's own window for this would hold up everything else until it is closed.

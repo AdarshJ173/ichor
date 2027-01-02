@@ -118,8 +118,22 @@ static WebKitFeatureList *engine_features(void) {
     return all;
 }
 
+static WebKitFeature *engine_feature(const char *name) {
+    WebKitFeatureList *all = engine_features();
+#if WEBKIT_CHECK_VERSION(2, 54, 0)
+    return webkit_feature_list_find(all, name);
+#else
+    // WebKitGTK 2.52 exposes the same borrowed entries, but not list_find.
+    for (gsize i = 0, n = webkit_feature_list_get_length(all); i < n; i++) {
+        WebKitFeature *f = webkit_feature_list_get(all, i);
+        if (!g_strcmp0(webkit_feature_get_identifier(f), name)) return f;
+    }
+    return NULL;
+#endif
+}
+
 static gboolean feature(WebKitSettings *s, const char *name, gboolean on) {
-    WebKitFeature *f = webkit_feature_list_find(engine_features(), name);
+    WebKitFeature *f = engine_feature(name);
     if (!f) return FALSE;
     webkit_settings_set_feature_enabled(s, f, on);
     return webkit_settings_get_feature_enabled(s, f) == on;
