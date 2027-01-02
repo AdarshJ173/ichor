@@ -1,7 +1,7 @@
 # Ichor: tasks
 
 Our own Linux browser, written in Blood, inspired by [Search](https://github.com/driceroland/Search).
-Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 12:30 IST.**
+Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every commit. **Last update: 2 January 2027, 12:38 IST.**
 
 **Contents:** [Right now](#right-now) · [For any AI that takes over](#for-any-ai-that-takes-over-start-here) · [Rules](#rules) · [To do](#to-do) · [Log](#log) · [Done](#done) · [Numbers](#last-measured-numbers)
 
@@ -11,9 +11,9 @@ Repo: <https://github.com/AdarshJ173/ichor>. This file is updated with every com
 
 | | |
 |---|---|
-| Resume here | Gate and install the packaged engine, then test signed-in Instagram and real input. The public pages can still run long individual JS tasks at first load |
-| Installed | `b1fd3b5` since 21:13 on 1 January 2027, with the repaired engine (`~/.local/opt/ichor/dcc7a5a2a2f386261900`). `installed.py` passed |
-| Checked | `11e4ab0` on main: 98 logic tests, no lint findings, 1727 cookie checks, both launcher tests and 81 click tests. New engine checks pending |
+| Resume here | Owner check after a complete quit and reopen: signed-in Instagram Reels, photo posts, warm tab switches, clicks and wheel reversals. For a problem Reel, check resolution, buffer, waits and dropped frames under the shield. A long individual page script can still hold up a click during startup |
+| Installed | `0987afd` at 12:37 on 2 January 2027. Blood 0.0.30 native release, thin LTO, with packaged WebKitGTK (`~/.local/opt/ichor/fbcbeb353088ebbc4e82`). The old version is still there. Verified both bundled libraries in the installed app and both renderer processes on the isolated display |
+| Checked | `0987afd` on main: 98 logic tests, no lint findings, 1727 cookie checks, packaged engine, Wayland and Xwayland launchers and 81 click tests. Downloads passed on its retry. Native install tests and the desktop entry passed separately |
 | Verified improvement | With the unused GPU asleep, median startup fell from **1032.5 to 219.9 ms** on this laptop. No forced timer, no graphics acceleration change. See [measurements](#last-measured-numbers) |
 | Worktrees | `.claude/worktrees/instagram-playback` is working on Instagram from `2789c4d`. The owner's root checkout is older and has local changes. Do not reset, clean or pull over it |
 
@@ -183,6 +183,8 @@ One small tested commit per point.
 
 ## Video feeds
 
+- [x] A ready spare process can be first in the list. Take the highest file, thread and resident memory readings across renderers, not the first PID. Only the tests sample this. Do not sum shared pages or confuse per-renderer numbers with whole-browser memory.
+
 - [x] Instagram's first B frames could arrive at the same time despite zero reported drops. The append stage already parses H.264. Tell playback about that parser when present, on complete unencrypted AVC access units with codec data. Keep the normal decoder compatibility check and other streams' defaults. The sealed test inspects the first six actual output timestamps and seeks through 720 → 360 → 720.
 
 - [x] Instagram HE-AAC can start inside a packet. Keep the audio after time zero instead of discarding the whole packet. On the sealed page the old engine reported three dropped pictures before receiving any video. `tests/engine/instagram.py` also checks an unrelated host, explicit offsets and normal seeking. This does not change available resolutions or tell the site how to adapt.
@@ -320,7 +322,8 @@ Newest first, in local time. The Instagram playback work starts on 2 January 202
 
 | Time | Commit | What |
 |---|---|---|
-| 12:30 | *this one* | Opening pictures: a second H.264 parser recalculated timestamps after negative decode times were clamped to zero. Reproduced with both VA and software. At 24 fps, 0/83/83 ms → 0/42/83 ms at the video sink. The same three public Reels ran at 720 × 1280, 615 frames in short samples with no reported drops, post-start waits, startup seeks, VA picture errors or frame callback gaps over 90 ms. Initial page load can still delay clicks. Signed-in feed not tested |
+| 12:38 | *this one* | Installed `0987afd` after the gate passed. A real click switched a public carousel from a 1041 px source to a 1439 px source in a 599 px slot. Measured the media test itself: the spare showed 18 files, 10 threads and 85 MiB while the player showed 215, 137 and 308. Corrected tests on the native driver: 48 MSE and 30 direct clips resumed, a 15-clip staggered feed peaked at 423 files / 194 threads / 353 MiB with 266 frames and no waits or drops. Four quality-switch clips and 30 overlapping players passed. No production code changed after installation |
+| 12:30 | `0987afd` | Opening pictures: a second H.264 parser recalculated timestamps after negative decode times were clamped to zero. Reproduced with both VA and software. At 24 fps, 0/83/83 ms → 0/42/83 ms at the video sink. The same three public Reels ran at 720 × 1280, 615 frames in short samples with no reported drops, post-start waits, startup seeks, VA picture errors or frame callback gaps over 90 ms. Initial page load can still delay clicks. Signed-in feed not tested |
 | 12:26 | `33a0b89` | Instagram sent 22 image preloads on a public post, including avatars and gallery thumbnails. Give the automatically prioritized 150 and 640 previews a lower place in the queue, not lower resolution. On a local slow server, the 1440 px photo went from behind all 24 previews to behind five (532 → 42 ms); all 24 still loaded. Other hosts and explicit high priority kept their order. A public carousel still loaded 1041 and 1439 px pictures in 599 px slots. These timings are not an internet speed guarantee |
 | 12:26 | `e4f8790` | Give page input and drawing a turn after 6 ms of ready scripts. No interruption within a script. In `tests/engine/responsive.py` a press used to wait for all 43 scripts, including a new one queued during execution. The new driver took 2-8 ms to handle a press; median to the following animation callback 147 → 24 ms in order and 152 → 27 ms async. Each script ran once, ordered scripts in order. Long individual JS tasks can still delay a page |
 | 12:19 | `d74ec37` | Mouse wheel: keep the 83 px step and native easing but shorten the tail. Six-notch bursts took 200-210 ms to stop after the final event before; 46-61 ms across twelve bursts after. Reverse used to go from 773 down to 830 despite two upward notches, now 942 back to 776. Snap in both directions, Ctrl+wheel and maps passed. No new timing for touchpad, keyboard or script-initiated scrolling |

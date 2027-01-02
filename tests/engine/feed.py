@@ -104,6 +104,21 @@ def segments(mp4):
     yield mp4[start:]
 
 
+def renderer_usage(app):
+    # WebKit can start a spare renderer before the one showing the feed.
+    # Each limit is per process: check the highest reading for each metric
+    # rather than the first PID, and don't add shared pages together.
+    samples = []
+    for p in app.children(recursive=True):
+        try:
+            if p.name() == "WebKitWebProcess":
+                samples.append((p.num_fds(), p.num_threads(), p.memory_info().rss >> 20))
+        except psutil.NoSuchProcess:
+            continue
+    assert samples, "no live renderer"
+    return tuple(map(max, zip(*samples)))
+
+
 def run(count):
     assert os.environ["PULSE_SOURCE"] == "ichor_test.monitor"
     seat = Seat()
@@ -141,7 +156,6 @@ def run(count):
     with site(pages) as (url, _), Ichor(url) as b:
         b.loaded()
         app = psutil.Process(b.process.pid)
-        renderer = next(p for p in app.children(recursive=True) if p.name() == "WebKitWebProcess")
         peak = [0, 0, 0]
 
         def wait(title):
@@ -166,7 +180,7 @@ def run(count):
                 seat.wheel(1)
             wait(f"Frame {n}")
             time.sleep(1.25 if stagger and n % 5 == 0 else .32)
-            usage = [renderer.num_fds(), renderer.num_threads(), renderer.memory_info().rss >> 20]
+            usage = renderer_usage(app)
             peak = list(map(max, peak, usage))
             if os.getenv("TRACE"):
                 print(n, usage, flush=True)

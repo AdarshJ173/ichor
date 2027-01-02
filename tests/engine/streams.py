@@ -6,6 +6,8 @@ import sys
 
 import psutil
 
+from feed import renderer_usage
+
 sys.path.insert(0, "tests/ui")
 from fixture import site
 from ichor import Ichor, Seat
@@ -89,14 +91,13 @@ def check(seat, url, mode, count):
         b.loaded()
         b.until("preload", lambda _: b.eval("[...document.querySelectorAll('video')].every(v => v.readyState >= 2)"))
         app = psutil.Process(b.process.pid)
-        renderer = next(p for p in app.children(recursive=True) if p.name() == "WebKitWebProcess")
-        start = renderer.num_fds(), renderer.num_threads()
+        start = renderer_usage(app)[:2]
         seat.click(700, 420)
         peak = start
         for i in range(1, count + 1):
             b.until("presented video", lambda _: b.eval(f"errors.length || (playing === {i} && presented === {i} && active.currentTime > .15)"))
             assert not b.eval("errors"), b.eval("errors")
-            usage = renderer.num_fds(), renderer.num_threads()
+            usage = renderer_usage(app)[:2]
             peak = tuple(map(max, peak, usage))
             if i < count:
                 b.eval("advance(), true")

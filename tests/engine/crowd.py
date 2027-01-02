@@ -82,9 +82,12 @@ def run(rounds, answer):
                 raise SystemExit(1)
             slow = max(slow, time.monotonic() - t)
             time.sleep(.05)
-        page = next(p for p in psutil.Process(b.process.pid).children(recursive=True) if p.name() == "WebKitWebProcess")
-        files = next(line for line in open(f"/proc/{page.pid}/limits") if "open files" in line).split()
-        assert int(files[3]) >= min(4096, int(files[4])), files
+        renderers = [p for p in psutil.Process(b.process.pid).children(recursive=True) if p.name() == "WebKitWebProcess"]
+        assert renderers
+        for page in renderers:
+            soft, hard = page.rlimit(resource.RLIMIT_NOFILE)
+            target = 4096 if hard == resource.RLIM_INFINITY else min(4096, hard)
+            assert soft == resource.RLIM_INFINITY or soft >= target, (soft, hard)
         data = json.loads(b.eval("JSON.stringify({errors, made, shown, silent})"))
         print("slowest answer", round(slow * 1000), "ms,", data["made"], "videos,", len(data["errors"]), "died,", len(data["silent"]), "never showed a picture", data["errors"][:3], data["silent"][:3])
         assert not data["errors"] and not data["silent"] and slow < 2, data

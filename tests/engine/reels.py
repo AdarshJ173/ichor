@@ -12,7 +12,7 @@ import time
 
 import psutil
 
-from feed import segments
+from feed import renderer_usage, segments
 from fixture import site
 from ichor import Ichor, Seat
 
@@ -125,7 +125,7 @@ def run(count):
                 time.sleep(.02)
             # Most are skipped quickly, every fourth is watched past its end.
             time.sleep(9.5 if n % 8 == 4 else 3.2 if n % 4 == 2 else .5)
-            peak = list(map(max, peak, [renderer.num_fds(), renderer.num_threads(), renderer.memory_info().rss >> 20]))
+            peak = list(map(max, peak, renderer_usage(app)))
         cpu = (sum(renderer.cpu_times()[:2]) - used) / (time.monotonic() - began) * 100
         data = b.eval("({times, gaps, errors, sizes: [...sizes], frames, dropped, stalls})")
         print("First picture ms (median / worst):", statistics.median(data["times"]), max(data["times"]), "- renderer CPU %", round(cpu), "- peak files, threads, MiB", peak)
