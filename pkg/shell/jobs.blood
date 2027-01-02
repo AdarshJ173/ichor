@@ -110,7 +110,7 @@ priv fn Browser.job_begin(mut b: Browser, number: u32) needs { gtkweb.Sys } {
     if b.todo.tasks[i].every > 0 && b.todo.tasks[i].alarm <= gtkweb.Sys.now() { b.roll(i) } else if b.todo.tasks[i].every == 0 { b.todo.tasks[i].alarm = 0 }
     b.todo.tasks[i].how = core.todo.WORKS
     let note = "You do this by yourself at the time it was planned for. Nobody is watching. Today is ${core.todo.full_day(gtkweb.Sys.today())}. Use go, not open, unless a page should stay open for the person. End with say: what you found or did, in one to three short sentences, then done."
-    b.agents.push(Agent { tab: JOB_TAB + number, job: number, task: b.todo.tasks[i].text.clone(), note, earlier, since: gtkweb.Sys.ticks(), doing: "Starting" })
+    b.agents.push(Agent { tab: JOB_TAB + number, job: number, task: b.todo.tasks[i].text.clone(), note, earlier, since: gtkweb.Sys.ticks(), doing: "Starting", way: b.todo.tasks[i].habit.way.clone() })
     b.todo_redraw(number)
     b.ai_look(b.agents.len() - 1, "")
 }
@@ -146,8 +146,23 @@ pub fn Browser.job_over(mut b: Browser, i: u64, said: str) needs { gtkweb.Sys } 
     let how = if b.agents[i].fine { core.todo.FINE } else { core.todo.FAILED }
     let from = core.agent.place(b.agents[i].page)
     if from.is_empty() && !b.agents[i].seen.is_empty() { from = core.agent.place(b.agents[i].seen[b.agents[i].seen.len() - 1]) }
+    let (walk, strayed, page) = (b.agents[i].walk.clone(), b.agents[i].strayed, b.agents[i].page.clone())
     b.job_drop(job)
+    // Only what went well is worth doing again.
+    if b.todo.find(job) is .Some(k) { if how == core.todo.FINE { b.todo.tasks[k].habit.learn(walk, strayed, gtkweb.Sys.today(), page) } else { b.todo.tasks[k].habit = core.habit.Habit {} } }
     b.job_told(job, how, said, from)
+}
+
+/// It is at the end of the way it knows. Returns whether that was all, without anybody reading the page.
+pub fn Browser.job_knows(mut b: Browser, i: u64) -> bool needs { gtkweb.Sys } {
+    let .Some(k) = b.todo.find(b.agents[i].job) else { return false }
+    let t = b.todo.tasks[k].clone()
+    let says = t.habit.says(b.agents[i].page, t.text, t.said, core.todo.full_day(t.ran / 1440))
+    // What was in doubt is looked at again.
+    if says.is_empty() || t.said.contains(core.proof.DOUBTFUL) { return false }
+    b.agents[i].fine = true
+    b.job_over(i, says)
+    true
 }
 
 /// Nobody needs it any more. The tabs it made for itself go too, unless the person looks at one.

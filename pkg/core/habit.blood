@@ -1,0 +1,281 @@
+/// What the AI did for a task, so that it can be done again without asking a model. Things are remembered by what they are
+/// called, never by their number. A way is only trusted once two days went the same way: what was different on the second
+/// day, like the story on top, is what the model has to look at each time. Pure.
+namespace core.habit
+
+/// One thing that was done. `at` of `of`: which one it was of those that are called the same.
+@derive(std.Json, Eq, Show)
+pub struct Act { pub what: str, pub kind: str = "", pub name: str = "", pub at: u64 = 0, pub of: u64 = 0, pub text: str = "" }
+
+/// What was done in the same moment.
+@derive(std.Json, Eq, Show)
+pub struct Stride { pub acts: Vec<Act> = [] }
+
+@derive(std.Json, Eq)
+pub struct Habit {
+    /// The way that two days agree on. `whole` when it leads to the end and not only to where the model has to look.
+    pub way: Vec<Stride> = []
+    pub whole: bool = false
+    /// The last way the model found, on which day, whether all of it can be repeated, and the address it ended at.
+    pub trail: Vec<Stride> = []
+    pub day: i64 = 0
+    pub all: bool = false
+    pub ends: str = ""
+    /// The page it ended with, as a hash.
+    pub looks: str = ""
+}
+
+/// What a run went like, as the AI that did it remembers.
+@derive(Eq)
+pub struct Walk {
+    pub way: Vec<Stride> = []
+    /// From here on it can't be repeated.
+    pub cut: bool = false
+}
+
+pub const LONGEST: u64 = 24
+/// A link with more words than this is a title. It names what it leads to, and that is another one tomorrow.
+priv const TITLE: u64 = 4
+
+/// Everything on a page that has a number: the number, the kind and the name.
+priv fn things(page: str) -> Vec<(u64, str, str)> {
+    let out: Vec<(u64, str, str)> = []
+    let bits = page.split("[")
+    for k in 1..bits.len() {
+        let bit = bits[k]
+        let end = bit.find("] ") ?? 0
+        if end == 0 || end > 6 { continue }
+        let n = std.num.parse_u64(bit[0..end]) ?? 0
+        if n == 0 { continue }
+        let rest = bit[end + 2..].clone()
+        let gap = rest.find(" ") ?? rest.len()
+        let kind = rest[0..gap].clone()
+        let name = ""
+        if gap + 1 < rest.len() && rest[gap + 1..].starts_with("\"") { let more = rest[gap + 2..].clone(); name = more[0..more.find("\"") ?? 0].clone() }
+        out.push((n, kind.trim().clone(), name))
+    }
+    out
+}
+
+/// A name without its numbers: "12 comments" are "14 comments" tomorrow.
+priv fn loose(name: str) -> str {
+    let out = name.clone()
+    for d in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] { out = out.replace(d, "#") }
+    while out.contains("##") { out = out.replace("##", "#") }
+    out
+}
+
+/// Whether words belong to a date that will be another one. Unless the person wrote them.
+priv fn dated(text: str, task: str) -> bool {
+    let own = core.address.lower(task)
+    let low = core.address.lower(text)
+    for k in 0..low.len() {
+        // A year, like 2027.
+        if k + 4 <= low.len() && low.is_char_boundary(k) && low.is_char_boundary(k + 4) {
+            let y = std.num.parse_u64(low[k..k + 4]) ?? 0
+            if y >= 2020 && y < 2100 && !own.contains(low[k..k + 4]) { return true }
+        }
+    }
+    for w in ["january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] {
+        if low.contains(w) && !own.contains(w) { return true }
+    }
+    false
+}
+
+priv fn named(what: str, n: u64, text: str, all: Vec<(u64, str, str)>) -> Option<Act> {
+    let (kind, name) = ("", "")
+    for t in all { if t.0 == n { kind = t.1.clone(); name = t.2.clone() } }
+    if name.is_empty() { return .None }
+    let words: u64 = 0
+    for w in name.split(" ") { if !w.is_empty() { words += 1 } }
+    if kind == "link" && words > TITLE { return .None }
+    let (at, of): (u64, u64) = (0, 0)
+    for t in all { if t.1 == kind && t.2 == name { of += 1; if t.0 == n { at = of } } }
+    .Some(Act { what: what.clone(), kind, name, at, of, text: text.clone() })
+}
+
+/// The number at the start of a text, and the rest.
+priv fn lead(text: str) -> (u64, str) {
+    let gap = text.find(" ") ?? text.len()
+    (std.num.parse_u64(text[0..gap]) ?? 0, if gap < text.len() { text[gap + 1..].clone() } else { "" })
+}
+
+/// Remembers a step that is about to happen on this page. After something that can't be repeated nothing more is.
+pub fn Walk.add(mut w: Walk, step: core.agent.Step, page: str, task: str) {
+    if w.cut { return }
+    let acts: Vec<Act> = []
+    let fine = true
+    match step {
+        .Go(url) => { acts.push(Act { what: "go", text: url.clone() }); fine = !dated(url, task) }
+        .Search(words) => { acts.push(Act { what: "search", text: words.clone() }); fine = !dated(words, task) }
+        .Turn(way) => acts.push(Act { what: if way < 0 { "back" } else if way > 0 { "forward" } else { "reload" } })
+        .Page(moves) => {
+            let all = things(page)
+            for line in moves.split("\n") {
+                let gap = line.find(" ") ?? line.len()
+                let word = line[0..gap].clone()
+                let rest = if gap < line.len() { line[gap + 1..].trim().clone() } else { "" }
+                match word {
+                    "click" => {
+                        for bit in rest.split(" ") {
+                            if bit.is_empty() { continue }
+                            if named("click", std.num.parse_u64(bit) ?? 0, "", all) is .Some(a) { acts.push(a) } else { fine = false }
+                        }
+                    }
+                    "type" | "send" | "pick" => {
+                        let (n, text) = lead(rest)
+                        if named(word, n, text, all) is .Some(a) && !dated(text, task) { acts.push(a) } else { fine = false }
+                    }
+                    // Where to read on is the model's own business.
+                    "read" => ()
+                    "scroll" => if (std.num.parse_u64(rest) ?? 0) == 0 { acts.push(Act { what: word, text: rest }) }
+                    "press" | "wait" | "play" | "pause" => acts.push(Act { what: word, text: rest })
+                    _ => { fine = false }
+                }
+            }
+        }
+        .Say(_text) => ()
+        .Done => ()
+        _ => { fine = false }
+    }
+    if !fine || w.way.len() >= LONGEST { w.cut = true; return }
+    if !acts.is_empty() { w.way.push(Stride { acts }) }
+}
+
+/// The last step didn't work the way it was meant to.
+pub fn Walk.slip(mut w: Walk) { let _ = w.way.pop() catch { NotFound { .. } => { return } }; w.cut = true }
+
+/// The step for the page as it is now. `.None` when something of it isn't there, or can't be told from others.
+pub fn Stride.on(s: Stride, page: str) -> Option<core.agent.Step> {
+    if s.acts.len() == 1 {
+        let a = s.acts[0]
+        match a.what {
+            "go" => { return .Some(.Go(a.text.clone())) }
+            "search" => { return .Some(.Search(a.text.clone())) }
+            "back" => { return .Some(.Turn(-1)) }
+            "forward" => { return .Some(.Turn(1)) }
+            "reload" => { return .Some(.Turn(0)) }
+            _ => ()
+        }
+    }
+    let all = things(page)
+    let lines: Vec<str> = []
+    for a in s.acts {
+        if a.kind.is_empty() { lines.push("${a.what} ${a.text}".trim().clone()); continue }
+        let same = [t.0 for t in all if t.1 == a.kind && t.2 == a.name]
+        let alike = [t.0 for t in all if t.1 == a.kind && loose(t.2) == loose(a.name)]
+        let n = if same.len() == a.of && a.at > 0 && a.at <= same.len() { same[a.at - 1] } else if same.is_empty() && alike.len() == 1 && a.of == 1 { alike[0] } else { return .None }
+        lines.push("${a.what} $n ${a.text}".trim().clone())
+    }
+    if lines.is_empty() { .None } else { .Some(.Page(std.text.join(lines, "\n"))) }
+}
+
+priv fn alike(a: Stride, b: Stride) -> bool {
+    if a.acts.len() != b.acts.len() { return false }
+    for k in 0..a.acts.len() {
+        let (x, y) = (a.acts[k].clone(), b.acts[k].clone())
+        if x.what != y.what || x.kind != y.kind || x.text != y.text || loose(x.name) != loose(y.name) { return false }
+    }
+    true
+}
+
+/// Leaves out what only led to an address that is opened by its name later. Anything that may have changed something stays.
+priv fn straight(way: Vec<Stride>) -> Vec<Stride> {
+    let from: u64 = 0
+    for k in 0..way.len() {
+        let a = way[k].acts
+        if a.len() == 1 && (a[0].what == "go" || a[0].what == "search") { from = k; continue }
+        let calm: Vec<str> = ["back", "forward", "reload", "wait", "scroll"]
+        for one in a { if !calm.contains(one.what) { return [way[j].clone() for j in from..way.len()] } }
+    }
+    [way[j].clone() for j in from..way.len()]
+}
+
+/// What a run that went well teaches. `strayed` when it began out of habit and the model had to take over.
+pub fn Habit.learn(mut h: Habit, walk: Walk, strayed: bool, day: i64, page: str) {
+    h.looks = core.sync.print(page)
+    let ends = core.agent.place(page)
+    if !h.way.is_empty() && !strayed { return }
+    if strayed { h.way = []; h.whole = false }
+    if !h.trail.is_empty() && h.day != day {
+        let n: u64 = 0
+        while n < walk.way.len() && n < h.trail.len() && alike(walk.way[n], h.trail[n]) { n += 1 }
+        h.whole = h.all && !walk.cut && n == walk.way.len() && n == h.trail.len() && bare(h.ends) == bare(ends)
+        h.way = straight([walk.way[k].clone() for k in 0..n])
+    }
+    h.trail = [s.clone() for s in walk.way]
+    h.all = !walk.cut
+    h.day = day
+    h.ends = ends
+}
+
+/// An address without what follows the page's own name.
+priv fn bare(url: str) -> str { url[0..url.find("?") ?? url.find("#") ?? url.len()].clone() }
+
+/// What can be said at the end of the whole way without asking a model. Empty when somebody has to read the page.
+pub fn Habit.says(h: Habit, page: str, task: str, before: str, since: str) -> str {
+    if !h.whole || before.is_empty() || bare(core.agent.place(page)) != bare(h.ends) { return "" }
+    if tells_nothing(before, task) { return before.clone() }
+    if core.sync.print(page) != h.looks { return "" }
+    if before.starts_with("Nothing new since ") { before.clone() } else { "Nothing new since $since: $before" }
+}
+
+/// An answer that only says that it was done, and nothing that was on a page.
+priv fn tells_nothing(said: str, task: str) -> bool {
+    let own = [core.reminders.tidy(w) for w in task.split(" ")]
+    let plain: Vec<str> = ["opened", "done", "clicked", "pressed", "started", "marked", "have", "been", "that", "this", "your", "page", "with", "finished", "playing", "set", "i", "i’ve", "i've", "the", "a", "an", "is", "are", "it", "in", "for", "you", "to", "on", "of", "and", "was", "has", "now", "all"]
+    for raw in core.address.lower(said).split(" ") {
+        let w = core.reminders.tidy(raw)
+        if !w.is_empty() && !own.contains(w) && !plain.contains(w) { return false }
+    }
+    true
+}
+
+/// As it may come from a file: short enough to be one.
+pub fn sane(h: Habit) -> Habit { if h.way.len() > LONGEST || h.trail.len() > LONGEST { Habit {} } else { h.clone() } }
+
+priv fn walked(steps: [core.agent.Step], page: str) -> Walk { let w = Walk {}; for s in steps { w.add(s, page, "tell me what they bake") }; w }
+
+test "two days that went the same way are a habit" {
+    let page = "PAGE Shop\nADDRESS https://shop.example/a?x=1\n[3] link \"Today\" [4] link \"12 comments\" [5] button \"More\" [6] button \"More\" [7] link \"The great rye bread debate of our time\""
+    let w = walked([.Go("shop.example"), .Page("click 3"), .Page("click 6\nscroll down"), .Say("Rye."), .Done], page)
+    assert w.way.len() == 3 && !w.cut
+    let h = Habit {}
+    h.learn(w, false, 100, page)
+    assert h.way.is_empty() && h.trail.len() == 3
+    // The same day proves nothing.
+    h.learn(w, false, 100, page)
+    assert h.way.is_empty()
+    h.learn(w, false, 101, page)
+    assert h.whole && h.way.len() == 3
+    // The numbers are others on another day.
+    let later = "PAGE Shop\nADDRESS https://shop.example/a?x=2\n[1] button \"More\" [9] button \"More\" [12] link \"Today\" [13] link \"15 comments\""
+    assert h.way[1].on(later) == .Some(.Page("click 12")) && h.way[2].on(later) == .Some(.Page("click 9\nscroll down"))
+    assert walked([.Page("click 4")], page).way[0].on(later) == .Some(.Page("click 13"))
+    // One of the two is gone: which one was meant?
+    assert h.way[2].on("[1] button \"More\"").is_none() && h.way[1].on("nothing").is_none()
+    assert h.says(page, "tell me what they bake", "Rye.", "Friday") == "Nothing new since Friday: Rye."
+    assert h.says(page, "x", "Nothing new since Friday: Rye.", "Saturday") == "Nothing new since Friday: Rye."
+    assert h.says(later, "tell me what they bake", "Rye.", "Friday") == ""
+    assert h.says(later, "open the shop page", "Opened the shop page.", "Friday") == "Opened the shop page."
+    assert h.says("PAGE Sign in\nADDRESS https://shop.example/login", "open the shop page", "Done.", "Friday") == ""
+}
+
+test "what is another one every day is left to the model" {
+    let page = "[3] link \"Today\" [7] link \"The great rye bread debate of our time\" [8] field \"Search\""
+    let a = walked([.Go("news.example"), .Page("click 7"), .Page("click 3")], page)
+    assert a.cut && a.way.len() == 1
+    assert walked([.Search("weather 3 January 2027")], "").cut && walked([.Page("send 8 news from friday")], page).cut
+    assert !walked([.Page("send 8 rye")], page).cut
+    // Another name on the second day: up to there, and no further.
+    let h = Habit {}
+    h.learn(walked([.Go("a.example"), .Page("click 3")], "[3] link \"Rye\""), false, 1, "")
+    h.learn(walked([.Go("a.example"), .Page("click 3")], "[3] link \"Oat\""), false, 2, "")
+    assert h.way.len() == 1 && !h.whole
+    // The site has changed, and the model found another way.
+    h.learn(walked([.Go("b.example")], ""), true, 3, "")
+    assert h.way.is_empty() && h.trail.len() == 1
+    // Ways around are left out, but nothing that may have done something.
+    assert straight(walked([.Go("a.example"), .Page("scroll down"), .Go("b.example"), .Page("click 3")], page).way).len() == 2
+    assert straight(walked([.Go("a.example"), .Page("click 3"), .Go("b.example")], page).way).len() == 3
+}

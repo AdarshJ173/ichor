@@ -2,6 +2,9 @@
 /// are on none of the pages. Checking that needs no second model, and can't be talked out of it by a page.
 namespace core.proof
 
+/// How a doubt about an answer begins.
+pub const DOUBTFUL: str = "Not on any page it read: "
+
 priv fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
 
 /// The figures of a text, each as its digits alone and without leading zeros: `1,234.50` is `123450`, `08:00` is `800`.
@@ -78,7 +81,7 @@ pub fn doubt(said: str, texts: Vec<str>) -> str {
     let all = unread(said, texts)
     if all.is_empty() { return "" }
     let shown = [all[k].clone() for k in 0..std.num.min(all.len(), 3)]
-    "Not on any page it read: ${std.text.join(shown, ", ")}${if all.len() > 3 { " and ${all.len() - 3} more" } else { "" }}"
+    "$DOUBTFUL${std.text.join(shown, ", ")}${if all.len() > 3 { " and ${all.len() - 3} more" } else { "" }}"
 }
 
 priv const PAGE: str = "PAGE Bakery\nRye | 4.20 €\nOpen 08:00 to 18:30, since 1987\nVisitors: 1,234,567\nUpdated 2027-01-03\nThe baker says: “We never add sugar to our dough, and we never will.”"

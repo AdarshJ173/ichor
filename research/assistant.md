@@ -53,10 +53,22 @@ Decided by the owner on 3 January 2027: only the laptop browser. Nothing is buil
 
 Tabs, bookmarks, history, tasks, settings and the assistant's results, encrypted on your device with a key we never see. Losing every device and the recovery words means losing the data. That has to be said clearly at the start.
 
+## How a task is learned
+
+`pkg/core/habit.blood`. Macros are the proven model ([vision.md](vision.md)). What breaks them is known: they press the third button, and tomorrow the third button is another one. So:
+
+- **Two days have to agree.** The steps of two runs on different days are compared, and only what both did is a habit. "Open the top story" goes to the site out of habit, and leaves the story to the model, because that was another one on the second day.
+- **By name, not by place.** "The button called More, the second of two." When there is only one left, Ichor doesn't guess: the model takes over from there, and learning begins again.
+- **Dates and titles are never learned.** A search with "January 2027" in it, or a link with more than four words, ends the habit at that point.
+- **An answer is never repeated from memory as if it were new.** If the last page is the same as last time, letter by letter, Ichor says "Nothing new since Saturday, 3 January: …". If not, the model reads that one page.
+- **Buying, deleting and sending ask as always.** Every step goes through the same question as one from the model.
+
+In the test a task of four questions to the model needs none the third time, and one when the page has changed. What that saves in money with the real model is not measured yet.
+
 ## Order
 
 1. Schedules and reminders for the assistant on the laptop. **Built on 3 January 2027**, without a new page: the to-do list is the one place. A task belongs to you or to Ichor, and Ichor's answer stands under it.
-2. Replay without a model, and proof.
+2. Replay without a model, and proof. **Built on 3 January 2027**, see [How a task is learned](#how-a-task-is-learned).
 3. Account and encrypted sync, as a small server that anyone could run.
 4. Work handed to the computer that is awake. **Built on 3 January 2027**: whoever takes a task says so first, and the server lets only one through.
 5. The cloud for public pages. This is where running costs begin.

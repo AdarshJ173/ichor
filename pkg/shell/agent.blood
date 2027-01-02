@@ -76,6 +76,13 @@ pub struct Agent {
     pub steps: u32 = 0
     pub since: u64 = 0
     pub cost: f64 = 0.0
+    /// The way it goes out of habit, how far it is, and how often it looked for the next thing in vain. What it has done
+    /// so far, for the next time.
+    pub way: Vec<core.habit.Stride> = []
+    pub at: u64 = 0
+    pub tries: u32 = 0
+    pub strayed: bool = false
+    pub walk: core.habit.Walk = core.habit.Walk {}
     /// Another page is on its way, since then.
     pub leaving: bool = false
     /// The last moves didn't all work.
@@ -240,12 +247,44 @@ pub fn Browser.ai_saw(mut b: Browser, ticket: u32, fine: bool, json: str) needs 
         } else if !line.trim().is_empty() { wrong.push(line.clone()) }
     }
     b.agents[i].failed = !wrong.is_empty()
+    if !wrong.is_empty() { b.agents[i].walk.slip() }
     if !wrong.is_empty() { b.agents[i].done.push("  went wrong: ${std.text.join(wrong, "; ")}") }
     b.ai_go_on(i)
 }
 
+/// How often it looks again for something the page doesn't have yet.
+priv const TRIES: u32 = 4
+
+/// Goes on the way it knows. Returns false when the model has to look: the way is at its end, or the page is another one.
+priv fn Browser.ai_habit(mut b: Browser, i: u64) -> bool needs { gtkweb.Sys } {
+    if b.agents[i].way.is_empty() { return false }
+    let at = b.agents[i].at
+    if b.agents[i].failed { b.ai_stray(i); return false }
+    if at == b.agents[i].way.len() { return b.job_knows(i) }
+    let .Some(step) = b.agents[i].way[at].on(b.agents[i].page) else {
+        b.agents[i].tries += 1
+        if b.agents[i].tries > TRIES { b.ai_stray(i); return false }
+        b.ai_look(i, "wait")
+        return true
+    }
+    b.agents[i].tries = 0
+    b.agents[i].at = at + 1
+    b.agents[i].plan = [step]
+    b.agents[i].next = 0
+    b.agents[i].last_page = b.agents[i].page.clone()
+    b.ai_go_on(i)
+    true
+}
+
+/// The way no longer fits. What was done is done, and the model goes on from here.
+priv fn Browser.ai_stray(mut b: Browser, i: u64) {
+    b.agents[i].way = []
+    b.agents[i].strayed = true
+}
+
 /// Asks the model for the next moves.
 priv fn Browser.ai_think(mut b: Browser, i: u64) needs { gtkweb.Sys } {
+    if b.ai_habit(i) { return }
     let steps = b.agents[i].steps
     let helper = b.agents[i].boss.is_some()
     let most = if helper { HELPER_STEPS } else { STEPS }
@@ -333,6 +372,8 @@ priv fn Browser.ai_go_on(mut b: Browser, which: u64) needs { gtkweb.Sys } {
             return
         }
         b.agents[i].next += 1
+        let (page, task) = (b.agents[i].page.clone(), b.agents[i].task.clone())
+        b.agents[i].walk.add(step, page, task)
         let doing = core.agent.shown(step, b.agents[i].page)
         if !doing.is_empty() { b.agents[i].doing = doing }
         match step {

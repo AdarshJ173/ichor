@@ -212,6 +212,7 @@ priv fn Browser.rewritten(mut b: Browser, number: u32, text: str, entered: bool)
     if d.every > 0 { b.todo.tasks[i].every = d.every }
     if d.text.is_empty() || (d.text == b.todo.tasks[i].text && d.due == 0 && !d.important && d.every == 0) { return }
     b.todo.tasks[i].text = d.text.clone()
+    b.todo.tasks[i].habit = core.habit.Habit {}
     if d.due > 0 { b.todo.tasks[i].due = d.due }
     if d.important { b.todo.tasks[i].important = true }
     if d.urgent { b.todo.tasks[i].urgent = true }
