@@ -72,7 +72,51 @@ static gboolean shares(WebKitWebView *v, gpointer one) {
     return theirs == g_object_get_data(G_OBJECT(v), "ic-engine") || (!theirs && g_object_get_data(G_OBJECT(w), "ic-related"));
 }
 
-// The same for a tab that goes to sleep behind the others. The engine would keep its process for the next visit to this site,
+// Whether what is swapped out stays in memory, only smaller. To a disk it would be slow, and wear it out. zswap can still
+// move old pieces to its disk later, so that is nothing for private tabs.
+static gboolean swap_is_memory(gboolean private) {
+    g_autofree char *all = NULL, *front = NULL;
+    if (!g_file_get_contents("/proc/swaps", &all, NULL, NULL)) return FALSE;
+    g_auto(GStrv) lines = g_strsplit(all, "\n", -1);
+    gboolean there = FALSE, squeezed = FALSE;
+    int most = G_MININT;
+    for (char **line = lines[0] ? lines + 1 : lines; *line; line++) {
+        char name[256];
+        guint64 size, used;
+        int first;
+        if (sscanf(*line, "%255s %*s %" G_GUINT64_FORMAT " %" G_GUINT64_FORMAT " %d", name, &size, &used, &first) != 4) continue;
+        there = TRUE;
+        // The kernel fills the first one before it touches the next.
+        if (first < most) continue;
+        most = first;
+        squeezed = g_str_has_prefix(name, "/dev/zram") && used < size / 10 * 9;
+    }
+    if (!there || squeezed || private) return squeezed;
+    return g_file_get_contents("/sys/module/zswap/parameters/enabled", &front, NULL, NULL) && *front == 'Y';
+}
+
+static gboolean in_sight_with(WebKitWebView *v) {
+    GHashTableIter all;
+    gpointer one;
+    g_hash_table_iter_init(&all, g_objects);
+    while (g_hash_table_iter_next(&all, NULL, &one)) if (shares(v, one) && gtk_widget_get_mapped(one)) return TRUE;
+    return gtk_widget_get_mapped(GTK_WIDGET(v));
+}
+
+// The memory of a page nobody sees goes into compressed swap, see blocker/squeeze.h. The page stays as it is and goes on.
+// Not while it plays or records, because then it needs what it has.
+int32_t ic_view_squeeze(uint32_t id) {
+    WebKitWebView *v = VIEW(id);
+    if (!v || !page_module || !g_object_get_data(G_OBJECT(v), "ic-engine") || webkit_web_view_is_playing_audio(v) ||
+        webkit_web_view_get_camera_capture_state(v) != WEBKIT_MEDIA_CAPTURE_STATE_NONE ||
+        webkit_web_view_get_microphone_capture_state(v) != WEBKIT_MEDIA_CAPTURE_STATE_NONE ||
+        webkit_web_view_get_display_capture_state(v) != WEBKIT_MEDIA_CAPTURE_STATE_NONE || in_sight_with(v) ||
+        !swap_is_memory(webkit_network_session_is_ephemeral(webkit_web_view_get_network_session(v)))) return 0;
+    webkit_web_view_send_message_to_page(v, webkit_user_message_new("ichor-squeeze", NULL), NULL, NULL, NULL);
+    return 1;
+}
+
+// A tab goes to sleep behind the others. The engine would keep its process for the next visit to this site,
 // with all its memory, so that ends as well, unless another page lives in it. A page on the screen gets its time to say goodbye.
 void ic_view_rest(uint32_t id) {
     WebKitWebView *v = VIEW(id);

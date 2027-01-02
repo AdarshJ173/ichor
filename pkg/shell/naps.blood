@@ -3,11 +3,14 @@ namespace shell
 
 pub const NAPS: u32 = 18
 priv const LOOK_MS: u32 = 60_000
+/// After so many milliseconds behind the others the memory of a tab is squeezed, and once more for what came back since.
+priv const SQUEEZES: [i64; 2] = [300_000, 1_800_000]
 
 /// While the computer is short of memory: the time a tab's process gets to give its memory back before the next one goes,
 /// and the percentage that is enough.
 pub const ROOM: u32 = 21
 priv const ROOM_MS: u32 = 700
+priv const SQUEEZE_MS: u32 = 1500
 priv const ENOUGH: i32 = 16
 
 /// The tab in front goes to the back.
@@ -16,12 +19,12 @@ pub fn Browser.step_back(mut b: Browser) needs { gtkweb.Sys } {
     shell.chrome.mark(b.under(b.shown), false)
     b.note_share()
     shell.chrome.near(b.aside, false)
-    for key in [b.shown, b.under(b.shown), b.aside] { if b.index_of(key) is .Some(i) { b.tabs[i].left = gtkweb.Sys.ticks().to_i64(); b.watch_naps() } }
+    for key in [b.shown, b.under(b.shown), b.aside] { if b.index_of(key) is .Some(i) { b.tabs[i].left = gtkweb.Sys.ticks().to_i64(); b.tabs[i].squeezed = 0; b.watch_naps() } }
     b.aside = 0
 }
 
 pub fn Browser.watch_naps(mut b: Browser) needs { gtkweb.Sys } {
-    if b.napping || b.prefs.nap == 0 { return }
+    if b.napping { return }
     b.napping = true
     gtkweb.Sys.timer(NAPS, LOOK_MS)
 }
@@ -29,15 +32,25 @@ pub fn Browser.watch_naps(mut b: Browser) needs { gtkweb.Sys } {
 /// Once a minute, as long as something is awake behind the tab in front.
 pub fn Browser.take_naps(mut b: Browser) needs { gtkweb.Sys } {
     b.napping = false
-    if b.prefs.nap == 0 { return }
     let now = gtkweb.Sys.ticks().to_i64()
     let awake = false
     for i in 0..b.tabs.len() {
+        // One that was opened behind the others has never left the front.
+        if b.tabs[i].left == 0 { b.tabs[i].left = now }
         let t = b.tabs[i]
-        if !t.live || t.ephemeral || t.own() || b.in_sight(t.key) || t.key == b.corner || t.kind != core.session.TAB { continue }
-        if now >= t.left + b.prefs.nap.to_i64() * 60_000 && b.can_rest(i) { b.sleep(i) } else { awake = true }
+        if !t.live || t.own() || b.in_sight(t.key) || t.key == b.corner { continue }
+        let naps = b.prefs.nap != 0 && !t.ephemeral && t.kind == core.session.TAB
+        if naps && now >= t.left + b.prefs.nap.to_i64() * 60_000 && b.can_rest(i) { b.sleep(i); continue }
+        if t.squeezed < SQUEEZES.len().to_u32() && now >= t.left + SQUEEZES[t.squeezed.to_u64()] { b.squeeze(i) }
+        awake = awake || naps || b.tabs[i].squeezed < SQUEEZES.len().to_u32()
     }
     if awake { b.watch_naps() }
+}
+
+/// Its memory gets smaller, and nothing else changes: it goes on, and is there at once.
+priv fn Browser.squeeze(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    b.tabs[at].squeezed += 1
+    let _done = gtkweb.Sys.view_squeeze(b.tabs[at].view())
 }
 
 /// Nobody sees it, and nothing in it would be lost: no words somebody typed, no sound, call, download or AI at work.
@@ -55,7 +68,14 @@ pub fn Browser.short_of_memory(mut b: Browser) needs { gtkweb.Sys } {
     if b.making_room || !b.prefs.room { return }
     b.making_room = true
     b.roomed = 0
-    b.more_room()
+    // Squeezing costs nobody anything, so that comes first.
+    let now = gtkweb.Sys.ticks().to_i64()
+    let some = false
+    for i in 0..b.tabs.len() {
+        let t = b.tabs[i]
+        if t.live && !t.own() && !b.in_sight(t.key) && t.key != b.corner && t.squeezed == 0 && now >= t.left + 10_000 { b.squeeze(i); some = true }
+    }
+    if some { gtkweb.Sys.timer(ROOM, SQUEEZE_MS) } else { b.more_room() }
 }
 
 /// The one nobody looked at for longest goes first, and open tabs before pins and favorites. The less there is left, the

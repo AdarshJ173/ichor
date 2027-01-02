@@ -14,7 +14,7 @@ if (($# == 0)) && ! git merge-base --is-ancestor origin/main HEAD; then
     git push -q --force-with-lease origin HEAD || exit 1
 fi
 sha=$(git rev-parse "${1:-HEAD}") || exit 1; copy=$home/build/land; log=$home/build/land.log
-[[ -d build/extensions && -x blocker/target/release/ichor-filter ]] || { echo "run tools/filters.sh first"; exit 1; }
+if ! tools/filters.sh --fresh; then tools/filters.sh >build/filters.log 2>&1 || { echo "NOT PUSHED: the page module can't be built, see build/filters.log"; exit 1; }; fi
 git merge-base --is-ancestor origin/main "$sha" || { echo "NOT PUSHED: main has moved on, rebase first"; exit 1; }
 bundle=${CHECK_ENGINE:-0}
 git diff --quiet origin/main "$sha" -- engine tests/engine tools/test-engine.sh || bundle=1

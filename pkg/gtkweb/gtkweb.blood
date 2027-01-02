@@ -375,6 +375,8 @@ pub extern service Sys {
     fn view_keep(id: u32) = "ic_view_keep"
     fn view_end(id: u32) = "ic_view_end"
     fn view_rest(id: u32) = "ic_view_rest"
+    /// Moves the memory of a page nobody sees into compressed swap. 0 when that is not possible now.
+    fn view_squeeze(id: u32) -> i32 = "ic_view_squeeze"
     fn view_part(id: u32) -> i32 = "ic_view_part"
     fn view_forget(id: u32) = "ic_view_forget"
     fn view_resume(id: u32, trail: u64, url: [u8]) -> i32 = "ic_view_resume"

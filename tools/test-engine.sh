@@ -20,6 +20,7 @@ timeout 35 tools/headless.sh tests/engine/https.sh --instagram python3 tests/eng
 timeout 60 tools/headless.sh python3 tests/engine/dropped.py
 timeout 60 tools/headless.sh python3 tests/ui/sooner.py
 timeout 60 tools/headless.sh python3 tests/ui/parked.py
+timeout 90 tools/headless.sh python3 tests/ui/squeeze.py
 timeout 60 tools/headless.sh python3 tests/ui/spelling.py
 timeout 30 tools/headless.sh python3 tests/engine/wheel.py
 timeout 35 tools/headless.sh python3 tests/engine/responsive.py

@@ -4,6 +4,7 @@
 #include <sys/resource.h>
 #include "engine.h"
 #include "../pkg/gtkweb/shim/lists.h"
+#include "squeeze.h"
 
 extern const uint8_t ichor_rules[], ichor_rules_end[];
 static Engine *engine;
@@ -171,6 +172,7 @@ static gboolean on_message(WebKitWebPage *page, WebKitUserMessage *msg, gpointer
     (void)data;
     const char *name = webkit_user_message_get_name(msg);
     JSCValue *find = g_object_get_data(G_OBJECT(page), "ichor-viewer");
+    if (!strcmp(name, "ichor-squeeze")) { start_squeeze(); return TRUE; }
     if (!strcmp(name, "ichor-find")) {
         const char *words;
         int step;

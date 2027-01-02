@@ -38,6 +38,8 @@ pub struct Tab {
     pub zoom: i32 = 0
     /// Monotonic milliseconds when it left the front. The test driver can move this before boot.
     pub left: i64 = 0
+    /// How often its memory was squeezed since then.
+    pub squeezed: u32 = 0
     /// It was awake before and sleeps now.
     pub rested: bool = false
     /// When it was last in front, counted in switches.
