@@ -125,7 +125,7 @@ pub fn Browser.hush(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.tabs[at].silenced = quiet
 }
 
-priv fn Browser.lets(b: Browser, at: u64, site: str, what: u32) -> bool {
+pub fn Browser.lets(b: Browser, at: u64, site: str, what: u32) -> bool {
     core.permits.lets(if b.tabs[at].ephemeral { b.lent } else { b.prefs.sites }, site, what, what != core.permits.STARTS || b.prefs.starts)
 }
 
@@ -142,12 +142,12 @@ priv fn Browser.right_here(b: Browser) -> core.permits.Permit {
 pub fn Browser.show_rights(mut b: Browser) needs { gtkweb.Sys } {
     let p = b.right_here()
     let all = p.site == b.all_rights
-    let now = if p.site.is_empty() { "" } else { "${p.site} ${p.yes} ${p.no} ${b.prefs.starts} $all" }
+    let now = if p.site.is_empty() { "" } else { "${p.site} ${p.yes} ${p.no} ${b.prefs.starts} ${b.prefs.keeps} $all" }
     if now == b.rights { return }
     b.rights = now.clone()
     gtkweb.Sys.drop_object(shell.ids.RIGHTS)
     gtkweb.Sys.visible(shell.ids.RIGHTS_PLACE, if now.is_empty() { 0 } else { 1 })
-    if !now.is_empty() { build_rights(p, all, b.prefs.starts) }
+    if !now.is_empty() { build_rights(p, all, b.prefs.starts, b.prefs.keeps) }
 }
 
 pub fn Browser.more_rights(mut b: Browser) needs { gtkweb.Sys } {
@@ -180,7 +180,11 @@ priv fn Browser.house_changed(mut b: Browser, at: u64, site: str, bits: u32) nee
     if bits & core.permits.SOUND != 0 {
         for i in 0..b.tabs.len() { if b.tabs[i].live && b.tabs[i].heard == site { b.tabs[i].heard = ""; b.hush(i) } }
     }
-    if bits & ~core.permits.SOUND != 0 { gtkweb.Sys.view_do(b.tabs[at].view(), gtkweb.DO_RELOAD) }
+    if bits & core.permits.READ != 0 {
+        if b.lets(at, site, core.permits.READ) { b.tabs[at].taken = ""; b.read_soon(at) }
+        else { b.forget_reading(0, "$site/*"); gtkweb.Sys.toast("Nothing of ${core.address.site_of(site)} is kept any more") }
+    }
+    if bits & ~(core.permits.SOUND | core.permits.READ) != 0 { gtkweb.Sys.view_do(b.tabs[at].view(), gtkweb.DO_RELOAD) }
 }
 
 priv fn Browser.forget(mut b: Browser, at: u64, site: str, what: u32) {
@@ -236,12 +240,13 @@ priv fn build_want(w: Want) needs { gtkweb.Sys } {
 }
 
 /// What was decided, and with `all` also what goes without saying.
-priv fn build_rights(p: core.permits.Permit, all: bool, starts: bool) needs { gtkweb.Sys } {
+priv fn build_rights(p: core.permits.Permit, all: bool, starts: bool, keeps: bool) needs { gtkweb.Sys } {
     let kinds = core.permits.kinds()
     let rows: Vec<str> = []
     for i in 0..kinds.len() {
         let house = kinds[i].bit & core.permits.HOUSE != 0
         if (p.yes | p.no) & kinds[i].bit == 0 && !(all && house) { continue }
+        if kinds[i].bit == core.permits.READ && !keeps { continue }
         if kinds[i].bit == core.permits.SCRIPTS && gtkweb.Sys.can_mute_scripts() == 0 { continue }
         let may = p.yes & kinds[i].bit != 0 || (house && p.no & kinds[i].bit == 0 && (starts || kinds[i].bit != core.permits.STARTS))
         rows.push("""

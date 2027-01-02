@@ -1,0 +1,68 @@
+/// Finding a page again by any word that was written on it: which pages are never kept, and what a search brought.
+namespace core.reading
+
+/// A page that has the words. `spot` opens it where they are, and `says` is the line with them, each between \u{2} and \u{3}.
+pub struct Found { pub when: i64, pub url: str, pub spot: str, pub title: str, pub says: str }
+
+pub fn found(text: str) -> Vec<Found> {
+    let out: Vec<Found> = []
+    for line in text.split("\n") {
+        let parts = line.split("\t")
+        if parts.len() != 5 || !core.history.worth(parts[1]) || !parts[2].starts_with(parts[1]) { continue }
+        out.push(Found { when: std.num.clamp(std.num.parse_i64(parts[0]) ?? 0, 0, core.session.LAST), url: parts[1].clone(), spot: parts[2].clone(), title: parts[3].clone(), says: parts[4].clone() })
+    }
+    out
+}
+
+/// What it says, without marks.
+pub fn Found.plain(f: Found) -> str { f.says.replace("\u{2}", "").replace("\u{3}", "") }
+
+/// The same where there is only room for a few words: it begins shortly before the first one that was found.
+pub fn Found.near(f: Found) -> str {
+    let at = f.says.find("\u{2}") catch { NotFound { .. } => { return f.plain() } }
+    if at < 20 { return f.plain() }
+    let from = f.says.floor_char_boundary(at - 16)
+    let rest = f.says[from..]
+    let word = (rest.find(" ") ?? 0) + 1
+    "…${rest[if word < at - from + 1 { word } else { 0 }..]}".replace("\u{2}", "").replace("\u{3}", "")
+}
+
+/// Hosts start like this where people write to each other, sign in or keep their money. A part with a bank in it does too.
+priv const APART: Vec<str> = ["mail", "webmail", "outlook", "accounts", "account", "login", "signin", "auth", "sso", "id", "chat", "messages", "messenger", "teams", "wallet", "pay", "payments", "checkout", "secure"]
+priv const TALK: Vec<str> = ["web.whatsapp.com", "web.telegram.org", "messenger.com", "discord.com", "app.slack.com", "app.element.io", "app.proton.me", "paypal.com"]
+/// And paths. What was written to one person is nothing to keep, and a list of search results would hide the page itself.
+priv const ROOMS: Vec<str> = ["messages", "message", "messaging", "inbox", "direct", "dm", "chat", "mail", "checkout", "cart", "login", "signin", "account", "search"]
+
+/// Whether a page is most likely meant for this person alone, or nothing to read. Ichor can't know it, so it stays away from too much.
+pub fn is_personal(url: str) -> bool {
+    let bare = core.history.bare(std.text.ascii_lower_str(url))
+    let parts = bare.split("/")
+    let host = core.address.name_of(parts[0])
+    if TALK.contains(host) { return true }
+    let labels = host.split(".")
+    if labels.len() > 2 && APART.contains(labels[0]) { return true }
+    for l in labels { if l.contains("banking") || l.starts_with("bank") || l.ends_with("bank") { return true } }
+    if parts.len() < 2 { return false }
+    ROOMS.contains(parts[1].split("?")[0])
+}
+
+/// "412 pages, 12 MB"
+pub fn size_text(pages: i64, bytes: i64) -> str {
+    let size = if bytes < 1_000_000 { "less than 1 MB" } else { "${bytes / 1_000_000} MB" }
+    if pages == 1 { "1 page, $size" } else { "$pages pages, $size" }
+}
+
+test "what a search brought, and nothing that isn't whole" {
+    let all = found("1800000000\thttps://a.example/b\thttps://a.example/b#:~:text=old%20rye\tBread\tThe \u{2}old\u{3} \u{2}rye\u{3}.\nx\n5\tjavascript:1\tjavascript:1\t\t\n5\thttps://a.example/\thttps://b.example/\t\t\n")
+    assert all.len() == 1
+    assert all[0].title == "Bread" && all[0].plain() == "The old rye."
+    assert core.history.page_of(all[0].spot) == all[0].url && core.history.without_spot("https://a.example/#x:~:text=b") == "https://a.example/#x"
+    let f = Found { when: 1, url: "", spot: "", title: "", says: "levain: it wants nineteen hours beside a \u{2}samovar\u{3} & more" }
+    assert f.near() == "…hours beside a samovar & more" && all[0].near() == "The old rye."
+}
+
+test "letters, banks and sign-ins are left alone" {
+    for url in ["https://mail.google.com/mail/u/0/#inbox/x", "https://www.messenger.com/t/1", "https://x.com/messages/12", "https://www.instagram.com/direct/t/1", "https://netbanking.hdfcbank.com/a", "https://www.onlinebank.example/", "https://shop.example/checkout?step=2", "https://accounts.google.com/x", "https://www.google.com/search?q=rye"] { assert is_personal(url) }
+    for url in ["https://en.wikipedia.org/wiki/Bank", "https://news.ycombinator.com/item?id=1", "https://mail.example/", "https://www.reddit.com/r/linux/comments/1/messages/", "https://blog.example/banking-on-rye", "http://127.0.0.1:8000/a"] { assert !is_personal(url) }
+    assert size_text(1, 20) == "1 page, less than 1 MB" && size_text(412, 12_400_000) == "412 pages, 12 MB"
+}

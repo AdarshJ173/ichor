@@ -20,6 +20,7 @@ pub fn Browser.open_past(mut b: Browser) needs { gtkweb.Sys } { b.open_own(core.
 pub fn Browser.past_typing(mut b: Browser, text: str) needs { gtkweb.Sys } {
     b.past_words = text.clone()
     b.past_most = ROWS
+    b.read_find(text)
     b.draw_past()
     gtkweb.Sys.to_top(shell.ids.PAST_LIST)
 }
@@ -31,18 +32,27 @@ priv fn Browser.draw_past(mut b: Browser) needs { gtkweb.Sys } {
     let day: i64 = -1
     let out = "<interface><object class='GtkBox' id='n${shell.ids.PAST_LIST}'><property name='orientation'>vertical</property>"
     b.past_rows = []
+    let shown = b.read_shown(b.past_most > ROWS)
+    let more = shown < b.read_shown(true)
+    if shown > 0 { out.push(head_row("Read by you")) }
+    for k in 0..shown {
+        let f = b.reading.found[k]
+        out.push(found_row(shell.ids.past(k.to_u32(), 0), f, core.todo.day_text(gtkweb.Sys.local_minutes(f.when) / 1440, today)))
+        b.past_rows.push(f.spot.clone())
+    }
+    let above = [f.url.clone() for f in b.reading.found.view_of()[0..shown]]
     let i = b.past.all.len()
-    let more = false
     while i > 0 {
         i -= 1
         let v = b.past.all[i]
         if !asked.words.is_empty() && asked.fit(v.words) == 0 { continue }
+        if above.contains(v.url) { continue }
         if b.past_rows.len() == b.past_most { more = true; break }
         let minute = gtkweb.Sys.local_minutes(v.last)
         if minute / 1440 != day {
             day = minute / 1440
             let name = if today - day < 2 { core.todo.day_text(day, today) } else { core.todo.full_day(day) }
-            out.push("<child><object class='GtkLabel'><property name='label'>$name</property><property name='xalign'>0</property><style><class name='set-group'/></style></object></child>")
+            out.push(head_row(name))
         }
         out.push(past_row(shell.ids.past(b.past_rows.len().to_u32(), 0), v, core.reminders.clock(minute % 1440)))
         b.past_rows.push(v.url.clone())
@@ -55,6 +65,56 @@ priv fn Browser.draw_past(mut b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.visible(shell.ids.PAST_MORE, if more { 1 } else { 0 })
     gtkweb.Sys.visible(shell.ids.PAST_NONE, if b.past_rows.is_empty() { 1 } else { 0 })
     gtkweb.Sys.text(shell.ids.PAST_NONE, if b.past.all.is_empty() { if b.prefs.history { "Pages you open show up here" } else { "Remembering pages is switched off in the settings" } } else { "No page has these words" })
+    // Offered where it is missed.
+    gtkweb.Sys.visible(shell.ids.PAST_KEEP, if !b.prefs.keeps && b.prefs.history && b.past_words.trim().len() > 2 { 1 } else { 0 })
+}
+
+priv fn head_row(name: str) -> str { "<child><object class='GtkLabel'><property name='label'>$name</property><property name='xalign'>0</property><style><class name='set-group'/></style></object></child>" }
+
+/// A page with the line on it that has the words.
+priv fn found_row(n: u32, f: core.reading.Found, day: str) -> str {
+    let bare = core.history.bare(f.url)
+    let title = shell.menus.escape(if f.title.is_empty() { bare } else { f.title.clone() })
+    let says = ""
+    for part in f.says.split("\u{2}") {
+        // Twice: for the interface, and for the markup in it.
+        let ends = [shell.menus.escape(shell.menus.escape(p)) for p in part.split("\u{3}")]
+        if ends.len() == 2 { says.push("&lt;b&gt;${ends[0]}&lt;/b&gt;${ends[1]}") } else { says.push(ends[0]) }
+    }
+    """
+    <child>
+      <object class='GtkBox'>
+        <style><class name='past-row'/><class name='found'/></style>
+        <child>
+          <object class='GtkButton' id='n${n + shell.ids.PAST_ROW}'>
+            <property name='hexpand'>1</property>
+            <property name='tooltip-text'>${shell.menus.escape(core.session.short(f.url, 300))}</property>
+            <child>
+              <object class='GtkBox'>
+                <property name='spacing'>11</property>
+                <child><object class='GtkImage' id='n${n + shell.ids.PAST_ICON}'><property name='icon-name'>ic-globe</property><property name='valign'>start</property></object></child>
+                <child>
+                  <object class='GtkBox'>
+                    <property name='orientation'>vertical</property>
+                    <property name='spacing'>3</property>
+                    <child>
+                      <object class='GtkBox'>
+                        <property name='spacing'>11</property>
+                        <child><object class='GtkLabel'><property name='label'>$title</property><property name='xalign'>0</property><property name='ellipsize'>end</property></object></child>
+                        <child><object class='GtkLabel'><property name='label'>${shell.menus.escape(core.address.site_of(f.url))}  ·  $day</property><property name='xalign'>0</property><property name='hexpand'>1</property><property name='ellipsize'>end</property><style><class name='past-site'/></style></object></child>
+                      </object>
+                    </child>
+                    <child><object class='GtkLabel'><property name='label'>$says</property><property name='use-markup'>1</property><property name='xalign'>0</property><property name='wrap'>1</property><property name='wrap-mode'>word-char</property><property name='lines'>2</property><property name='ellipsize'>end</property><style><class name='past-says'/></style></object></child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child><object class='GtkButton' id='n${n + shell.ids.PAST_GONE}'><property name='icon-name'>ic-x</property><property name='tooltip-text'>Forget this page</property><property name='valign'>center</property><property name='focus-on-click'>0</property><style><class name='shut'/></style></object></child>
+      </object>
+    </child>
+    """
 }
 
 priv fn past_row(n: u32, v: core.history.Visit, time: str) -> str {
@@ -87,6 +147,7 @@ priv fn past_row(n: u32, v: core.history.Visit, time: str) -> str {
 
 pub fn Browser.past_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     if id == shell.ids.PAST_MORE { b.past_most += ROWS; b.draw_past(); return }
+    if id == shell.ids.PAST_KEEP { b.ask_keeps(true); return }
     if id == shell.ids.PAST_CLEAR {
         gtkweb.Sys.popup(id, -1, -1, shell.menus.menu([shell.menus.section([
             shell.menus.item("Forget the last hour", shell.menus.PAST_HOUR),
@@ -99,8 +160,10 @@ pub fn Browser.past_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     if row >= b.past_rows.len() { return }
     let url = b.past_rows[row].clone()
     if shell.ids.past_part(id) == shell.ids.PAST_ROW { b.open(url, true); return }
-    b.past.forget(url)
-    b.forget_trails(core.session.LAST, url)
+    let page = core.history.page_of(url)
+    b.past.forget(page)
+    b.forget_reading(0, page)
+    b.forget_trails(core.session.LAST, page)
     b.rewrite_past()
     b.draw_past()
 }
@@ -148,6 +211,7 @@ priv fn build_past() needs { gtkweb.Sys } {
                     </child>
                     <child><object class='GtkBox' id='n${shell.ids.PAST_HOLD}'><property name='orientation'>vertical</property></object></child>
                     <child><object class='GtkLabel' id='n${shell.ids.PAST_NONE}'><property name='visible'>0</property><style><class name='set-none'/></style></object></child>
+                    <child><object class='GtkButton' id='n${shell.ids.PAST_KEEP}'><property name='label'>Find pages by what’s written on them…</property><property name='halign'>center</property><property name='visible'>0</property><style><class name='set-act'/><class name='past-more'/></style></object></child>
                     <child><object class='GtkButton' id='n${shell.ids.PAST_MORE}'><property name='label'>Show more</property><property name='halign'>center</property><property name='visible'>0</property><style><class name='set-act'/><class name='past-more'/></style></object></child>
                   </object>
                 </child>

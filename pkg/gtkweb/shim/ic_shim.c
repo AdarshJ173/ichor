@@ -85,6 +85,7 @@ enum {
     EV_TYPED = 55,
     EV_CORNER = 56,
     EV_SYNC = 57,
+    EV_KEPT = 58,
 };
 
 static GArray *g_events;
@@ -752,6 +753,7 @@ void ic_mute(uint32_t id, int32_t on) {
 #include "permits.h"
 #include "logins.h"
 #include "sync.h"
+#include "kept.h"
 #include "bring.h"
 
 static void wire_view(uint32_t id, GtkWidget *v) {

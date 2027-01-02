@@ -1,0 +1,171 @@
+/// Keeps what is written on the pages somebody reads, when they want that, and finds them again. See `shim/kept.h`.
+namespace shell
+
+pub const READ: u32 = 28
+/// A page that was looked at for so long counts as read.
+priv const READ_MS: u64 = 8000
+/// So many are shown above the history at first, and in the address field.
+priv const FIRST: u64 = 5
+priv const IN_FIELD: u64 = 2
+
+pub struct Reading {
+    /// The key is there, or has been asked for, or is being made right now.
+    pub ready: bool = false
+    pub asked: bool = false
+    pub making: bool = false
+    pub pages: i64 = 0
+    pub bytes: i64 = 0
+    /// What is being looked for, and what there is.
+    pub run: i32 = 0
+    /// Thousandths of a second the last search took.
+    pub took: i64 = 0
+    pub words: str = ""
+    pub found: Vec<core.reading.Found> = []
+    /// The page in front, and since when.
+    pub tab: u32 = 0
+    pub page: str = ""
+    pub since: u64 = 0
+    pub waiting: bool = false
+    /// What has to be forgotten once the key is there: since when, or which page.
+    pub later: Vec<(i64, str)> = []
+}
+
+priv fn Browser.keeps_words(b: Browser) -> bool { b.prefs.keeps && b.prefs.history && !b.private_window }
+
+priv fn Browser.open_reading(mut b: Browser) needs { gtkweb.Sys } {
+    if b.reading.asked { return }
+    b.reading.asked = true
+    gtkweb.Sys.kept_open(0)
+}
+
+/// Somebody looks at the page of a tab now.
+pub fn Browser.read_soon(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+    if !b.keeps_words() { return }
+    let t = b.tabs[at]
+    if t.key != b.shown || t.ephemeral || t.own() || !t.live || t.noted.is_empty() || t.taken == t.noted { return }
+    if core.reading.is_personal(t.noted) || !core.permits.lets(b.prefs.sites, core.permits.place_of(t.noted), core.permits.READ, true) { return }
+    b.reading.tab = t.key
+    b.reading.page = t.noted.clone()
+    b.reading.since = gtkweb.Sys.ticks()
+    if b.reading.waiting { return }
+    b.reading.waiting = true
+    gtkweb.Sys.timer(READ, READ_MS.to_u32())
+}
+
+pub fn Browser.read_due(mut b: Browser) needs { gtkweb.Sys } {
+    b.reading.waiting = false
+    let .Some(at) = b.index_of(b.reading.tab) else { return }
+    if !b.keeps_words() || b.shown != b.reading.tab || b.tabs[at].noted != b.reading.page || b.tabs[at].taken == b.reading.page || !b.tabs[at].live { return }
+    let passed = gtkweb.Sys.ticks() - b.reading.since
+    if passed + 50 < READ_MS {
+        b.reading.waiting = true
+        gtkweb.Sys.timer(READ, (READ_MS - passed).to_u32())
+        return
+    }
+    // Once the key is there this comes again.
+    if !b.reading.ready { b.open_reading(); return }
+    b.tabs[at].taken = b.reading.page.clone()
+    gtkweb.Sys.kept_take(b.tabs[at].view(), b.reading.page)
+}
+
+/// Looks for words. What there is comes a moment later, and is shown where the words still stand.
+pub fn Browser.read_find(mut b: Browser, words: str) needs { gtkweb.Sys } {
+    let asked = words.trim()
+    if asked == b.reading.words { return }
+    b.reading.words = asked.clone()
+    b.reading.found = []
+    if !b.keeps_words() || asked.len() < 3 { return }
+    if b.reading.ready { b.look_again() } else { b.open_reading() }
+}
+
+priv fn Browser.look_again(mut b: Browser) needs { gtkweb.Sys } {
+    b.reading.run += 1
+    gtkweb.Sys.kept_find(b.reading.run, b.reading.words)
+}
+
+pub fn Browser.kept_heard(mut b: Browser, what: u32, a: i64, n: i64, text: str) needs { gtkweb.Sys } {
+    if what == 2 {
+        b.reading.pages = a
+        b.reading.bytes = n
+        b.keeps_note()
+    } else if what == 1 {
+        if a != b.reading.run.to_i64() || b.reading.words.is_empty() { return }
+        b.reading.took = n
+        b.reading.found = core.reading.found(text)
+        if b.reading.found.is_empty() { return }
+        if gtkweb.Sys.exists(shell.ids.PAST_PAGE) != 0 && b.past_words.trim() == b.reading.words { b.past_changed() }
+        if b.field_open && b.typed.trim() == b.reading.words { let (typed, at) = (b.typed.clone(), b.hit); b.suggest(typed); b.pick(at) }
+    } else if a == gtkweb.KEPT_READY {
+        if !b.prefs.keeps { gtkweb.Sys.kept_end(); return }
+        b.reading.ready = true
+        b.reading.making = false
+        for (moment, page) in b.reading.later { gtkweb.Sys.kept_forget(moment, page) }
+        b.reading.later = []
+        if b.reading.words.len() > 2 { b.look_again() }
+        b.read_due()
+    } else if a == gtkweb.KEPT_NO_KEY { gtkweb.Sys.kept_open(1) }
+    else if b.reading.making {
+        b.reading.making = false
+        b.reading.asked = false
+        b.prefs.keeps = false
+        b.show_setting(.Keeps)
+        b.save_settings()
+        b.past_changed()
+        gtkweb.Sys.toast("This needs your computer’s keyring, and it didn’t answer")
+    }
+}
+
+/// It was switched on or off. Off, everything that was kept goes, and the key too.
+pub fn Browser.keeps_changed(mut b: Browser) needs { gtkweb.Sys } {
+    let run = b.reading.run
+    b.reading = Reading { run: run + 1 }
+    for t in mut b.tabs { t.taken = "" }
+    if b.prefs.keeps {
+        b.reading.asked = true
+        b.reading.making = true
+        gtkweb.Sys.kept_open(1)
+        if b.front() is .Some(i) { b.read_soon(i) }
+    } else { gtkweb.Sys.kept_end() }
+    b.show_rights()
+    b.past_changed()
+}
+
+/// Asks before it is switched on from the history page, and before all that was kept goes.
+pub fn Browser.ask_keeps(b: Browser, on: bool) needs { gtkweb.Sys } {
+    if on { gtkweb.Sys.confirm(shell.ids.KEEP_ON, "Find pages by what’s written on them?", "From now on Ichor keeps the words of pages you look at for a while, locked and only on this computer. Private tabs, mail, banks and pages where you pay are left out, as far as Ichor can tell.", "Turn on", 0) }
+    else { gtkweb.Sys.confirm(shell.ids.KEEP_OFF, "Delete what Ichor kept?", "The words of ${core.reading.size_text(b.reading.pages, b.reading.bytes)}. Your history stays.", "Delete", 1) }
+}
+
+pub fn Browser.keeps_note(b: Browser) needs { gtkweb.Sys } {
+    let first = "Ichor keeps the words of pages you look at for a while, locked and only on this computer. Mail, banks and pages where you pay are left out, as far as it can tell."
+    b.option_note(.Keeps, if b.prefs.keeps && b.reading.pages > 0 { "$first ${core.reading.size_text(b.reading.pages, b.reading.bytes)} so far." } else { first }, false)
+}
+
+/// Goes together with the history: all since a moment, one page, or a whole site as `https://a.example/*`.
+pub fn Browser.forget_reading(mut b: Browser, moment: i64, page: str) needs { gtkweb.Sys } {
+    if !b.prefs.keeps || b.private_window { return }
+    b.reading.found = [f.again() for f in b.reading.found if if page.is_empty() { f.when < moment } else { f.url != page }]
+    if b.reading.ready { gtkweb.Sys.kept_forget(moment, page); return }
+    b.reading.later.push((moment, page.clone()))
+    b.open_reading()
+}
+
+priv fn core.reading.Found.again(f: core.reading.Found) -> core.reading.Found { core.reading.Found { when: f.when, url: f.url.clone(), spot: f.spot.clone(), title: f.title.clone(), says: f.says.clone() } }
+
+/// For the address field: the best pages that aren't there yet.
+pub fn Browser.read_hits(b: Browser, text: str, taken: Vec<str>) -> Vec<Hit> {
+    let out: Vec<Hit> = []
+    if b.reading.words.is_empty() || text.trim() != b.reading.words { return out }
+    for f in b.reading.found {
+        if out.len() == IN_FIELD { break }
+        if taken.contains(f.url) { continue }
+        let bare = core.history.bare(f.url)
+        out.push(Hit { icon: "globe", title: if f.title.is_empty() { bare.clone() } else { core.session.short(f.title, 60) }, more: f.near(), note: "You read this", line: bare, place: f.spot.clone() })
+    }
+    out
+}
+
+/// How many of the found pages stand above the history.
+pub fn Browser.read_shown(b: Browser, all: bool) -> u64 {
+    if b.reading.words.is_empty() || b.past_words.trim() != b.reading.words { 0 } else if all { b.reading.found.len() } else { std.num.min(b.reading.found.len(), FIRST) }
+}

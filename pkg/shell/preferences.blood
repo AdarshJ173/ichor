@@ -17,6 +17,7 @@ pub fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys }
             if b.prefs.zen { gtkweb.Sys.toast("Zen mode  ·  Ctrl+Alt+Z to leave") }
         }
         .Restore | .History => { b.sweep_trails(); b.changed(); b.flush() }
+        .Keeps => b.keeps_changed()
         .Nap => b.watch_naps()
         .Corner => { if !b.prefs.corner { gtkweb.Sys.corner_away() } }
         .Starts => { b.keep_house(); b.show_rights() }

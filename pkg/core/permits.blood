@@ -18,7 +18,10 @@ pub const LOGIN_CHANGED: u32 = 128
 pub const SOUND: u32 = 256
 pub const STARTS: u32 = 512
 pub const SCRIPTS: u32 = 1024
-pub const HOUSE: u32 = SOUND | STARTS | SCRIPTS
+/// Not a thing of the site but of Ichor: that what is written there may be kept. See `shell/reading.blood`.
+pub const READ: u32 = 2048
+pub const HOUSE: u32 = SOUND | STARTS | SCRIPTS | READ
+priv const ENGINE: u32 = SOUND | STARTS | SCRIPTS
 
 pub const CALLS: u32 = 3
 priv const KEPT: u32 = 31 | LOGINS | HOUSE
@@ -43,6 +46,7 @@ pub fn kinds() -> Vec<Kind> {
         Kind { bit: SOUND, name: "Sound", icon: "volume-2" },
         Kind { bit: STARTS, name: "Videos start by themselves", icon: "play" },
         Kind { bit: SCRIPTS, name: "JavaScript", icon: "code" },
+        Kind { bit: READ, name: "Finding its pages by their words", icon: "search" },
     ]
 }
 
@@ -69,7 +73,7 @@ pub fn lets(all: Vec<Permit>, site: str, what: u32, usual: bool) -> bool {
 
 /// One line for each site that differs: a yes, a no, and where it is.
 pub fn house(all: Vec<Permit>) -> str {
-    std.text.join(["${p.yes & HOUSE} ${p.no & HOUSE} ${p.site}" for p in all if (p.yes | p.no) & HOUSE != 0], "\n")
+    std.text.join(["${p.yes & ENGINE} ${p.no & ENGINE} ${p.site}" for p in all if (p.yes | p.no) & ENGINE != 0], "\n")
 }
 
 /// Back to what goes for all the others.

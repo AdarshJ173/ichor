@@ -272,6 +272,8 @@ pub const SET_FORGET: u32 = 0x5000_0006
 /// Said yes to leaving the other devices, and to deleting everything on the server.
 pub const SYNC_LEAVE: u32 = 0x5000_0007
 pub const SYNC_WIPE: u32 = 0x5000_0008
+pub const KEEP_ON: u32 = 0x5000_0009
+pub const KEEP_OFF: u32 = 0x5000_000A
 pub const SET_TURN: u32 = 0x5000_0100
 pub const SET_NAME: u32 = 0x5000_0200
 pub const SET_PART: u32 = 0x5000_0300
@@ -331,6 +333,7 @@ pub const PAST_MORE: u32 = 0x7100_0004
 pub const PAST_CLEAR: u32 = 0x7100_0005
 pub const PAST_NONE: u32 = 0x7100_0006
 pub const PAST_OPEN: u32 = 0x7100_0007
+pub const PAST_KEEP: u32 = 0x7100_0008
 pub const PAST_ROWS: u32 = 0x7100_0100
 pub const PAST_BLOCK: u32 = 4
 pub const PAST_ROW: u32 = 0

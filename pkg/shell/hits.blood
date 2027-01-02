@@ -50,7 +50,7 @@ pub fn Browser.suggest(mut b: Browser, text: str) needs { gtkweb.Sys } {
     b.pick(0)
 }
 
-priv fn Browser.pick(mut b: Browser, at: u64) needs { gtkweb.Sys } {
+pub fn Browser.pick(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     b.hit = at
     for i in 0..shell.ids.HIT_ROWS { gtkweb.Sys.class(shell.ids.HIT + i * shell.ids.HIT_BLOCK, "on", if i.to_u64() == at { 1 } else { 0 }) }
     gtkweb.Sys.reveal_row(shell.ids.HIT + at.to_u32() * shell.ids.HIT_BLOCK)

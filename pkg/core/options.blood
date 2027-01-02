@@ -46,6 +46,7 @@ pub enum Key {
     LoginList
     LoginFile
     History
+    Keeps
     Forget
     Cookies
     Cached
@@ -247,6 +248,7 @@ pub fn all() -> Vec<Item> {
         Item { section: PRIVACY, group: "Passwords", key: .LoginList, kind: .Rows, title: "Saved passwords", also: "password manager login sign in credentials show copy delete", lasting: true },
         Item { section: PRIVACY, group: "Passwords", key: .LoginFile, kind: .Act, title: "From another browser", note: "Its password settings can save them all as a CSV file. Choose that file here. They go straight into your keyring, and Ichor offers to delete the file.", also: "import passwords csv bring over chrome firefox zen brave bitwarden 1password keepass", names: ["Choose file…"], lasting: true },
         Item { section: PRIVACY, group: "History", key: .History, kind: .Switch, title: "Remember where you were", note: "Pages come back while you type in the address field. Only on this computer, and never from a private tab.", also: "history visited suggestions address bar autocomplete", lasting: true },
+        Item { section: PRIVACY, group: "History", key: .Keeps, kind: .Switch, title: "Find pages by what’s written on them", note: "Ichor keeps the words of pages you look at for a while, locked and only on this computer. Mail, banks and pages where you pay are left out, as far as it can tell.", also: "full text search history recall remember content read words inside", lasting: true },
         Item { section: PRIVACY, group: "History", key: .Forget, kind: .Act, title: "Forget where you were", also: "clear delete history browsing data visited", names: ["Clear…"], lasting: true },
         Item { section: PRIVACY, group: "What sites leave behind", key: .Cookies, kind: .Pick, title: "Cookies from other sites", note: "They follow you around the web. A few sign-ins need them.", also: "third party tracking", names: ["Blocked", "Allowed"] },
         Item { section: PRIVACY, group: "What sites leave behind", key: .Cached, kind: .Act, title: "Cached files", note: "Frees space. You stay signed in.", also: "clear delete cache browsing data", names: ["Clear"], lasting: true },

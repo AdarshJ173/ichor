@@ -132,7 +132,7 @@ priv fn Browser.show_option(b: Browser, at: u64) needs { gtkweb.Sys } {
         let n = gtkweb.Sys.list_status(mut bytes)
         b.option_note(.UpdateNow, std.text.from_utf8_lossy(bytes.view_of()[0..n]), false)
     }
-    else if it.holds() { shell.pane.show(at.to_u32(), it, if it.key == .Engine && b.pane.asking { 5 } else { b.prefs.get(it.key) }, core.preferences.Settings {}.get(it.key)) }
+    else if it.holds() { shell.pane.show(at.to_u32(), it, if it.key == .Engine && b.pane.asking { 5 } else { b.prefs.get(it.key) }, core.preferences.Settings {}.get(it.key)); if it.key == .Keeps { b.keeps_note() } }
 }
 
 /// A setting was changed somewhere. If its page is built, it follows.
@@ -145,6 +145,8 @@ pub fn Browser.settings_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     if id == shell.ids.SET_RESET { b.reset_settings(); return }
     if id == shell.ids.SET_CLEAR { b.clear_data(1); return }
     if id == shell.ids.SET_FORGET { b.forget_past(0); return }
+    if id == shell.ids.KEEP_OFF { b.preference(.Keeps, 0); return }
+    if id == shell.ids.KEEP_ON { b.preference(.Keeps, 1); return }
     if id == shell.ids.SYNC_LEAVE { b.sync_leave(); return }
     if id == shell.ids.SYNC_WIPE { b.sync_wipe(); return }
     let .Some(at) = b.option_at(id) else { return }
@@ -189,6 +191,7 @@ priv fn Browser.choose_option(mut b: Browser, key: core.options.Key, value: u32)
         if b.pane.asking { b.option_note(.Custom, "", false); b.focus_option(.Custom) }
         return
     }
+    if key == .Keeps && value == 0 && b.reading.pages > 0 { b.show_setting(key); b.ask_keeps(false); return }
     b.preference(key, value)
 }
 
@@ -280,7 +283,9 @@ pub fn Browser.folder_chosen(mut b: Browser, path: str) needs { gtkweb.Sys } {
 }
 
 priv fn Browser.reset_settings(mut b: Browser) needs { gtkweb.Sys } {
-    b.prefs = core.preferences.Settings {}
+    // What was kept of pages is no setting, and going back to the first ones must not delete it.
+    let keeps = b.prefs.keeps
+    b.prefs = core.preferences.Settings { keeps }
     b.pane.asking = false
     b.apply_settings()
     b.rights_changed()

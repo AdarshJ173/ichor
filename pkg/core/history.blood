@@ -33,8 +33,15 @@ pub fn bare(url: str) -> str {
     if slash > 0 && slash == bare.len() - 1 { bare[0..bare.len() - 1].clone() } else { bare }
 }
 
+/// An address without the words behind it that only say where on the page to begin. Nobody wants to copy or keep those.
+pub fn without_spot(url: str) -> str {
+    let at = url.find(":~:") catch { NotFound { .. } => { return url.clone() } }
+    if at > 0 && url.byte(at - 1) == '#' { url[0..at - 1].clone() } else { url[0..at].clone() }
+}
+
 /// The page an address stands for. A spot on a page is no page of its own, but some apps keep their paths behind the #.
-pub fn page_of(url: str) -> str {
+pub fn page_of(whole: str) -> str {
+    let url = without_spot(whole)
     let at = url.find("#") catch { NotFound { .. } => { return url.clone() } }
     if url[at..].contains("/") { url.clone() } else { url[0..at].clone() }
 }

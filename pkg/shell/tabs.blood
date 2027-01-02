@@ -56,6 +56,8 @@ pub struct Tab {
     /// The page that was last written into the history, whether its address was asked for by name, and that a page
     /// couldn't load, so what comes next is only the sorry about it.
     pub noted: str = ""
+    /// The page whose words were looked at to be kept.
+    pub taken: str = ""
     pub typed: bool = false
     pub failed: bool = false
     /// It has an article, and the person reads it in Ichor's own type.
@@ -205,6 +207,7 @@ pub fn Browser.attend(mut b: Browser, asked: u64) needs { gtkweb.Sys } {
     b.fold(b.space)
     b.location()
     b.ai_draw(key)
+    b.read_soon(at)
 }
 
 /// Gives the keyboard to what is on screen.

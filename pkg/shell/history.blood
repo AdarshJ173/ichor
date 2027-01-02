@@ -23,6 +23,7 @@ pub fn Browser.rewrite_past(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.forget_past(mut b: Browser, moment: i64) needs { gtkweb.Sys } {
     b.recall()
     b.past.forget_since(moment)
+    b.forget_reading(moment, "")
     b.rewrite_past()
     b.past_changed()
     b.forget_trails(moment, "")
@@ -40,6 +41,7 @@ pub fn Browser.visited(mut b: Browser, at: u64, title: str) needs { gtkweb.Sys }
     b.past.note(page, title, gtkweb.Sys.now(), typed)
     if b.unsaved.is_empty() { gtkweb.Sys.timer(VISITS, 2000) }
     if !b.unsaved.contains(page) { b.unsaved.push(page) }
+    b.read_soon(at)
 }
 
 /// A load brought a page, or the sorry about one that couldn't come.
@@ -103,6 +105,8 @@ pub fn Browser.places_for(mut b: Browser, text: str) -> Vec<Hit> needs { gtkweb.
         let bare = core.history.bare(v.url)
         out.push(Hit { icon: "globe", title: if v.title.is_empty() { bare.clone() } else { v.title.clone() }, more: if v.title.is_empty() { "" } else { bare.clone() }, note: "", line: bare, place: v.url.clone() })
     }
+    b.read_find(if search && typed.len() > 3 { typed } else { "" })
+    for h in move b.read_hits(typed, taken) { out.push(move h) }
     // A whole question or an order, and not just a word or two to search for.
     let ask = b.prefs.ai && search && (asked.words.len() > 2 || typed.ends_with("?"))
     if out.is_empty() && site.is_empty() && !ask { return out }

@@ -29,6 +29,8 @@ pub struct Settings {
     pub custom: str = ""
     pub restore: bool = true
     pub history: bool = true
+    /// What is written on the pages they read is kept too, to find them again.
+    pub keeps: bool = false
     /// Ichor asks whether to keep a new password.
     pub logins: bool = true
     pub sidebar: u32 = 0
@@ -144,6 +146,7 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Shield => bit(s.shield)
         .Updates => bit(s.updates)
         .History => bit(s.history)
+        .Keeps => bit(s.keeps)
         .Logins => bit(s.logins)
         .Cookies => bit(s.cookies)
         .Ask => bit(s.ask)
@@ -185,6 +188,7 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Shield => { s.shield = on }
         .Updates => { s.updates = on }
         .History => { s.history = on }
+        .Keeps => { s.keeps = on }
         .Logins => { s.logins = on }
         .Cookies => { s.cookies = on }
         .Ask => { s.ask = on }

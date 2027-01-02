@@ -163,6 +163,7 @@ pub struct Browser {
     pub doubted_url: str = ""
     pub empties: Vec<str> = []
     pub sync: Sync = Sync {}
+    pub reading: Reading = Reading {}
 }
 
 /// Brings up the address field: for a new tab, or to change where the one on screen goes.
@@ -401,6 +402,7 @@ pub fn Browser.on(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs { gtkweb
         gtkweb.EV_BROUGHT => b.brought(ev, text)
         gtkweb.EV_CORNER => b.corner_event(ev)
         gtkweb.EV_SYNC => b.sync_heard(ev.id, ev.a)
+        gtkweb.EV_KEPT => b.kept_heard(ev.id, ev.a, ev.b, text)
         gtkweb.EV_SHORT => b.short_of_memory()
         gtkweb.EV_STARTED => b.started(text)
         gtkweb.EV_MENU => { b.choose(ev.id, ev.a.to_u32(), text) }
@@ -454,6 +456,7 @@ priv fn Browser.ring(mut b: Browser, timer: u32) needs { gtkweb.Sys } {
         JOBS => b.jobs()
         SYNC => b.sync_due()
         SYNC_AGAIN => b.sync_retry()
+        READ => b.read_due()
         NAPS => b.take_naps()
         ROOM => b.more_room()
         LATE => b.ai_late()
@@ -593,7 +596,7 @@ priv fn Browser.page_event(mut b: Browser, ev: gtkweb.RawEvent, text: str) needs
         }
         gtkweb.EV_URI => {
             if text.is_empty() || !b.tabs[at].live { return }
-            b.tabs[at].url = text.clone()
+            b.tabs[at].url = core.history.without_spot(text)
             b.moved(at)
             shell.chrome.settle(b.tabs[at])
             if front { b.location() }
