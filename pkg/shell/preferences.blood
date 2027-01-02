@@ -21,6 +21,7 @@ pub fn Browser.apply(mut b: Browser, key: core.options.Key) needs { gtkweb.Sys }
         .Dense => gtkweb.Sys.class(shell.ids.WINDOW, "dense", if b.prefs.dense { 1 } else { 0 })
         .Calm => gtkweb.Sys.calm(if b.prefs.calm { 1 } else { 0 })
         .Dye => gtkweb.Sys.dye(if b.prefs.dye { 1 } else { 0 })
+        .Ai => { if !b.prefs.ai { b.ai_end() }; if b.field_open { b.field_hint() } }
         .Zoom => { for i in 0..b.tabs.len() { b.size_up(i) }; b.show_setting(.Sizes) }
         .Text => gtkweb.Sys.engine(gtkweb.ENGINE_TEXT, b.prefs.text.to_i32())
         .Smallest => gtkweb.Sys.engine(gtkweb.ENGINE_SMALLEST, b.prefs.smallest.to_i32())

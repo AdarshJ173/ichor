@@ -127,6 +127,7 @@ pub fn build() needs { gtkweb.Sys } {
     gtkweb.Sys.window_chord('z', ctrl, SPARE)
     gtkweb.Sys.window_chord('z', both, SPARE)
     gtkweb.Sys.window_chord('y', ctrl, SPARE)
+    gtkweb.Sys.window_chord(ENTER, ctrl, SPARE)
     gtkweb.Sys.window_chord(F10, 0, PAGE_FIRST)
     gtkweb.Sys.window_chord(F11, 0, 1)
     gtkweb.Sys.window_chord(F12, 0, 1)

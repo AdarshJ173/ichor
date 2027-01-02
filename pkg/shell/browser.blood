@@ -113,6 +113,8 @@ pub struct Browser {
     pub hits: Vec<Hit> = []
     pub hit: u64 = 0
     pub hits_built: bool = false
+    /// What is in the address field.
+    pub typed: str = ""
     pub prefs: core.preferences.Settings = core.preferences.Settings {}
     pub flags: Flags = Flags {}
     /// Where the tab or space in the hand was let go.
@@ -197,7 +199,7 @@ pub fn Browser.field_hint(b: Browser) needs { gtkweb.Sys } {
     gtkweb.Sys.voice_bind(shell.ids.FIELD, if b.private_field { 0 } else { 1 })
     gtkweb.Sys.palette(1, if b.shown == 0 { 1 } else { 0 }, if b.private_field { 1 } else { 0 })
     gtkweb.Sys.focus(shell.ids.FIELD)
-    gtkweb.Sys.hint(shell.ids.FIELD, if b.field_side { "What goes beside this page?" } else if b.private_field { "Private tab · Search or type an address" } else { "Search or type an address" })
+    gtkweb.Sys.hint(shell.ids.FIELD, if b.field_side { "What goes beside this page?" } else if b.private_field { "Private tab · Search or type an address" } else if b.prefs.ai { "Search, open or ask" } else { "Search or type an address" })
 }
 
 pub fn Browser.dismiss(mut b: Browser) needs { gtkweb.Sys } {
@@ -266,6 +268,7 @@ pub fn Browser.key(mut b: Browser, key: u32, mods: u32) needs { gtkweb.Sys } {
     else if ctrl && !shift && key == 'd' { b.keep_book() }
     else if ctrl && key == 'o' { b.keep_peek(false) }
     else if ctrl && key == 'm' { if b.front() is .Some(i) { b.toggle_mute(i) } }
+    else if ctrl && key == shell.chrome.ENTER { if b.field_open { let task = b.typed.clone(); b.ask_ai(if core.commands.is_command(task) { "" } else { task }) } }
     else if key == shell.chrome.F3 || (ctrl && key == 'g') || key == shell.chrome.ENTER { b.find_step(shift) }
     else if key == shell.chrome.F10 { gtkweb.Sys.unroll(shell.ids.MENU) }
     else if ctrl && key == 'j' { gtkweb.Sys.unroll(shell.ids.FILES) }

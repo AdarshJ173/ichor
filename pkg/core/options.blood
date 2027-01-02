@@ -30,6 +30,7 @@ pub enum Key {
     Speech
     VoiceConsent
     AiConsent
+    Ai
     Notices
     Shield
     Updates
@@ -221,6 +222,7 @@ pub fn all() -> Vec<Item> {
         Item { section: SEARCH, group: "Dictation", key: .Speech, kind: .List, title: "Speech to text", note: "Uses your OpenRouter key. Paid choices cost about $0.012 per hour of audio at current rates.", also: "speech microphone dictation audio transcription language voice", names: ["Whisper v3 Turbo", "Nemotron 3.5", "Qwen ASR", "Fish Audio · Free"], lasting: true },
         Item { section: SEARCH, group: "Dictation", key: .VoiceConsent, kind: .Switch, title: "Skip the microphone prompt", note: "Only finished clips go to OpenRouter. Esc discards a recording. Ichor saves no audio.", also: "speech microphone permission privacy consent voice dictation", lasting: true },
 
+        Item { section: SEARCH, group: "AI", key: .Ai, kind: .Switch, title: "Offer the AI", note: "It waits in the address field and under Ctrl+Space, and sends nothing until you ask. Off, there is no trace of it.", also: "agent assistant artificial intelligence disable remove hide kill" },
         Item { section: SEARCH, group: "AI", key: .AiConsent, kind: .Switch, title: "Let the AI work in your tabs", note: "Ctrl+Space. Only while a task runs, the page’s text goes to OpenRouter, to services that keep nothing.", also: "agent assistant chat openrouter deepseek consent privacy", lasting: true },
 
         Item { section: PRIVACY, group: "Ads and trackers", key: .Shield, kind: .Switch, title: "Block ads and trackers", note: "To let one site through, use the shield next to its address.", also: "adblock ad blocker adblocker protection shields easylist" },

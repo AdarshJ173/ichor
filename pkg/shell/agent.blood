@@ -380,8 +380,8 @@ priv fn Browser.ai_go_on(mut b: Browser, which: u64) needs { gtkweb.Sys } {
                 }
             }
             .Settings => {
-                b.agents[i].done.push("settings")
-                for line in core.options.listing(b.prefs) { b.agents[i].done.push("  $line") }
+                // In one piece: only the last lines of what it did are kept, and a list cut short hides settings from it.
+                b.agents[i].done.push("settings\n  ${std.text.join(core.options.listing(b.prefs), "\n  ")}")
             }
             .Command(line) => {
                 b.agents[i].done.push(line.clone())
@@ -615,7 +615,13 @@ pub fn Browser.ai_works(b: Browser, key: u32) -> bool { if b.ai_of(key) is .Some
 // ---------------------------------------------------------------- its line at the bottom of the page
 
 /// Ctrl+Space: the line comes, or goes. Work under way goes on without it.
-pub fn Browser.ai_toggle(mut b: Browser) needs { gtkweb.Sys } { b.ai_show(!b.ai_open) }
+pub fn Browser.ai_toggle(mut b: Browser) needs { gtkweb.Sys } { if b.prefs.ai { b.ai_show(!b.ai_open) } }
+
+/// Nobody wants one any more: all work stops, and the line goes.
+pub fn Browser.ai_end(mut b: Browser) needs { gtkweb.Sys } {
+    for key in [a.tab for a in b.agents] { b.ai_gone(key) }
+    if b.ai_open { b.ai_show(false) }
+}
 
 pub fn Browser.ai_show(mut b: Browser, on: bool) needs { gtkweb.Sys } {
     if on && b.field_open && b.shown != 0 { b.dismiss() }

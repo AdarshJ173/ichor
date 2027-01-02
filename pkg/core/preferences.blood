@@ -23,6 +23,8 @@ pub struct Settings {
     pub speech: u32 = 0
     pub voice_consent: bool = false
     pub ai_consent: bool = false
+    /// The AI can be asked. Without it nothing in Ichor speaks of one.
+    pub ai: bool = true
     pub engine: u32 = 0
     pub custom: str = ""
     pub restore: bool = true
@@ -124,6 +126,7 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Speech => s.speech
         .VoiceConsent => bit(s.voice_consent)
         .AiConsent => bit(s.ai_consent)
+        .Ai => bit(s.ai)
         .Engine => s.engine
         .Shield => bit(s.shield)
         .Updates => bit(s.updates)
@@ -162,6 +165,7 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Speech => { s.speech = value }
         .VoiceConsent => { s.voice_consent = on }
         .AiConsent => { s.ai_consent = on }
+        .Ai => { s.ai = on }
         .Engine => { s.engine = value }
         .Shield => { s.shield = on }
         .Updates => { s.updates = on }

@@ -9,7 +9,7 @@ pub struct Command { pub name: str, pub what: What, pub icon: str, pub says: str
 
 pub fn all() -> Vec<Command> {
     [
-        Command { name: "ai", what: .Ai, icon: "sparkles", says: "Ask the AI, or tell it what to do", takes: "open the top story" },
+        Command { name: "ai", what: .Ai, icon: "droplet", says: "Ask the AI, or tell it what to do", takes: "open the top story" },
         Command { name: "todo", what: .Todo, icon: "list-todo", says: "Open your tasks, or write one down", takes: "buy milk tomorrow" },
         Command { name: "space", what: .Space, icon: "layers", says: "Go to another space", takes: "name" },
         Command { name: "private", what: .Private, icon: "hat-glasses", says: "Open a private tab", takes: "address or words" },

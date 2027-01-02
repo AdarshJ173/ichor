@@ -51,7 +51,7 @@ pub fn build() needs { gtkweb.Sys } {
                   <object class='GtkBox'>
                     <property name='spacing'>11</property>
                     <style><class name='aide-line'/></style>
-                    <child><object class='GtkImage' id='n${shell.ids.AI_SIGN}'><property name='icon-name'>ic-sparkles</property></object></child>
+                    <child><object class='GtkImage' id='n${shell.ids.AI_SIGN}'><property name='icon-name'>ic-droplet</property></object></child>
                     <child><object class='GtkEntry' id='n${shell.ids.AI_FIELD}'><property name='hexpand'>1</property><property name='width-chars'>4</property><property name='max-width-chars'>90</property><property name='max-length'>4000</property><property name='placeholder-text'>Ask, or say what to do</property></object></child>
                     <child><object class='GtkButton' id='n${shell.ids.AI_GO}'><property name='icon-name'>ic-arrow-up</property><property name='valign'>center</property><property name='focus-on-click'>0</property><style><class name='go'/></style></object></child>
                   </object>

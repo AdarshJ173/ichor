@@ -9,7 +9,7 @@ names=(
     shield shield-check shield-off lock triangle-exclamation-point info sun moon sun-moon hat-glasses undo-2 link printer maximize
     settings log-out download clock-arrow-left bookmark pin pin-off volume-2 volume-x copy pencil trash check
     chevron-left chevron-right chevron-up chevron-down folder folder-open external-link columns-2 rows-2 grid-2x2
-    layers corner-down-left square clock eye type sliders-horizontal power monitor camera camera-off mic mic-off screen-share clipboard map-pin bell key-round
+    layers corner-down-left square clock eye type sliders-horizontal power monitor camera camera-off mic mic-off play pause screen-share clipboard map-pin bell key-round
     file circle-exclamation-point refresh-ccw star-off face-slightly-smiling zoom-in zoom-out book-open-text square-pen circle
     # Tasks.
     list-todo square-kanban flag calendar-days grip-vertical circle-check slash
@@ -20,7 +20,7 @@ names=(
     # Offered for spaces.
     house briefcase book-open graduation-cap gamepad-2 list-music clapperboard palette code terminal heart star leaf coffee
     plane shopping-bag message-circle mail calendar globe flask-conical dumbbell wallet cloud flame zap rocket
-    sparkles feather cat mountain key pen-tool sprout anchor newspaper headphones
+    sparkles droplet feather cat mountain key pen-tool sprout anchor newspaper headphones
 )
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

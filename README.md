@@ -27,6 +27,7 @@ locally. Then build and run the browser with the system WebKitGTK:
 
 ```sh
 tools/filters.sh
+tools/spelling.sh
 tools/build.sh ichor.main -o build/ichor
 ./build/ichor https://example.com
 ```

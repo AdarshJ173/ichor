@@ -160,7 +160,7 @@ From the owner:
 - Nothing simulated or made up. Say openly what was not tested. Never promise "fastest" or "no ads at all" without proof.
 - Keep it lean and calm. No filler features.
 - AI: never a local model, never a reasoning model, only through OpenRouter, cheap and fast, nothing sent while idle.
-- Do not work on "intelligent background processing".
+- No work in the background that nobody asked for. Changed by the owner on 2 January 2027: an assistant that carries out tasks, reminders and schedules the person gave it is wanted, see `research/assistant.md`.
 - Faster, but never by giving up ad blocking, the sandbox, sign-ins or graphics acceleration.
 - Never touch the real Ichor profile, the real keyring, the microphone or the desktop in tests.
 - Ask before changing system settings, or anything that needs root.

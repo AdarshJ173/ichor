@@ -19,10 +19,13 @@ pub struct Hit {
     /// The open tab it goes to, or else the address or words it goes to like something typed.
     pub tab: u32 = 0
     pub place: str = ""
+    /// The title is a task for the AI.
+    pub ai: bool = false
 }
 
 /// Shows what the text in the field can become.
 pub fn Browser.suggest(mut b: Browser, text: str) needs { gtkweb.Sys } {
+    b.typed = text.clone()
     let found = if core.commands.is_command(text) { b.hits_for(text) } else { b.places_for(text) }
     if found.is_empty() && b.hits.is_empty() { return }
     if !b.hits_built { b.hits_built = true; build_hits() }
@@ -72,6 +75,7 @@ priv fn Browser.hits_for(b: Browser, text: str) -> Vec<Hit> needs { gtkweb.Sys }
     let (name, rest) = core.commands.split(text)
     let out: Vec<Hit> = []
     for c in core.commands.matching(text) {
+        if c.what == .Ai && !b.prefs.ai { continue }
         let line = "/${c.name}"
         if c.what == .Todo && !rest.is_empty() {
             let today = gtkweb.Sys.today()
@@ -115,6 +119,7 @@ pub fn marks_of(d: core.todo.Draft, today: i64) -> str {
 pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
     if at >= b.hits.len() { gtkweb.Sys.toast("There is no such command. Type / to see them all."); return }
     if b.index_of(b.hits[at].tab) is .Some(i) { b.show(i); return }
+    if b.hits[at].ai { let task = b.hits[at].title.clone(); b.ask_ai(task); return }
     if !b.hits[at].place.is_empty() { let place = b.hits[at].place.clone(); b.go(place); return }
     if b.hits[at].open { b.hit = at; b.complete(); return }
     let line = b.hits[at].line.clone()
@@ -139,7 +144,7 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
                 gtkweb.Sys.offer(shell.ids.TODO_SAID, "Added “${core.session.short(d.text, 40)}”${if marks.is_empty() { "" } else { "  ·  $marks" }}", "Show")
             }
         }
-        .Ai => { b.ai_show(true); b.ai_begin(rest) }
+        .Ai => { if rest.is_empty() { b.ai_show(true) } else { b.ask_ai(rest) } }
         .Space => { if b.find_space(space) is .Some(i) { b.enter(i) } else { b.new_space(rest) } }
         .History => { b.open_past(); if !rest.is_empty() { gtkweb.Sys.text(shell.ids.PAST_FIND, rest); b.past_typing(rest) } }
         .Bookmarks => b.open_books(rest)
@@ -161,6 +166,14 @@ pub fn Browser.take_hit(mut b: Browser, at: u64) needs { gtkweb.Sys } {
         .Clear => b.clear()
         .Private => ()
     }
+}
+
+/// Hands what was typed to the AI, for the page that is there.
+pub fn Browser.ask_ai(mut b: Browser, task: str) needs { gtkweb.Sys } {
+    if !b.prefs.ai || task.trim().is_empty() { return }
+    b.put_away()
+    b.ai_show(true)
+    b.ai_begin(task)
 }
 
 /// Does what a whole command line says, as if it had been typed. For the AI.

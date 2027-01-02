@@ -103,9 +103,12 @@ pub fn Browser.places_for(mut b: Browser, text: str) -> Vec<Hit> needs { gtkweb.
         let bare = core.history.bare(v.url)
         out.push(Hit { icon: "globe", title: if v.title.is_empty() { bare.clone() } else { v.title.clone() }, more: if v.title.is_empty() { "" } else { bare.clone() }, note: "", line: bare, place: v.url.clone() })
     }
-    if out.is_empty() && site.is_empty() { return out }
+    // A whole question or an order, and not just a word or two to search for.
+    let ask = b.prefs.ai && search && (asked.words.len() > 2 || typed.ends_with("?"))
+    if out.is_empty() && site.is_empty() && !ask { return out }
     if means is .Nothing { return out }
-    let same = Hit { icon: if search { "search" } else { "globe" }, title: typed.clone(), note: if search { b.engine_name() } else { "Open" }, line: typed.clone(), place: typed }
+    let same = Hit { icon: if search { "search" } else { "globe" }, title: typed.clone(), note: if search { b.engine_name() } else { "Open" }, line: typed.clone(), place: typed.clone() }
+    if ask { out.insert(0, Hit { icon: "droplet", title: typed.clone(), note: "Ask or do  ·  Ctrl Enter", line: "", ai: true }) catch { NotFound { .. } => { return out } } }
     out.insert(0, move same) catch { NotFound { .. } => { return out } }
     if site.is_empty() { return out }
     let name = core.history.bare(site)
