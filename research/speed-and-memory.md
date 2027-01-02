@@ -36,7 +36,7 @@ Looked at on 3 January 2027, in threads on Reddit and Hacker News. Single voices
   | 150,000 paragraphs | 754 | 152 |
 
 - There is no public switch for that. `webkit_web_view_terminate_web_process` ends a process while the view is still there, but then the page never hears `pagehide`, which is when sites save drafts.
-- The back button can show a page at once for only **two** pages of all tabs together (`Shared/CacheModel.cpp`, `backForwardCacheCapacity`). Chrome and Firefox keep several per tab.
+- The back button can show a page at once for only **two** pages of all tabs together (`Shared/CacheModel.cpp`, `backForwardCacheCapacity`). Chrome and Firefox keep several per tab. Ichor's engine keeps more, see "Going back" below.
 - The engine is built with Clang, ThinLTO, `-O3`, for this computer's processor and with a profile of real use. The easy gains of the compiler are taken.
 
 ## Where the memory of a small tab goes
@@ -61,6 +61,16 @@ The page is not frozen and loses nothing.
 - Chrome needed 537 MB for the 12 sites, in the comparison of tasks.md. That is no fair race: nothing was squeezed there, and for the first five minutes nothing is here either.
 - A disk would be slow and wear out, so without zram or zswap nothing happens. Private tabs need zram, because zswap may write to its disk later.
 - Not tried: zswap on a real computer, and what it does to the battery.
+
+## Going back
+
+Ichor's engine keeps eight pages for the back button on a computer with 12 GB or more, five from 6 GB, else the two of WebKitGTK. Ten seconds after one is left, its memory goes into compressed swap the same way. Measured on 3 January 2027:
+
+- The Verge came back after 41 ms instead of 1,463 ms. GitHub and BBC News took 200 to 650 ms when they had to load again. One busy page needed 401 ms once.
+- Twelve small pages on other sites, eight of them waiting: 671 MB, and 330 MB after the squeeze.
+- **A place nobody can find again is worse than a slow page.** WebKitGTK writes down how far a page is scrolled 300 ms after the last movement, and throws away what a page reports while it is being set aside for another site. Who scrolls and clicks at once comes back to the top of the page, and typed text is gone if the page has to load again. Of eleven sites left like that, the system's engine found the place on none. Ichor's finds it on all, kept or loaded again (`tests/ui/back.py`).
+- All waiting pages go when 90% of the computer's memory is in use. That is WebKitGTK's own rule, read in the source, not tried here.
+- Not tried: what it does to the battery, and computers with less than 12 GB.
 
 ## What it means for Ichor
 

@@ -521,5 +521,63 @@ edit("WebCore/bindings/js/ScriptController.cpp", "4b01fdd90cd79b397b63fef91f2c44
 
     JSDOMGlobalObject* globalObject = jsWindowProxy(mainThreadNormalWorldSingleton()).window();"""))
 
+# The back button shows a page at once when the engine still has it. It kept two, for all tabs together, whatever the computer.
+edit("WebKit/Shared/CacheModel.cpp", "dc7f77d5dacfe4836cc2612f78cb33b7ba13bfd1aa5ed512a15512ac60152a5d",
+     ("""    case CacheModel::PrimaryWebBrowser: {
+        // back/forward cache capacity (in pages)
+        if (memorySize >= 512)""", """    case CacheModel::PrimaryWebBrowser: {
+        // back/forward cache capacity (in pages)
+        if (memorySize >= 12288)
+            backForwardCacheCapacity = 8;
+        else if (memorySize >= 6144)
+            backForwardCacheCapacity = 5;
+        else if (memorySize >= 512)"""))
+
+# Such a page waits in the process it had, if the next one was on another site. After ten seconds its memory goes into compressed
+# swap, like that of a tab behind the others, so eight of them take about as much as two did. See blocker/squeeze.h.
+for name in ("squeeze", "swap"):
+    changes[source / "WebKit/WebProcess/WebPage" / f"Ichor{name.title()}.h"] = (here.parent / "blocker" / f"{name}.h").read_bytes()
+edit("WebKit/WebProcess/WebPage/WebPage.cpp", "93cbc93699a721da8845a0d8ea3ca10c26a220c4b51ab2f0d970967948171aab",
+     ('#include "WebPage.h"\n', '#include "WebPage.h"\n#include "IchorSqueeze.h"\n#include "IchorSwap.h"\n'),
+     ("    WebProcess::singleton().sendPrewarmInformation(m_mainFrame->url());\n\n    suspendForProcessSwap(WTF::move(completionHandler));",
+      """    WebProcess::singleton().sendPrewarmInformation(m_mainFrame->url());
+
+    RunLoop::mainSingleton().dispatchAfter(10_s, [weakThis = WeakPtr { *this }] {
+        RefPtr waits = weakThis.get();
+        if (!waits || !waits->isSuspended() || !swap_is_memory(TRUE))
+            return;
+        bool inSight = false;
+        Page::forEachPage([&](auto& page) {
+            // One that waits is never told that nobody sees it.
+            RefPtr owner = WebPage::fromCorePage(page);
+            inSight |= page.isVisible() && !(owner && owner->isSuspended());
+        });
+        if (!inSight)
+            start_squeeze();
+    });
+
+    // The place on the page is written down 300 ms after the last scroll. Who scrolls and follows a link at once
+    // found the top of the page again on coming back.
+    if (RefPtr frame = m_mainFrame->coreLocalFrame())
+        frame->loader().history().saveDocumentAndScrollState();
+
+    suspendForProcessSwap(WTF::move(completionHandler));"""))
+
+# What a page writes down while it is being set aside, its place and what was typed, was thrown away.
+edit("WebKit/UIProcess/SuspendedPageProxy.cpp", "00289c9de23921ce26e36453f6cbc5b7b54c857897289a8697070dc65a3c8551",
+     ("""&SuspendedPageProxy::didDestroyNavigation);
+        return;
+    }
+""", """&SuspendedPageProxy::didDestroyNavigation);
+        return;
+    }
+
+    if (m_suspensionState == SuspensionState::Suspending && decoder.messageName() == Messages::WebBackForwardList::BackForwardUpdateItem::name()) {
+        if (RefPtr page = m_page.get())
+            protect(page->backForwardList())->didReceiveMessage(connection, decoder);
+        return;
+    }
+"""))
+
 for path, data in changes.items():
     write(path, data)

@@ -1,8 +1,12 @@
 // A page nobody looks at still holds all of its memory. When swap is compressed memory (zram, or zswap in front of a disk)
 // the page can move there: nothing of it is lost, it takes a fraction of the room, and what is needed again comes back by
 // itself, a few kilobytes at a time. Only the process itself may ask for that, so it happens in here. The browser decides
-// when: see ic_view_squeeze.
+// when: see ic_view_squeeze. The engine does it too, for a page that waits for the back button in a process of its own.
+#pragma once
+#include <glib.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/resource.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -11,17 +15,17 @@
 #define MADV_PAGEOUT 21
 #endif
 
-typedef struct { unsigned long from, to; } Range;
+typedef struct { unsigned long from, to; } IchorRange;
 
 // What belongs to this process alone: its heaps, and the data of every library. Code is shared and stays.
 static GArray *own_memory(void) {
-    GArray *all = g_array_new(FALSE, FALSE, sizeof(Range));
+    GArray *all = g_array_new(FALSE, FALSE, sizeof(IchorRange));
     FILE *maps = fopen("/proc/self/maps", "re");
     char line[4200];
-    Range before = { 0, 0 };
+    IchorRange before = { 0, 0 };
     unsigned long file_before = 0;
     while (maps && fgets(line, sizeof line, maps)) {
-        Range r;
+        IchorRange r;
         unsigned long file = 0;
         char may[5] = "";
         int name = 0;
@@ -47,7 +51,7 @@ static gpointer squeeze(gpointer unused) {
     // In pieces: while the kernel works on one, the page can't get more memory.
     const unsigned long piece = 4ul << 20;
     for (guint i = 0; i < all->len; i++) {
-        Range r = g_array_index(all, Range, i);
+        IchorRange r = g_array_index(all, IchorRange, i);
         for (unsigned long at = r.from; at < r.to; at += piece) madvise((void *)at, MIN(piece, r.to - at), MADV_PAGEOUT);
     }
     g_atomic_int_set(&squeezing, 0);
@@ -55,7 +59,8 @@ static gpointer squeeze(gpointer unused) {
 }
 
 static void start_squeeze(void) {
-    if (!g_atomic_int_compare_and_exchange(&squeezing, 0, 1)) return;
+    // The brackets take the function. The macro of that name is not for C++.
+    if (!(g_atomic_int_compare_and_exchange)(&squeezing, 0, 1)) return;
     GThread *t = g_thread_try_new("squeeze", squeeze, NULL, NULL);
     if (t) g_thread_unref(t);
     else g_atomic_int_set(&squeezing, 0);
