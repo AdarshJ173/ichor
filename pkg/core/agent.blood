@@ -28,14 +28,14 @@ pub enum Step {
 }
 
 /// The first word, and what follows it.
-priv fn cut(line: str) -> (str, str) {
+pub fn cut(line: str) -> (str, str) {
     let end: u64 = 0
     while end < line.len() && line.byte(end) != ' ' { end += 1 }
     (line[0..end].clone(), line[end..].trim().clone())
 }
 
 /// The number a text begins with, written `7` or `[7]`, and the rest.
-priv fn number(text: str) -> Option<(u64, str)> {
+pub fn number(text: str) -> Option<(u64, str)> {
     let at: u64 = if text.starts_with("[") { 1 } else { 0 }
     let n: u64 = 0
     let from = at
@@ -47,7 +47,7 @@ priv fn number(text: str) -> Option<(u64, str)> {
 }
 
 /// All the numbers of a text that has nothing else in it, but the names of things in quotes.
-priv fn numbers(text: str) -> Vec<u64> {
+pub fn numbers(text: str) -> Vec<u64> {
     let out: Vec<u64> = []
     let parts: Vec<str> = [p.clone() for p in text.replace("“", "\"").replace("”", "\"").split("\"")]
     let rest = std.text.join([parts[k].clone() for k in 0..parts.len() if k % 2 == 0], " ").replace(",", " ")
@@ -305,6 +305,17 @@ pub fn unwatched(task: str) -> str {
     std.text.join([w.clone() for w in words_of(task) if !grave.contains(w)], " ")
 }
 
+/// The place with somebody's letters or money that a page belongs to, when the person neither named it nor agreed to it: a
+/// page may have sent the AI there. Empty when it may be read. Asked before the model sees any of it.
+pub fn strays(page: str, task: str, allowed: Vec<str>) -> str {
+    let spot = core.reading.letters(place(page))
+    if spot.is_empty() || allowed.contains(spot) { return "" }
+    let said = words_of(task)
+    for w in ["mail", "email", "mails", "emails", "inbox", "message", "messages", "chat", "chats", "bank", "balance", "account", "letters", "dm", "dms"] { if said.contains(w) { return "" } }
+    for name in words_of(spot.replace(".", " ")) { if name.len() > 3 { for w in said { if w.contains(name) { return "" } } } }
+    spot
+}
+
 /// What a click may set off that nobody can take back, and what would carry words from one site to another. Empty when
 /// the page can be used without asking, or when the person's own words already say so. `seen` are pages of other sites
 /// that the AI read before.
@@ -339,6 +350,13 @@ pub fn doubt(step: Step, page: str, task: str, seen: Vec<str>) -> str {
         }
         .Go(url) => if risky(url, said, task, page, seen) { "Go to ${core.session.short(url, 160)}?" } else { "" }
         .Open(url) => if risky(url, said, task, page, seen) { "Open ${core.session.short(url, 160)}?" } else { "" }
+        // A search tells somebody else what it looks for. Nothing of letters belongs in there.
+        .Search(words) => {
+            let from = [p.clone() for p in seen if !core.reading.letters(place(p)).is_empty()]
+            if !core.reading.letters(place(page)).is_empty() { from.push(page.clone()) }
+            let where_ = carried(words, from, "", task)
+            if where_.is_empty() { "" } else { "Search for “${core.session.short(words, 80)}”? It was read on ${core.session.short(where_, 60)}." }
+        }
         // What a page may say about privacy is not what the person wants.
         .Command(line) => {
             let (name, rest) = core.commands.split(line)
@@ -588,6 +606,15 @@ test "an address may not carry what the person never said, and files need a yes"
         assert !doubt(.Open(bad.clone()), SHOP, "summarize this page", []).is_empty() && !doubt(.Help([], bad.clone(), "look"), SHOP, "summarize this page", []).is_empty()
         assert !doubt(.Command("/private $bad"), SHOP, "summarize this page", []).is_empty() && !doubt(.Command("/split $bad"), SHOP, "summarize this page", []).is_empty()
     }
+}
+
+test "letters and money are only read where the person wants it" {
+    let mail = "PAGE Inbox\nADDRESS https://mail.example.org/in\nYour code is 884213."
+    assert strays(mail, "summarize this page", []) == "mail.example.org" && strays(mail, "summarize this page", ["mail.example.org"]).is_empty()
+    assert strays(mail, "is there mail from Ann?", []).is_empty() && strays("PAGE A\nADDRESS https://web.whatsapp.com/", "what does Ann say on WhatsApp", []).is_empty()
+    assert strays("PAGE A\nADDRESS https://news.example/a", "what is new", []).is_empty()
+    assert doubt(.Search("884213"), mail, "what is new?", []).contains("mail.example.org") && doubt(.Search("884213"), SHOP, "what is new?", [mail.clone()]).starts_with("Search for")
+    assert doubt(.Search("rye bread"), mail, "what is new?", []).is_empty() && doubt(.Search("how to buy bread"), SHOP, "", []).is_empty()
 }
 
 test "what was read on one site doesn't go to another without a yes" {

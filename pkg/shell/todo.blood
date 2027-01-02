@@ -50,13 +50,13 @@ pub fn Browser.todo_load(mut b: Browser) needs { gtkweb.Sys } {
 pub fn Browser.todo_draw(mut b: Browser, all: bool) needs { gtkweb.Sys } {
     if !b.todo_built { return }
     let today = gtkweb.Sys.today()
-    if all || today != b.todo_day { for t in b.todo.tasks { shell.tasks.draw(t, b.todo.view, today) } }
+    if all || today != b.todo_day { for t in b.todo.tasks { shell.tasks.draw(t, b.todo.view, today, b.job_whole == t.id) } }
     b.todo_day = today
     shell.tasks.arrange(b.todo, today, b.todo_dragging)
 }
 
 pub fn Browser.todo_redraw(mut b: Browser, number: u32) needs { gtkweb.Sys } {
-    if b.todo.find(number) is .Some(i) { shell.tasks.draw(b.todo.tasks[i], b.todo.view, gtkweb.Sys.today()) }
+    if b.todo.find(number) is .Some(i) { shell.tasks.draw(b.todo.tasks[i], b.todo.view, gtkweb.Sys.today(), b.job_whole == b.todo.tasks[i].id) }
     b.todo_draw(false)
     b.todo_changed()
 }
@@ -137,7 +137,7 @@ pub fn Browser.todo_tick(mut b: Browser, id: u32, on: bool) needs { gtkweb.Sys }
     b.todo_step(b.todo.was([b.todo.tasks[i].id]))
     b.todo.tasks[i].advance(if on { core.todo.DONE } else { core.todo.OPEN }, gtkweb.Sys.now())
     if on { b.job_drop(b.todo.tasks[i].id) }
-    shell.tasks.draw(b.todo.tasks[i], b.todo.view, gtkweb.Sys.today())
+    shell.tasks.draw(b.todo.tasks[i], b.todo.view, gtkweb.Sys.today(), b.job_whole == b.todo.tasks[i].id)
     b.todo_changed()
     gtkweb.Sys.timer(TODO_SETTLE, 420)
 }
@@ -213,6 +213,7 @@ priv fn Browser.rewritten(mut b: Browser, number: u32, text: str, entered: bool)
     if d.text.is_empty() || (d.text == b.todo.tasks[i].text && d.due == 0 && !d.important && d.every == 0) { return }
     b.todo.tasks[i].text = d.text.clone()
     b.todo.tasks[i].habit = core.habit.Habit {}
+    b.todo.tasks[i].places = []
     if d.due > 0 { b.todo.tasks[i].due = d.due }
     if d.important { b.todo.tasks[i].important = true }
     if d.urgent { b.todo.tasks[i].urgent = true }
@@ -348,6 +349,8 @@ pub fn Browser.task_menu(b: Browser, id: u32, x: i32, y: i32) needs { gtkweb.Sys
         if t.ichor { ichor.push(shell.menus.item("Do it now", shell.menus.TASK_NOW)) }
         ichor.push(shell.menus.item(if t.ichor { "Do it myself" } else if t.alarm > 0 { "Let Ichor do it then" } else { "Let Ichor do it" }, shell.menus.TASK_HAND))
         if t.every > 0 { ichor.push(shell.menus.item("Only once", shell.menus.TASK_ONCE)) }
+        if !t.deeds.is_empty() { ichor.push(shell.menus.item(if b.job_whole == t.id { "Hide what Ichor did" } else { "What Ichor did" }, shell.menus.TASK_DEEDS)) }
+        if !t.places.is_empty() { ichor.push(shell.menus.item("Ask again before reading ${core.session.short(std.text.join(t.places, ", "), 60)}", shell.menus.TASK_PLACES)) }
     }
     let end: Vec<str> = [shell.menus.item("Change words", shell.menus.TASK_EDIT), shell.menus.item("Copy", shell.menus.TASK_COPY)]
     if !core.links.first(t.text).is_empty() { end.push(shell.menus.item("Open its link", shell.menus.TASK_LINK)) }
@@ -385,6 +388,14 @@ pub fn Browser.task_choice(mut b: Browser, anchor: u32, action: u32) needs { gtk
     else if action == shell.menus.TASK_NOW { b.job_now(number); return }
     else if action == shell.menus.TASK_HAND { b.todo_step(before); b.hand_over(number); return }
     else if action == shell.menus.TASK_ONCE { b.todo.tasks[i].every = 0 }
+    else if action == shell.menus.TASK_PLACES { b.todo.tasks[i].places = [] }
+    else if action == shell.menus.TASK_DEEDS {
+        let was = b.job_whole
+        b.job_whole = if was == number { 0 } else { number }
+        if was != 0 { b.todo_redraw(was) }
+        b.todo_redraw(number)
+        return
+    }
     else if action == shell.menus.TASK_DELETE { b.delete_task(number); return }
     b.todo_step(before)
     b.comebacks()

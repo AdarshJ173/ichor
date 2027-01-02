@@ -57,6 +57,9 @@ pub struct Task {
     pub till: i64 = 0
     /// How Ichor does it without asking a model, once it has learned that.
     pub habit: core.habit.Habit = core.habit.Habit {}
+    /// What Ichor did the last time, and the places with letters or money that the person lets it read for this task.
+    pub deeds: Vec<core.deeds.Deed> = []
+    pub places: Vec<str> = []
 }
 
 /// The first one is on top.
@@ -103,12 +106,13 @@ priv fn sane(t: Task, id: u32) -> Option<Task> {
         ran: std.num.clamp(t.ran, 0, core.session.LAST), told: std.num.clamp(t.told, 0, core.session.LAST),
         made: std.num.clamp(t.made, 0, core.session.LAST), done: if stage == DONE { std.num.clamp(t.done, 0, core.session.LAST) } else { 0 },
         uid: std.num.max(t.uid, 0), by: core.session.short(t.by, 40), till: std.num.clamp(t.till, 0, core.session.LAST), habit: core.habit.sane(t.habit),
+        deeds: core.deeds.sane(t.deeds), places: [core.session.short(p, 260) for p in t.places if !core.reading.letters("https://$p").is_empty()],
     })
 }
 
 /// What the other devices get to know of a task.
 @derive(std.Json)
-priv struct Sent { pub text: str = "", pub stage: u32 = 0, pub important: bool = false, pub urgent: bool = false, pub due: i64 = 0, pub alarm: i64 = 0, pub every: u32 = 0, pub ichor: bool = false, pub how: u32 = 0, pub said: str = "", pub from: str = "", pub ran: i64 = 0, pub made: i64 = 0, pub done: i64 = 0, pub by: str = "", pub till: i64 = 0, pub habit: core.habit.Habit = core.habit.Habit {} }
+priv struct Sent { pub text: str = "", pub stage: u32 = 0, pub important: bool = false, pub urgent: bool = false, pub due: i64 = 0, pub alarm: i64 = 0, pub every: u32 = 0, pub ichor: bool = false, pub how: u32 = 0, pub said: str = "", pub from: str = "", pub ran: i64 = 0, pub made: i64 = 0, pub done: i64 = 0, pub by: str = "", pub till: i64 = 0, pub habit: core.habit.Habit = core.habit.Habit {}, pub places: Vec<str> = [] }
 @derive(std.Json)
 priv struct Letter { pub body: Sent }
 
@@ -116,7 +120,7 @@ priv struct Letter { pub body: Sent }
 pub fn Task.letter(t: Task) -> str {
     let busy = t.how >= ASKS
     std.json.encode(Sent { text: t.text.clone(), stage: t.stage, important: t.important, urgent: t.urgent, due: t.due, alarm: t.alarm, every: t.every, ichor: t.ichor,
-        how: if busy { 0 } else { t.how }, said: if busy { "" } else { t.said.clone() }, from: if busy { "" } else { t.from.clone() }, ran: t.ran, made: t.made, done: t.done, by: t.by.clone(), till: t.till, habit: t.habit.clone() })
+        how: if busy { 0 } else { t.how }, said: if busy { "" } else { t.said.clone() }, from: if busy { "" } else { t.from.clone() }, ran: t.ran, made: t.made, done: t.done, by: t.by.clone(), till: t.till, habit: t.habit.clone(), places: t.places.clone() })
 }
 
 /// Puts a task from another device into the list, in place of the one with the same name if there is one. `ticket` is for
@@ -130,7 +134,7 @@ pub fn Shape.hear(mut s: Shape, uid: i64, letter: str, ticket: i64) -> u32 {
     let mine = was.how >= ASKS
     let keeps = was.ticket > 0 && (was.alarm == n.alarm || n.ichor)
     let .Some(t) = sane(Task { id: 0, uid, text: n.text, stage: n.stage, important: n.important, urgent: n.urgent, due: n.due, alarm: n.alarm, ticket: if keeps { was.ticket } else { ticket }, every: n.every, ichor: n.ichor,
-        how: if mine { was.how } else { n.how }, said: if mine { was.said } else { n.said }, from: if mine { was.from } else { n.from }, ran: if mine { was.ran } else { n.ran }, told: was.told, made: n.made, done: n.done, by: n.by, till: n.till, habit: n.habit }, was.id) else { return 0 }
+        how: if mine { was.how } else { n.how }, said: if mine { was.said } else { n.said }, from: if mine { was.from } else { n.from }, ran: if mine { was.ran } else { n.ran }, told: was.told, made: n.made, done: n.done, by: n.by, till: n.till, habit: n.habit, places: n.places, deeds: if mine || was.ran == n.ran { was.deeds.clone() } else { [] } }, was.id) else { return 0 }
     let id = t.id
     if at is .Some(i) { s.tasks[i] = t } else { s.next += 1; s.tasks.insert(0, t) catch { NotFound { .. } => { return 0 } } }
     id

@@ -12,6 +12,9 @@ pub struct Face {
     pub doubts: bool = false
     pub cost: f64 = 0.0
     pub steps: u32 = 0
+    /// What it did, when the person wants to read that too.
+    pub deeds: str = ""
+    pub whole: bool = false
 }
 
 pub fn build() needs { gtkweb.Sys } {
@@ -42,7 +45,7 @@ pub fn build() needs { gtkweb.Sys } {
                     <property name='visible'>0</property>
                     <style><class name='aide-row'/></style>
                     <child><object class='GtkLabel' id='n${shell.ids.AI_DOING}'><property name='xalign'>0</property><property name='ellipsize'>end</property><property name='hexpand'>1</property></object></child>
-                    <child><object class='GtkLabel' id='n${shell.ids.AI_COST}'><style><class name='aide-cost'/></style></object></child>
+                    <child><object class='GtkButton' id='n${shell.ids.AI_DEEDS}'><property name='visible'>0</property><property name='focus-on-click'>0</property><property name='valign'>center</property><style><class name='aide-cost'/></style><child><object class='GtkBox'><property name='spacing'>5</property><child><object class='GtkLabel' id='n${shell.ids.AI_COST}'/></child><child><object class='GtkImage' id='n${shell.ids.AI_TURN}'><property name='icon-name'>ic-chevron-right</property></object></child></object></child></object></child>
                     <child><object class='GtkButton' id='n${shell.ids.AI_NO}'><property name='label'>No</property><style><class name='set-act'/></style></object></child>
                     <child><object class='GtkButton' id='n${shell.ids.AI_YES}'><property name='label'>Yes</property><style><class name='set-act'/><class name='sure'/></style></object></child>
                   </object>
@@ -79,12 +82,16 @@ priv fn price(cost: f64, steps: u32) -> str {
 pub fn draw(f: Face) needs { gtkweb.Sys } {
     let busy = if f.works { 1 } else { 0 }
     let row = f.works || f.doubts || f.steps > 0
-    gtkweb.Sys.text(shell.ids.AI_SAID, f.said)
-    gtkweb.Sys.visible(shell.ids.AI_PORT, if f.said.is_empty() { 0 } else { 1 })
+    let said = if f.deeds.is_empty() { f.said.clone() } else { "${f.said}\n\n${f.deeds}".trim().clone() }
+    gtkweb.Sys.text(shell.ids.AI_SAID, said)
+    gtkweb.Sys.visible(shell.ids.AI_PORT, if said.is_empty() { 0 } else { 1 })
     gtkweb.Sys.visible(shell.ids.AI_ROW, if row { 1 } else { 0 })
     gtkweb.Sys.text(shell.ids.AI_DOING, f.doing)
     // What it cost is worth knowing at the end, not on every step.
-    gtkweb.Sys.text(shell.ids.AI_COST, if f.works || f.doubts { "" } else { price(f.cost, f.steps) })
+    gtkweb.Sys.text(shell.ids.AI_COST, price(f.cost, f.steps))
+    gtkweb.Sys.visible(shell.ids.AI_DEEDS, if f.works || f.doubts || f.asks { 0 } else { 1 })
+    gtkweb.Sys.icon(shell.ids.AI_TURN, if f.whole { "chevron-down" } else { "chevron-right" })
+    gtkweb.Sys.hint(shell.ids.AI_DEEDS, if f.whole { "Hide what it did" } else { "What it did" })
     gtkweb.Sys.visible(shell.ids.AI_YES, if f.doubts { 1 } else { 0 })
     gtkweb.Sys.visible(shell.ids.AI_NO, if f.doubts { 1 } else { 0 })
     gtkweb.Sys.class(shell.ids.AI_CARD, "busy", busy)

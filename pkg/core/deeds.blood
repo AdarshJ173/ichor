@@ -1,0 +1,81 @@
+/// What an AI did, in words for the person: written down by Ichor while it happens, never by the model.
+namespace core.deeds
+
+@derive(std.Json, Eq, Show)
+pub struct Deed {
+    pub what: str = ""
+    /// The site it happened on.
+    pub site: str = ""
+}
+
+/// Nobody reads more than this, and a task stops long before.
+priv const MOST: u64 = 80
+priv const WORDS: u64 = 120
+
+priv fn name_of(page: str, n: u64) -> str {
+    let (_kind, name) = core.agent.thing(page, n)
+    if name.is_empty() { "something without a name" } else { "“${core.session.short(name, 60)}”" }
+}
+
+/// What one line of moves does on a page. Looking, scrolling and waiting change nothing and are left out.
+priv fn moved(line: str, page: str) -> str {
+    let (word, rest) = core.agent.cut(line)
+    let (n, text) = core.agent.number(rest) ?? (0, "")
+    let words = "“${core.session.short(text, WORDS)}”"
+    match word {
+        "click" => "Clicked ${std.text.join([name_of(page, k) for k in core.agent.numbers(rest)], ", ")}"
+        "open" => "Opened ${std.text.join([name_of(page, k) for k in core.agent.numbers(rest)], ", ")} in new tabs"
+        "type" => "Wrote $words into ${name_of(page, n)}"
+        "send" => "Wrote $words into ${name_of(page, n)} and pressed Enter"
+        "pick" => "Chose $words in ${name_of(page, n)}"
+        "press" => "Pressed $rest"
+        "play" => "Played it"
+        "pause" => "Paused it"
+        _ => ""
+    }
+}
+
+pub fn of(step: core.agent.Step, page: str) -> Vec<str> {
+    let all: Vec<str> = match step {
+        .Page(moves) => [moved(line, page) for line in moves.split("\n")]
+        .Go(url) => ["Went to ${core.session.short(url, WORDS)}"]
+        .Open(url) => ["Opened ${core.session.short(url, WORDS)} in a new tab"]
+        .Search(words) => ["Searched for “${core.session.short(words, WORDS)}”"]
+        .Turn(way) => [if way < 0 { "Went back" } else if way > 0 { "Went forward" } else { "Loaded it again" }]
+        .Close(tabs) => [if tabs.len() == 1 { "Closed a tab" } else { "Closed ${tabs.len()} tabs" }]
+        .Command(line) => ["Gave Ichor the command ${core.session.short(line, WORDS)}"]
+        .Ask(text) => ["Asked you: ${core.session.short(text, WORDS)}"]
+        _ => []
+    }
+    [line.clone() for line in all if !line.is_empty()]
+}
+
+pub fn add(mut all: Vec<Deed>, what: str, site: str) { if all.len() < MOST { all.push(Deed { what: what.clone(), site: site.clone() }) } }
+
+/// Only what makes sense comes back from a file.
+pub fn sane(all: Vec<Deed>) -> Vec<Deed> {
+    let n = std.num.min(all.len(), MOST)
+    [Deed { what: core.session.short(d.what, 300), site: core.session.short(d.site, 260) } for d in all.view_of()[0..n]]
+}
+
+/// To read, in order, with the name of a site above what was done there.
+pub fn text(all: Vec<Deed>) -> str {
+    if all.is_empty() { return "It only read the page it was on." }
+    let out: Vec<str> = []
+    let here = ""
+    for d in all {
+        if d.site != here { here = d.site.clone(); if !here.is_empty() { out.push(here.clone()) } }
+        out.push("    ${d.what}")
+    }
+    std.text.join(out, "\n")
+}
+
+test "the person can read what was done, and where" {
+    let page = "PAGE Shop\nADDRESS https://shop.example/a\n[1] link \"Rye\" [2] button \"Buy now\" [3] button [4] field \"Name\""
+    let all: Vec<Deed> = []
+    for step in core.agent.plan("go shop.example\nthen\nscroll down\nclick 1 3\ntype 4 Sam\nthen\nclick 2\nsay Done.\ndone") {
+        for what in of(step, page) { add(mut all, what, if what.starts_with("Went") { "" } else { "shop.example" }) }
+    }
+    assert text(all) == "    Went to shop.example\nshop.example\n    Clicked “Rye”, something without a name\n    Wrote “Sam” into “Name”\n    Clicked “Buy now”"
+    assert text([]).contains("only read") && sane(all) == all
+}

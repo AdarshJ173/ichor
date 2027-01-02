@@ -164,6 +164,9 @@ pub struct Browser {
     pub empties: Vec<str> = []
     pub sync: Sync = Sync {}
     pub reading: Reading = Reading {}
+    /// The person reads what the AI did, under its answer. And the task of which they read that.
+    pub ai_whole: bool = false
+    pub job_whole: u32 = 0
 }
 
 /// Brings up the address field: for a new tab, or to change where the one on screen goes.

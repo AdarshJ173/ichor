@@ -289,7 +289,7 @@ pub fn remove(number: u32) needs { gtkweb.Sys } {
 }
 
 /// Everything on a card. What its place says already is not said twice.
-pub fn draw(t: core.todo.Task, view: u32, today: i64) needs { gtkweb.Sys } {
+pub fn draw(t: core.todo.Task, view: u32, today: i64, whole: bool) needs { gtkweb.Sys } {
     let n = shell.ids.task(t.id, 0)
     if gtkweb.Sys.exists(n) == 0 { return }
     let done = t.stage == core.todo.DONE
@@ -308,7 +308,7 @@ pub fn draw(t: core.todo.Task, view: u32, today: i64) needs { gtkweb.Sys } {
     class(n + shell.ids.TASK_DAY, "late", t.due > 0 && t.due < today)
     class(n + shell.ids.TASK_DAY, "now", t.due == today)
     show(n + shell.ids.TASK_SAY, t.ichor || !t.said.is_empty())
-    gtkweb.Sys.text(n + shell.ids.TASK_TOLD, told(t, today))
+    gtkweb.Sys.text(n + shell.ids.TASK_TOLD, if whole && t.how <= core.todo.FAILED { "${told(t, today)}\n\n${core.deeds.text(t.deeds)}" } else { told(t, today) })
     class(n + shell.ids.TASK_SAY, "works", t.how == core.todo.WORKS)
     class(n + shell.ids.TASK_SAY, "asks", t.how == core.todo.ASKS)
     gtkweb.Sys.hint(n + shell.ids.TASK_SAY, if t.how == core.todo.ASKS { "Answer" } else if t.how == core.todo.WORKS { "Watch" } else { core.address.site_of(t.from) })
@@ -352,7 +352,7 @@ pub fn arrange(s: core.todo.Shape, today: i64, dragging: bool) needs { gtkweb.Sy
         for id in ids {
             if gtkweb.Sys.exists(shell.ids.task(id, 0)) != 0 { continue }
             add(id)
-            if s.find(id) is .Some(i) { draw(s.tasks[i], s.view, today) }
+            if s.find(id) is .Some(i) { draw(s.tasks[i], s.view, today, false) }
         }
         gtkweb.Sys.arrange(shell.ids.place(shell.ids.PLACE, s.view, g), [shell.ids.task(id, shell.ids.TASK_ROW) for id in ids])
         gtkweb.Sys.text(shell.ids.place(shell.ids.PLACE_COUNT, s.view, g), if n == 0 { "" } else { "$n" })

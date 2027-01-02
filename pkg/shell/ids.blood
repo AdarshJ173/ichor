@@ -313,6 +313,9 @@ pub const AI_CARD: u32 = 0x6000_000B
 /// Yes, it may work in my tabs. And: show me the tab where it is ready.
 pub const AI_OK: u32 = 0x6000_000C
 pub const AI_TOLD: u32 = 0x6000_000D
+/// What it did, in words. And the arrow on that.
+pub const AI_DEEDS: u32 = 0x6000_000E
+pub const AI_TURN: u32 = 0x6000_000F
 pub fn is_ai(id: u32) -> bool { id >= AI_BOX && id < FIND_BOX }
 
 /// The bar that finds words in a page.

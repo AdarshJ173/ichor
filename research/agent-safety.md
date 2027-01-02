@@ -1,6 +1,6 @@
 # How agents get tricked, and what holds
 
-As of 2 January 2027.
+As of 3 January 2027.
 
 ## The problem
 
@@ -24,12 +24,32 @@ Rules in the browser's own code hold. Instructions to the model don't.
 | Words from one site can't be typed into another unnoticed | Yes (`carried`, `smuggles`) |
 | Asks before sending, paying, deleting | Yes (`doubt`) |
 | Cost, step and time limit per task | Yes |
-| Each task has a list of sites. A new one that the page suggested, and not you, needs your yes | Partly. To do |
-| Data hidden in an address counts as sending: the path, the query, **and the subdomain** | Partly. Check subdomains and search words |
-| Hidden text isn't shown to the model | To be checked |
-| A readable record of what was done | To do |
+| Each task has a list of places with letters or money. One that you didn't name needs your yes, before the model sees any of it | Yes (`strays`), see below |
+| Data hidden in an address counts as sending: the path, the query, **and the subdomain** | Yes (`smuggles`). Words of letters in a search too |
+| Hidden text isn't shown to the model | Mostly: too small, without a color, clipped or off the page. Text in the color of its background still gets through |
+| A readable record of what was done | Yes (`core/deeds.blood`) |
 | Undo, where a site allows it | Later |
 
 ## Questions to the person
 
 Asking too often teaches people to press Yes. Ask only about what can't be undone: money, sending, deleting, signing in somewhere new, giving rights. Show the facts in the question: to whom, how much, which site. Never just "Continue?".
+
+## The list of sites, and why it is short
+
+Google's [plan for Chrome](https://blog.google/security/architecting-security-for-agentic) sorts all sites of a task into those the agent may read and those it may use, and lets a second model decide about new ones. Ichor has no second model, and a question for every new site would only teach people to press Yes.
+
+So it asks where it matters: at mail, chats, messages and banks (`core.reading.letters`, the same rule that keeps them out of the search in read pages). The first look there waits for a yes, unless the person
+
+- was already on that site when they asked,
+- named it, or spoke of mail, messages, a bank and so on,
+- or said yes to it before in this task. A task that comes back remembers that; its menu takes it back, and so do new words.
+
+The question comes after the page has loaded and before any of its text goes to the model. So it makes no difference how the AI got there: a link, an address, a redirect or another tab.
+
+What it doesn't catch: a place with letters that nothing in the address gives away, such as a company's own site. There the other rules have to hold.
+
+## The record
+
+Ichor writes it down while things happen. The model has no part in it, so it can't leave anything out. Under an answer, "3 steps" opens it: each click with the name of what was clicked, each text that was typed and where, each address, each yes. Of a task that Ichor does by itself, the last run is kept with the task on this computer. It doesn't go to the other ones.
+
+Tests: `tests/ui/deeds.py`, `tests/ui/lure.py`. Both play the model. How often the real one would fall for a page isn't measured.

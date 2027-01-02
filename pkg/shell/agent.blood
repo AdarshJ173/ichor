@@ -83,6 +83,11 @@ pub struct Agent {
     pub tries: u32 = 0
     pub strayed: bool = false
     pub walk: core.habit.Walk = core.habit.Walk {}
+    /// What it did, for the person.
+    pub deeds: Vec<core.deeds.Deed> = []
+    /// Places with letters or money that it may read, and the one it waits for a yes about.
+    pub places: Vec<str> = []
+    pub place: str = ""
     /// Another page is on its way, since then.
     pub leaving: bool = false
     /// The last moves didn't all work.
@@ -134,6 +139,7 @@ pub fn Browser.ai_begin(mut b: Browser, words: str) needs { gtkweb.Sys } {
     if b.agents[i].mood == .Asking {
         b.agents[i].done.push("asked the person: ${b.agents[i].said}")
         b.agents[i].done.push("the person answered: $task")
+        b.ai_did(i, "You answered: ${core.session.short(task, 120)}")
         b.agents[i].agreed = "${b.agents[i].agreed} $task"
         b.agents[i].said = ""
         b.agents[i].since = now
@@ -149,7 +155,10 @@ pub fn Browser.ai_begin(mut b: Browser, words: str) needs { gtkweb.Sys } {
     let earlier = newest(b.agents[i].earlier, 6)
     b.ai_leaves(i, "")
     let seen = [p.clone() for p in b.agents[i].seen]
-    b.agents[i] = Agent { tab: b.shown, task, earlier, seen, since: now, ticket: b.agents[i].ticket, doing: "Reading the page" }
+    // Where the person is right now, they want it to look.
+    let places = if b.index_of(b.shown) is .Some(at) { [p.clone() for p in [core.reading.letters(b.tabs[at].url)] if !p.is_empty()] } else { [] }
+    b.agents[i] = Agent { tab: b.shown, task, earlier, seen, places, since: now, ticket: b.agents[i].ticket, doing: "Reading the page" }
+    b.ai_whole = false
     let coming = if b.index_of(b.shown) is .Some(at) { b.tabs[at].loading && !b.tabs[at].arrived } else { false }
     if coming { b.ai_wait(i, true) } else { b.ai_look(i, "") }
 }
@@ -248,8 +257,31 @@ pub fn Browser.ai_saw(mut b: Browser, ticket: u32, fine: bool, json: str) needs 
     }
     b.agents[i].failed = !wrong.is_empty()
     if !wrong.is_empty() { b.agents[i].walk.slip() }
-    if !wrong.is_empty() { b.agents[i].done.push("  went wrong: ${std.text.join(wrong, "; ")}") }
+    if !wrong.is_empty() { b.agents[i].done.push("  went wrong: ${std.text.join(wrong, "; ")}"); b.ai_did(i, "That didn’t work") }
+    if b.ai_strays(i) { return }
     b.ai_go_on(i)
+}
+
+/// Writes down for the person what it did.
+priv fn Browser.ai_did(mut b: Browser, i: u64, what: str) { core.deeds.add(mut b.agents[i].deeds, what, core.address.site_of(core.agent.place(b.agents[i].page))) }
+
+/// It came to somebody's letters or money, and the person never spoke of that. They decide before the model sees any of it.
+priv fn Browser.ai_strays(mut b: Browser, i: u64) -> bool needs { gtkweb.Sys } {
+    let place = core.agent.strays(b.agents[i].page, "${b.agents[i].task} ${b.agents[i].agreed}", b.agents[i].places)
+    if place.is_empty() { return false }
+    b.agents[i].place = place.clone()
+    b.ai_doubts(i, "Read $place? You didn’t ask for that.")
+    true
+}
+
+/// Waits for a yes. A helper has nobody to ask, so its part is over.
+priv fn Browser.ai_doubts(mut b: Browser, i: u64, doubt: str) needs { gtkweb.Sys } {
+    if b.agents[i].boss.is_some() { b.ai_rest(i, "This needs the person: $doubt"); return }
+    let _none = b.ai_ticket(i)
+    b.agents[i].mood = .Doubting
+    b.agents[i].doing = doubt.clone()
+    b.ai_draw(b.agents[i].tab)
+    b.job_waits(i, doubt)
 }
 
 /// How often it looks again for something the page doesn't have yet.
@@ -362,18 +394,11 @@ priv fn Browser.ai_go_on(mut b: Browser, which: u64) needs { gtkweb.Sys } {
         let early = match step { .Help(_links, _place, _task) => false, .Say(_text) => false, _ => b.ai_helpers(b.agents[i].tab) > 0 }
         if early { b.agents[i].plan = []; break }
         let doubt = core.agent.doubt(step, b.agents[i].page, "${if b.agents[i].job == 0 { b.agents[i].task.clone() } else { core.agent.unwatched(b.agents[i].task) }} ${b.agents[i].agreed}", b.agents[i].seen)
-        if !doubt.is_empty() && doubt != b.agents[i].sure {
-            if b.agents[i].boss.is_some() { b.ai_rest(i, "This needs the person: $doubt"); return }
-            let _none = b.ai_ticket(i)
-            b.agents[i].mood = .Doubting
-            b.agents[i].doing = doubt.clone()
-            b.ai_draw(b.agents[i].tab)
-            b.job_waits(i, doubt)
-            return
-        }
+        if !doubt.is_empty() && doubt != b.agents[i].sure { b.ai_doubts(i, doubt); return }
         b.agents[i].next += 1
         let (page, task) = (b.agents[i].page.clone(), b.agents[i].task.clone())
         b.agents[i].walk.add(step, page, task)
+        for what in core.deeds.of(step, page) { b.ai_did(i, what) }
         let doing = core.agent.shown(step, b.agents[i].page)
         if !doing.is_empty() { b.agents[i].doing = doing }
         match step {
@@ -613,6 +638,9 @@ pub fn Browser.ai_rest(mut b: Browser, which: u64, said: str) needs { gtkweb.Sys
             core.agent.keep(mut seen, b.agents[i].page, "")
             b.agents[k].seen = seen
             for p in [p.clone() for p in b.agents[i].read] { b.agents[k].read.push(p.clone()) }
+            let deeds = [core.deeds.Deed { what: d.what.clone(), site: d.site.clone() } for d in b.agents[i].deeds]
+            core.deeds.add(mut b.agents[k].deeds, "A helper read ${if b.index_of(key) is .Some(at) { core.session.short(b.tabs[at].url, 120) } else { "a page" }}", "")
+            for d in deeds { core.deeds.add(mut b.agents[k].deeds, "The helper: ${d.what}", d.site) }
         }
         let _gone = b.agents.remove(i) catch { NotFound { .. } => { return } }
         b.ai_leave(key)
@@ -661,9 +689,19 @@ pub fn Browser.ai_stop(mut b: Browser) -> bool needs { gtkweb.Sys } {
 pub fn Browser.ai_agree(mut b: Browser, yes: bool) needs { gtkweb.Sys } {
     let .Some(i) = b.ai_of(b.shown) else { return }
     if b.agents[i].mood != .Doubting { return }
-    if !yes { b.ai_rest(i, "Stopped. Nothing was pressed."); return }
-    b.agents[i].agreed = "${b.agents[i].agreed} ${b.agents[i].doing}"
-    b.agents[i].sure = b.agents[i].doing.clone()
+    if !yes { b.ai_rest(i, if b.agents[i].place.is_empty() { "Stopped. Nothing was pressed." } else { "Stopped. It read nothing there." }); return }
+    let asked = b.agents[i].doing.clone()
+    b.ai_did(i, "You said yes to: $asked")
+    if b.agents[i].place.is_empty() {
+        b.agents[i].agreed = "${b.agents[i].agreed} $asked"
+        b.agents[i].sure = asked
+    } else {
+        // A task that comes back doesn't ask about the same place every time.
+        let place = b.agents[i].place.clone()
+        b.agents[i].place = ""
+        b.agents[i].places.push(place.clone())
+        if b.todo.find(b.agents[i].job) is .Some(k) && b.agents[i].job != 0 { b.todo.tasks[k].places.push(place); b.todo_redraw(b.agents[i].job) }
+    }
     b.agents[i].since = gtkweb.Sys.ticks()
     b.job_goes(i)
     let _mark = b.ai_mark(i)
@@ -726,7 +764,7 @@ pub fn Browser.ai_draw(mut b: Browser, key: u32) needs { gtkweb.Sys } {
     let face = shell.aide.Face {}
     if b.ai_of(key) is .Some(i) {
         let a = b.agents[i]
-        face = shell.aide.Face { said: a.said.clone(), doing: a.doing.clone(), works: a.mood != .Over && a.mood != .Asking && a.mood != .Doubting, asks: a.mood == .Asking, doubts: a.mood == .Doubting, cost: a.cost, steps: a.steps }
+        face = shell.aide.Face { said: a.said.clone(), doing: a.doing.clone(), works: a.mood != .Over && a.mood != .Asking && a.mood != .Doubting, asks: a.mood == .Asking, doubts: a.mood == .Doubting, cost: a.cost, steps: a.steps, deeds: if a.mood == .Over && b.ai_whole { core.deeds.text(a.deeds) } else { "" }, whole: b.ai_whole }
     }
     shell.aide.draw(face)
 }
@@ -747,6 +785,7 @@ pub fn Browser.ai_click(mut b: Browser, id: u32) needs { gtkweb.Sys } {
     match id {
         shell.ids.AI_OK => { b.preference(.AiConsent, 1); let words = b.ai_words.clone(); b.ai_words = ""; b.ai_begin(words); b.jobs_soon() }
         shell.ids.AI_YES => b.ai_agree(true)
+        shell.ids.AI_DEEDS => { b.ai_whole = !b.ai_whole; b.ai_draw(b.shown) }
         shell.ids.AI_NO => b.ai_agree(false)
         shell.ids.AI_GO => { if !b.ai_stop() { let words = b.ai_typed.clone(); b.ai_enter(words) } }
         shell.ids.AI_TOLD => { if b.index_of(b.ai_told) is .Some(at) { b.show(at); b.ai_show(true) } }

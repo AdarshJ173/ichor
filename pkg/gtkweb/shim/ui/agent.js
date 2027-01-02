@@ -96,6 +96,22 @@ globalThis.ichor ??= (() => {
         return n;
     }
 
+    // Text that is on the page for the AI and not for the person: too small to read, without a color, or put where nobody
+    // sees it. Words in the color of what is behind them still get through.
+    function dark(el) {
+        const s = getComputedStyle(el), clear = s.webkitTextFillColor.match(/^rgba\(.*, (0|0?\.0\d*)\)$/);
+        if (parseFloat(s.fontSize) < 4 || clear && !/text/.test(s.webkitBackgroundClip || s.backgroundClip)) return true;
+        // A page that was never on the screen has no size yet, and nothing on it has a place.
+        if (innerWidth < 50 || innerHeight < 50) return false;
+        for (let e = el, n = 0; e && n < 4; e = e.parentElement, n++) {
+            const r = e.getBoundingClientRect(), view = e.ownerDocument.defaultView, box = getComputedStyle(e);
+            if (box.display === 'contents' || box.display === 'inline') continue;
+            if ((r.width <= 1 || r.height <= 1) && box.overflow !== 'visible') return true;
+            if (r.right + view.scrollX < 0 || r.bottom + view.scrollY < 0) return true;
+        }
+        return false;
+    }
+
     // The page as text. When it is too long, from line `start` on, or what is on the screen first.
     function see(start = 0, limit = 12000) {
         const lines = [];
@@ -113,7 +129,7 @@ globalThis.ichor ??= (() => {
         const walk = (node, hand, mute) => {
             if (node.nodeType === 3) {
                 if (mute) return;
-                if (node.data.trim()) put(safe(node.data), node.parentElement);
+                if (node.data.trim()) { if (hand || !dark(node.parentElement)) put(safe(node.data), node.parentElement); }
                 else if (text) text += ' ';
                 return;
             }
