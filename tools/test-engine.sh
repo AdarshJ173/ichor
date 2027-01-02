@@ -18,6 +18,7 @@ timeout 90 tools/headless.sh tests/engine/https.sh python3 tests/engine/partitio
 timeout 60 tools/headless.sh tools/test-sound.sh tests/engine/https.sh --instagram python3 tests/engine/instagram.py
 timeout 60 tools/headless.sh python3 tests/engine/dropped.py
 timeout 60 tools/headless.sh python3 tests/ui/sooner.py
+timeout 30 tools/headless.sh python3 tests/engine/wheel.py
 for test in playlist formats streams feed; do
     echo "Bundled engine: $test"
     timeout 120 tools/headless.sh tools/test-sound.sh python3 "tests/engine/$test.py"

@@ -312,6 +312,40 @@ edit(ui + "WebPageProxy.cpp", "15b346cf9d816536fd59392d4d97ae40bd244b4c09c2a6d26
     });
 #elif"""))
 
+# A burst of wheel notches used to leave as much as 200 ms of animation
+# outstanding. Worse, an opposite notch was added to that old destination
+# even when it was still several notches ahead of the visible page. Keep
+# native easing and the full step, but turn from the position on screen.
+# Precise touchpad motion, momentum, keyboard and scripted scrolling keep
+# their own timing. A snapped page gets more time to cover its distance.
+platform = "WebCore/platform/"
+edit(platform + "ScrollAnimationSmooth.h", "45efe025364e76bbfe32c212810213f92db094c89f75dc9da00c37099e15971c",
+     ("    bool retargetActiveAnimation(const FloatPoint& newOffset) final;",
+      "    bool retargetActiveAnimation(const FloatPoint& newOffset) final;\n    void followWheel(bool snapping);"))
+edit(platform + "ScrollAnimationSmooth.cpp", "cfc422c95770001b1c2e6296419f67610ae8dcacf07683ab7a659dad1f74efe6",
+     ("void ScrollAnimationSmooth::updateScrollExtents()", """void ScrollAnimationSmooth::followWheel(bool snapping)
+{
+    m_duration = std::min(m_duration, snapping ? 110_ms : 48_ms);
+    downcast<CubicBezierTimingFunction>(*m_timingFunction).setTimingFunctionPreset(CubicBezierTimingFunction::TimingFunctionPreset::EaseOut);
+}
+
+void ScrollAnimationSmooth::updateScrollExtents()"""))
+edit(platform + "ScrollingEffectsController.cpp", "2e3c9b34e30a07af0b1c61e3dedd0d0f82a9a13ebc4764608390bddeaf0fc4c6",
+     ("""        if (!retargetAnimatedScrollBy({ deltaX, deltaY }))
+            startAnimatedScrollToDestination(scrollOffset, scrollOffset + FloatSize { deltaX, deltaY });""",
+      """        bool followsWheel = !wheelEvent.hasPreciseScrollingDeltas() && wheelEvent.granularity() == PlatformWheelEventGranularity::ScrollByPixelWheelEvent;
+        if (followsWheel && !usesScrollSnap() && is<ScrollAnimationSmooth>(m_currentAnimation.get()) && m_currentAnimation->isActive()) {
+            if (auto target = m_currentAnimation->destinationOffset()) {
+                auto remaining = *target - scrollOffset;
+                if (remaining.width() * deltaX < 0 || remaining.height() * deltaY < 0)
+                    stopAnimatedScroll();
+            }
+        }
+        if (!retargetAnimatedScrollBy({ deltaX, deltaY }))
+            startAnimatedScrollToDestination(scrollOffset, scrollOffset + FloatSize { deltaX, deltaY });
+        if (followsWheel && is<ScrollAnimationSmooth>(m_currentAnimation.get()) && m_currentAnimation->isActive())
+            downcast<ScrollAnimationSmooth>(*m_currentAnimation).followWheel(usesScrollSnap());"""))
+
 # The bar meant to fade for a moment, but the time until it starts was counted
 # twice. Every small move over a long page kept the window drawing for 4 s.
 edit("WebCore/platform/generic/ScrollbarsControllerGeneric.cpp", "d3a2b6bcb215bed692a616ea73df8447ad2a8ed6db1d2a8b96bdb7d8193cbd70",
