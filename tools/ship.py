@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Update tasks.md, commit it together with the files named, and push the branch. Moving main is tools/land.sh.
+"""Bring your lane up to date, commit it together with the files named, and push the branch. Moving main is tools/land.sh.
+
+Whose lane it is stands in build/who, for example claude-2 for lanes/claude-2.md.
 
 usage: tools/ship.py "what is better for the person" FILE...
     --log "text"     the line for the Log, when it should say more than the commit's title
-    --tick "text"    a part of an open point in the list: it is ticked, and its "How" lines go away. Can be repeated
-    --add "## 2" "text"    a new open point at the end of the section whose heading starts that way. Can be repeated
-    --now "text"     what comes next, for the row "Resume here"
-    --set "row" "text"    another row of the table under "Right now"
+    --tick "text"    a part of an open point in your lane or in tasks.md: it is ticked, and its "How" lines go away. Can be repeated
+    --add "## 2" "text"    a new open point in your lane, or in tasks.md when only that has such a heading. Can be repeated
+    --now "text"     what comes next
+    --set "row" "text"    a row of the table under "Right now" in tasks.md
 """
 import argparse
 import re
@@ -62,27 +64,41 @@ p.add_argument("--set", action="append", nargs=2, default=[])
 a = p.parse_args()
 
 top = Path(git("rev-parse", "--show-toplevel"))
-file = top / "tasks.md"
-text = file.read_text()
-# The line before this one could not know its own number yet.
-text = text.replace("| *this one* |", f"| `{git('log', '-1', '--format=%h')}` |")
-text = re.sub(r"\*\*Last update: [^*]*\*\*", time.strftime("**Last update: %-d %B %Y, %H:%M IST.**"), text, count=1)
+who = top / "build" / "who"
+if not who.exists():
+    sys.exit("whose lane is this? Write its name to build/who, for example: echo claude-2 >build/who")
+lane, shared = top / "lanes" / f"{who.read_text().strip()}.md", top / "tasks.md"
+mine, ours = lane.read_text(), shared.read_text()
+before = ours
+# The line before this one could not know its own number yet, and a rebase may have changed it since.
+mine = mine.replace("| *this one* |", f"| `{git('log', '-1', '--format=%h', '--', str(lane)) or '-'}` |")
 for part in a.tick:
-    text = tick(text, part)
+    if any(line.startswith("- [ ]") and part in line for line in mine.split("\n")):
+        mine = tick(mine, part)
+    else:
+        ours = tick(ours, part)
 for section, point in a.add:
-    text = add(text, section, point)
+    if any(line.startswith(section) for line in mine.split("\n")):
+        mine = add(mine, section, point)
+    else:
+        ours = add(ours, section, point)
 if a.now:
-    text = row(text, "Resume here", a.now)
+    mine, n = re.subn(r"(?m)^\*\*Next:\*\*.*$", lambda m: f"**Next:** {a.now}", mine, count=1)
+    if not n:
+        sys.exit("no line **Next:** in the lane")
 for name, value in a.set:
-    text = row(text, name, value)
+    ours = row(ours, name, value)
 head = "| Time | Commit | What |\n|---|---|---|\n"
-if text.count(head) != 1:
-    sys.exit("the Log's table was not found")
-text = text.replace(head, head + f"| {time.strftime('%H:%M')} | *this one* | {(a.log or a.message).replace('|', '/')} |\n")
-file.write_text(text)
-git("add", "--", "tasks.md", *a.files, cwd=top if not a.files else None)
-git("commit", "-q", "-m", a.message + "\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>")
-git("push", "-q", "origin", "HEAD")
+if mine.count(head) != 1:
+    sys.exit("the log's table was not found")
+mine = mine.replace(head, head + f"| {time.strftime('%-d %b %H:%M')} | *this one* | {(a.log or a.message).replace('|', '/')} |\n")
+lane.write_text(mine)
+if ours != before:
+    shared.write_text(re.sub(r"\*\*Last update: [^*]*\*\*", time.strftime("**Last update: %-d %B %Y, %H:%M IST.**"), ours, count=1))
+git("add", "--", str(lane), str(shared), *a.files)
+git("commit", "-q", "-m", a.message + "\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>")
+# A rebase before landing rewrites the branch, which only this worktree writes to.
+git("push", "-q", "--force-with-lease", "-u", "origin", "HEAD")
 print(git("log", "-1", "--format=%h %s"))
 left = git("status", "--short")
 if left:

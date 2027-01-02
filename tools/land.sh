@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # Check exactly one commit in a copy of its own and, only when all of it is green, move main on GitHub to it.
 # usage: [JOBS=7] [CHECK_ENGINE=1] tools/land.sh [COMMIT]
+# One at a time for all worktrees of this repository. Without COMMIT, a branch that main has overtaken is rebased first.
 # Engine changes also run the packaged checks against verified build inputs.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 home=$PWD; mkdir -p build
-exec 9>build/land.lock; flock 9
+exec 9>"$(git rev-parse --path-format=absolute --git-common-dir)/ichor-land.lock"; flock -n 9 || { echo "another worktree is landing, waiting"; flock 9; }
+git fetch -q origin || exit 1
+if (($# == 0)) && ! git merge-base --is-ancestor origin/main HEAD; then
+    git rebase -q origin/main || { git rebase --abort; echo "NOT PUSHED: conflicts with main, rebase by hand"; exit 1; }
+    git push -q --force-with-lease origin HEAD || exit 1
+fi
 sha=$(git rev-parse "${1:-HEAD}") || exit 1; copy=$home/build/land; log=$home/build/land.log
 [[ -d build/extensions && -x blocker/target/release/ichor-filter ]] || { echo "run tools/filters.sh first"; exit 1; }
-git fetch -q origin || exit 1
 git merge-base --is-ancestor origin/main "$sha" || { echo "NOT PUSHED: main has moved on, rebase first"; exit 1; }
 bundle=${CHECK_ENGINE:-0}
 git diff --quiet origin/main "$sha" -- engine tests/engine tools/test-engine.sh || bundle=1
