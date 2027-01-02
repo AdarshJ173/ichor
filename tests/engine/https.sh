@@ -7,7 +7,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -days 1 -noenc -su
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -subj '/CN=localhost' -keyout "$d/key" -out "$d/leaf.csr" 2>/dev/null
 names=IP:127.0.0.1,IP:127.0.0.2,IP:127.0.0.3,IP:127.0.0.4,DNS:localhost
 if [[ $1 == --instagram ]]; then
-    names+=,DNS:www.instagram.com,DNS:www.instagram.com.invalid
+    names+=,DNS:www.instagram.com,DNS:www.instagram.com.invalid,DNS:images.cdninstagram.com
     shift
 fi
 printf '%s\n' 'basicConstraints=critical,CA:FALSE' "subjectAltName=$names" 'extendedKeyUsage=serverAuth' >"$d/ext"

@@ -247,6 +247,23 @@ edit(mse + "AppendPipeline.cpp", "bbf1a5c72624985deaffd5c219dd0eda788551810e9a5b
             }
         }"""))
 
+# Instagram can queue twenty or more avatars and grid previews as <link>
+# preloads before the next photo arrives. At the default image priority the
+# photo waits behind them all. Only move unprioritized thumbnail hints down
+# one rung. No rewritten image URLs, no cancelled loads or new requests.
+edit("WebCore/loader/cache/CachedResourceLoader.cpp", "ce3411cc00fa43d9f42d6b4348ce66dc273f55248b7134a795b7f80f5c0983a9",
+     ("    auto resource = requestResource(type, WTF::move(request), ForPreload::Yes);",
+      """    if (type == CachedResource::Type::ImageResource && request.isLinkPreload() && request.fetchPriority() == RequestPriority::Auto
+        && document && document->isTopDocument()) {
+        auto& page = document->url();
+        auto& image = request.resourceRequest().url();
+        if (page.protocolIs("https"_s) && (page.host() == "www.instagram.com"_s || page.host() == "instagram.com"_s || page.host() == "m.instagram.com"_s)
+            && image.protocolIs("https"_s) && image.isMatchingDomain("cdninstagram.com"_s)
+            && (image.query().contains("_s150x150_"_s) || image.query().contains("_s640x640_"_s)))
+            request.setPriority(ResourceLoadPriority::VeryLow);
+    }
+    auto resource = requestResource(type, WTF::move(request), ForPreload::Yes);"""))
+
 # Files from another program. WebKitGTK hides dropped and copied files from
 # every page (webkit.org/b/271957), because a page can name a file itself, put
 # the name on the clipboard or in a drag, and read it after the next paste.
