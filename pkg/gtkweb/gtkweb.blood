@@ -247,6 +247,7 @@ pub extern service Sys {
     fn calm(on: i32) = "ic_calm"
     /// Underlines words that are in none of the dictionaries for this computer's languages.
     fn spelling(on: i32) = "ic_spelling"
+    fn dye(on: i32) = "ic_dye"
     fn toast(message: [u8]) = "ic_toast"
     fn palette(shown: i32, home: i32, ephemeral: i32) = "ic_palette"
     fn hold_field(on: i32) -> i32 = "ic_hold_field"

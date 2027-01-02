@@ -1,6 +1,6 @@
 :host { color-scheme: light dark; }
 main {
-    --paper: light-dark(#fcfaf6, #222522); --ink: light-dark(#343833, #e6e3dc); --dim: light-dark(#686c63, #b4b5ad); --edge: light-dark(#e6e1d7, #3c403b); --accent: light-dark(#a7482d, #ffab84);
+    --paper: light-dark(#fcfcfb, #1a1a1a); --ink: light-dark(#262626, #e2e2e0); --dim: light-dark(#666, #a8a8a8); --edge: light-dark(#e5e5e3, #383838); --accent: light-dark(#825800, #f4c463);
     box-sizing: border-box; max-width: 720px; min-height: 100vh; margin: 0 auto; padding: 72px 28px 140px; background: var(--paper); color: var(--ink);
     font: 19px/1.68 "Source Serif 4", Charter, "Noto Serif", Georgia, serif; overflow-wrap: break-word; hanging-punctuation: first; text-rendering: optimizeLegibility;
 }

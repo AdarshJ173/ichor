@@ -11,6 +11,7 @@ pub enum Key {
     Smallest
     Spelling
     Calm
+    Dye
     Sidebar
     Side
     Tools
@@ -191,6 +192,7 @@ priv fn keys(group: str, title: str, chord: str) -> Item {
 pub fn all() -> Vec<Item> {
     [
         Item { section: LOOK, key: .Theme, kind: .Look, title: "Theme", note: "Automatic follows your computer. OLED black is black all the way.", also: "dark light night mode oled amoled black appearance color", names: ["Automatic", "Light", "Dark", "OLED black"] },
+        Item { section: LOOK, key: .Dye, kind: .Switch, title: "Bar in the color of the page", note: "The bar above a page continues its upper edge.", also: "toolbar tint website theme colour match" },
         Item { section: LOOK, group: "Pages", key: .Zoom, kind: .Step, title: "Page zoom", note: "For every page. Ctrl and + or −, or Ctrl and the wheel, changes one site, and it stays that way.", also: "bigger smaller size scale percent", names: ["50%", "67%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%", "250%", "300%"], values: [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] },
         Item { section: LOOK, group: "Pages", key: .Sizes, kind: .Act, title: "Sites with a size of their own", also: "page zoom bigger smaller reset percent", names: ["Put back"], lasting: true },
         Item { section: LOOK, group: "Pages", key: .Text, kind: .Step, title: "Text size", note: "For text that a page leaves as it is.", also: "font bigger reading", names: ["12", "13", "14", "15", "16", "17", "18", "20", "22", "24", "28", "32"], values: [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32] },

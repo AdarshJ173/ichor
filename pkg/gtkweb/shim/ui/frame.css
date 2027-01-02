@@ -1,17 +1,18 @@
 /* GTK colours and contrast belong to the frame. Websites keep their own. */
 window.ichor {
-  --paper: #fcfaf6;
-  --rail: #f3f0e9;
-  --ink: #343833;
-  --dim: #686c63;
-  --edge: rgba(83, 68, 44, .10);
-  --hover: rgba(87, 77, 48, .065);
-  --surface: #fffefa;
-  --lift: 0 1px 3px rgba(51, 34, 17, .08), 0 0 0 1px rgba(51, 34, 17, .045);
-  --field-shadow: 0 6px 25px rgba(65, 48, 25, .08), 0 2px 5px rgba(65, 48, 25, .04);
-  --accent-color: #a7482d;
-  --accent-bg-color: #b84e2d;
-  --accent-fg-color: white;
+  --paper: #fafafa;
+  --rail: #f1f1f1;
+  --ink: #1c1c1c;
+  --dim: #636363;
+  --edge: rgba(0, 0, 0, .09);
+  --hover: rgba(0, 0, 0, .055);
+  --surface: #ffffff;
+  --lift: 0 1px 2px rgba(0, 0, 0, .07), 0 0 0 1px rgba(0, 0, 0, .05);
+  --field-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 8px 28px rgba(0, 0, 0, .06);
+  /* Ichor is the golden blood of the gods. It marks what is active and what needs you, and nothing else. */
+  --accent-color: #825800;
+  --accent-bg-color: #efb43c;
+  --accent-fg-color: #221700;
   --sidebar-bg-color: var(--rail);
   --sidebar-fg-color: var(--ink);
   --sidebar-border-color: var(--edge);
@@ -26,25 +27,34 @@ window.ichor {
   font-weight: 450;
 }
 window.ichor.dark {
-  --paper: #222522;
-  --rail: #1d1f1d;
-  --ink: #f0ede6;
-  --dim: #b4b5ad;
-  --edge: rgba(255, 246, 219, .10);
-  --hover: rgba(255, 246, 219, .07);
-  --surface: #333632;
-  --lift: 0 1px 4px rgba(0,0,0,.22), 0 0 0 1px rgba(255,255,255,.05);
-  --field-shadow: 0 6px 24px rgba(0,0,0,.2);
-  --accent-color: #ffab84;
-  --accent-bg-color: #ed946d;
-  --accent-fg-color: #31170b;
+  --paper: #1a1a1a;
+  --rail: #141414;
+  --ink: #ededed;
+  --dim: #a8a8a8;
+  --edge: rgba(255, 255, 255, .09);
+  --hover: rgba(255, 255, 255, .07);
+  --surface: #262626;
+  --lift: 0 1px 3px rgba(0, 0, 0, .25), 0 0 0 1px rgba(255, 255, 255, .05);
+  --field-shadow: 0 8px 28px rgba(0, 0, 0, .25);
+  --accent-color: #f4c463;
+  --accent-bg-color: #efb43c;
+  --accent-fg-color: #221700;
   --private: #c1a2fe;
   --wrong: #ff9d8a;
 }
 window.ichor .rail { background: var(--rail); color: var(--ink); }
-window.ichor .brand { padding: 0 9px 0 17px; min-height: 47px; }
-window.ichor .brand label { font-weight: 600; }
-window.ichor .bar { padding: 0 7px; min-height: 42px; background: var(--paper); }
+window.ichor .brand { padding: 0 9px; min-height: 42px; }
+window.ichor .bar { --bar: var(--paper); --bar-ink: var(--ink); --bar-dim: var(--dim); padding: 0 7px; min-height: 42px; background: var(--bar); }
+/* On the colour of a page, see dye.h. What hangs from the bar keeps the colours of the window. */
+window.ichor .bar > button.tool, window.ichor .bar > menubutton.tool > button, window.ichor .bar > windowcontrols { color: var(--bar-dim); }
+window.ichor .bar button.location, window.ichor .bar button.location.caution image { color: var(--bar-ink); }
+window.ichor .bar > button.tool:hover, window.ichor .bar > menubutton.tool > button:hover, window.ichor .bar > menubutton.tool > button:checked, window.ichor .bar button.location:hover { background: alpha(var(--bar-ink), .09); color: var(--bar-ink); }
+/* The buttons of the window are as quiet as the others. */
+window.ichor windowcontrols { border-spacing: 2px; }
+window.ichor windowcontrols > button { min-width: 30px; min-height: 30px; padding: 0; border-radius: 8px; background: none; color: inherit; }
+window.ichor windowcontrols > button > image { background: none; padding: 0; }
+window.ichor windowcontrols > button:hover { background: alpha(currentColor, .1); }
+window.ichor windowcontrols > button.close:hover { background: #d23b2f; color: #fff; }
 window.ichor .foot { padding: 8px 10px; }
 window.ichor button { transition-duration: 90ms; font-weight: inherit; }
 window.ichor button.tool, window.ichor button.face, window.ichor button.new-tab, window.ichor button.shut {
@@ -98,20 +108,20 @@ window.ichor .row.near, window.ichor .tile.near { background: alpha(var(--surfac
 window.ichor .row.over { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; }
 window.ichor .row.under { margin-top: -1px; border-top-left-radius: 2px; border-top-right-radius: 2px; }
 window.ichor .row.over:not(.on):not(.near), window.ichor .row.under:not(.on):not(.near) { background: var(--hover); }
-window.ichor .scrim, window.ichor .scrim:hover { background: rgba(23,25,22,.18); box-shadow: none; border: none; border-radius: 0; }
+window.ichor .scrim, window.ichor .scrim:hover { background: rgba(0,0,0,.18); box-shadow: none; border: none; border-radius: 0; }
 /* A look at a link: a card over the page, with three buttons beside it. */
-window.ichor .peek { margin: 18px 64px 22px; border-radius: 14px; background: var(--paper); box-shadow: 0 0 0 1px var(--edge), 0 18px 50px rgba(21,22,16,.30); animation: peek .17s cubic-bezier(.2,.8,.3,1); }
+window.ichor .peek { margin: 18px 64px 22px; border-radius: 14px; background: var(--paper); box-shadow: 0 0 0 1px var(--edge), 0 18px 50px rgba(0,0,0,.30); animation: peek .17s cubic-bezier(.2,.8,.3,1); }
 @keyframes peek { from { opacity: 0; transform: translateY(10px) scale(.985); } }
 window.ichor .peek.whole { margin: 0; border-radius: 0; box-shadow: none; }
 window.ichor .peek-tools { margin: 20px 16px 0 0; }
-window.ichor .peek-tools button { min-width: 32px; min-height: 32px; padding: 0; border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--edge), 0 3px 10px rgba(21,22,16,.16); }
+window.ichor .peek-tools button { min-width: 32px; min-height: 32px; padding: 0; border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--edge), 0 3px 10px rgba(0,0,0,.16); }
 window.ichor .peek-tools button:hover { color: var(--accent-color); }
 window.ichor .ask { margin: 0 20px; }
-window.ichor .ask.home { margin-bottom: 60px; }
-window.ichor .ask picture { margin-bottom: 22px; }
+/* A little above the middle, where the eye takes the middle to be. */
+window.ichor .ask.home { margin-bottom: 120px; }
 window.ichor .field {
   background: var(--surface); color: var(--ink); padding: 0; margin: 0;
-  box-shadow: 0 20px 60px rgba(21,22,16,.22); border: 1px solid var(--edge); border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.22); border: 1px solid var(--edge); border-radius: 16px;
 }
 window.ichor .ask.home .field { box-shadow: var(--field-shadow); }
 window.ichor .query { min-height: 56px; padding: 0 12px 0 18px; color: var(--dim); }
@@ -121,6 +131,7 @@ window.ichor .field entry, window.ichor .field entry:focus-within {
 }
 window.ichor .field entry > text > placeholder, window.ichor .field entry text > placeholder { color: var(--dim); opacity: 1; }
 window.ichor .query button.go { min-width: 32px; min-height: 32px; padding: 0; margin: 12px 0; border-radius: 10px; background: var(--hover); color: var(--dim); box-shadow: none; }
+window.ichor .query button.go:not(.ready) { opacity: 0; }
 window.ichor .query button.go:hover, window.ichor .query button.go.ready { background: var(--accent-bg-color); color: var(--accent-fg-color); }
 window.ichor menubutton.tool > button { min-width: 30px; min-height: 30px; padding: 0; margin: 0 2px; border-radius: 8px; background: none; box-shadow: none; color: var(--dim); }
 window.ichor menubutton.tool > button:hover, window.ichor menubutton.tool > button:checked { background: var(--hover); color: var(--ink); }
@@ -143,8 +154,8 @@ window.ichor.dark.oled {
   --paper: #000;
   --rail: #000;
   --surface: #101010;
-  --ink: #f7f5f1;
-  --dim: #bdbcb8;
+  --ink: #f5f5f5;
+  --dim: #bababa;
   --edge: rgba(255,255,255,.14);
   --hover: rgba(255,255,255,.09);
   --field-shadow: none;
@@ -165,8 +176,8 @@ window.ichor .compact .row.on { box-shadow: inset 0 0 0 1.5px var(--accent-color
 window.ichor .compact .row.private { background-color: alpha(var(--private), .14); }
 
 /* Favorites, pins and spaces. */
-window.ichor .rail { --tile: rgba(87, 77, 48, .07); --tile-hover: rgba(87, 77, 48, .12); }
-window.ichor.dark .rail { --tile: rgba(255, 246, 219, .07); --tile-hover: rgba(255, 246, 219, .12); }
+window.ichor .rail { --tile: rgba(0, 0, 0, .05); --tile-hover: rgba(0, 0, 0, .09); }
+window.ichor.dark .rail { --tile: rgba(255, 255, 255, .07); --tile-hover: rgba(255, 255, 255, .12); }
 window.ichor .stars { padding: 4px 10px 6px; }
 window.ichor .tile { border-radius: 11px; background: var(--tile); }
 window.ichor .tile button.face { min-height: 42px; border-radius: 11px; }
@@ -192,7 +203,8 @@ window.ichor .rule { padding: 0 14px 0 20px; min-height: 22px; }
 window.ichor .rule separator { min-height: 1px; background: var(--edge); }
 window.ichor button.clear { min-height: 20px; min-width: 0; padding: 0 6px; margin: 0; border: 0; border-radius: 6px; background: none; box-shadow: none; color: var(--dim); font-size: 11px; font-weight: 600; }
 window.ichor button.clear:hover { background: var(--hover); color: var(--ink); }
-window.ichor button.clear.idle { opacity: 0; }
+window.ichor .rule button.clear { opacity: 0; }
+window.ichor .rail:hover .rule button.clear:not(.idle), window.ichor .rule button.clear:focus-visible { opacity: 1; }
 window.ichor .rail .new-tab { margin: 2px 10px; }
 window.ichor .rail .rows { padding: 2px 10px; }
 
@@ -246,7 +258,7 @@ window.ichor .all .brand menubutton.tool > button { margin: 0; min-width: 28px; 
 window.ichor .all .brand windowcontrols.end { margin-left: 5px; }
 window.ichor .all .brand windowcontrols.start { margin-right: 5px; }
 window.ichor .all .brand windowcontrols { border-spacing: 1px; }
-window.ichor .all .brand windowcontrols > button { padding: 5px 2px; min-width: 24px; }
+window.ichor .all .brand windowcontrols > button { min-width: 26px; }
 window.ichor .site-line { margin: 1px 10px 5px; border-radius: 10px; background: var(--tile); }
 window.ichor .site-line:hover { background: var(--tile-hover); }
 window.ichor .site-line button.location { min-height: 34px; margin: 0; padding: 0 6px 0 11px; border-radius: 10px; }
@@ -261,8 +273,8 @@ window.ichor .bar.float { margin: 8px; border-radius: 14px; box-shadow: var(--ca
 window.ichor .site-sign { margin: 10px; padding: 0 13px; min-height: 30px; border-radius: 99px; background: var(--surface); color: var(--ink); box-shadow: var(--card-shadow); }
 window.ichor .target { margin: 8px; padding: 0 10px; min-height: 26px; border-radius: 8px; background: var(--surface); color: var(--dim); box-shadow: var(--card-shadow); }
 window.ichor .caution .site-sign image { color: #c67f30; }
-window.ichor { --card-shadow: 0 0 0 1px rgba(51, 34, 17, .07), 0 2px 6px rgba(51, 34, 17, .08), 0 14px 40px rgba(51, 34, 17, .2); }
-window.ichor.dark { --card-shadow: 0 0 0 1px rgba(255, 246, 219, .09), 0 3px 8px rgba(0, 0, 0, .3), 0 16px 44px rgba(0, 0, 0, .5); }
+window.ichor { --card-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 2px 6px rgba(0, 0, 0, .07), 0 14px 40px rgba(0, 0, 0, .16); }
+window.ichor.dark { --card-shadow: 0 0 0 1px rgba(255, 255, 255, .09), 0 3px 8px rgba(0, 0, 0, .3), 0 16px 44px rgba(0, 0, 0, .5); }
 window.ichor .rail windowcontrols { margin: 0; }
 
 /* Downloads. */
@@ -314,7 +326,7 @@ window.ichor entry.recording progress { background: #d95b68; min-height: 2px; }
 window.ichor entry.transcribing progress { background: var(--accent-color); min-height: 2px; }
 
 /* Find in page: a small bar in the upper corner of the page. */
-window.ichor .finder { margin: 12px 16px; padding: 0 5px 0 13px; min-height: 42px; border: 1px solid var(--edge); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 28px rgba(21,22,16,.18); }
+window.ichor .finder { margin: 12px 16px; padding: 0 5px 0 13px; min-height: 42px; border: 1px solid var(--edge); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,.18); }
 window.ichor .finder > image { margin-right: 9px; -gtk-icon-size: 15px; color: var(--dim); }
 window.ichor .finder entry, window.ichor .finder entry:focus-within { min-height: 40px; padding: 0; border: none; outline: none; box-shadow: none; background: none; color: var(--ink); font-size: 13px; }
 window.ichor .finder label { margin-right: 7px; color: var(--dim); font-size: 12px; font-feature-settings: "tnum"; }
@@ -323,7 +335,7 @@ window.ichor .finder button { min-width: 28px; min-height: 28px; padding: 0; bor
 window.ichor .finder button:hover { background: var(--hover); color: var(--ink); }
 
 /* What a page wants to use: a small card at the top of the page. What was said is under the shield. */
-window.ichor .want { margin: 12px; padding: 9px 7px 9px 15px; border: 1px solid var(--edge); border-radius: 15px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 28px rgba(21,22,16,.18); }
+window.ichor .want { margin: 12px; padding: 9px 7px 9px 15px; border: 1px solid var(--edge); border-radius: 15px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,.18); }
 window.ichor .want > image { margin-right: 13px; -gtk-icon-size: 18px; color: var(--accent-color); }
 window.ichor .want label { font-size: 13px; }
 window.ichor .want .heading { font-size: 15px; font-weight: 600; }
@@ -335,7 +347,7 @@ window.ichor .want button.later { min-width: 28px; min-height: 28px; padding: 0;
 window.ichor .want button.later:hover { background: var(--hover); color: var(--ink); }
 
 /* Under a field that wants a password: what the keyring has for it. */
-window.ichor .logins { padding: 5px; border: 1px solid var(--edge); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 28px rgba(21,22,16,.18); }
+window.ichor .logins { padding: 5px; border: 1px solid var(--edge); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,.18); }
 window.ichor .logins button { min-height: 36px; padding: 0 11px; border: 0; border-radius: 9px; background: none; box-shadow: none; font-size: 13px; }
 window.ichor .logins button:hover, window.ichor .logins button:focus-visible { background: var(--hover); }
 window.ichor .logins image { color: var(--accent-color); }

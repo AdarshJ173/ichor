@@ -111,13 +111,13 @@ static void place_tools(gboolean side) {
         place("menu", "bar", "plus");
         // The buttons that show and hide the sidebar stay next to it.
         place("unfold", "bar", on_right ? "menu" : "bar_start");
-        place("fold", "brand_line", on_right ? "side_start" : "brand_name");
+        place("fold", "brand_line", "side_start");
     }
     gtk_box_set_spacing(GTK_BOX(UI("brand_line")), side ? 1 : 8);
     gtk_widget_set_hexpand(UI("address"), side);
     gtk_widget_set_halign(UI("address_line"), side ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
     gtk_widget_set_visible(UI("site_line"), side);
-    gtk_widget_set_visible(UI("spring"), side);
+    gtk_widget_set_visible(UI("spring"), side || !compact_rail());
     // The menu opens over the page, not out of the window.
     gtk_widget_set_halign(UI("main_menu"), side && !at_right() ? GTK_ALIGN_START : GTK_ALIGN_END);
     gtk_widget_set_halign(UI("files_panel"), at_right() ? GTK_ALIGN_END : GTK_ALIGN_START);
@@ -152,9 +152,7 @@ static void lay_out(void) {
     show_controls("bar_start", !side && !(corner && !on_right));
     show_controls("bar_end", !side && !(corner && on_right));
     show_controls("side_start", side || (corner && !on_right));
-    gboolean crowded = show_controls("side_end", side || (corner && on_right));
-    gtk_widget_set_visible(UI("symbol"), !mini && !side && !crowded);
-    gtk_widget_set_visible(UI("brand_name"), !mini && !side);
+    show_controls("side_end", side || (corner && on_right));
 
     gtk_widget_set_halign(UI("side"), on_right ? GTK_ALIGN_END : GTK_ALIGN_START);
     gtk_widget_set_size_request(UI("side"), side_width(), -1);

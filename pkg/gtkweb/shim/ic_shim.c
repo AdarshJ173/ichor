@@ -719,6 +719,8 @@ static void on_uri(WebKitWebView *v, GParamSpec *p, gpointer id) {
     // What the person asked for never set out.
     if (asked && g_strcmp0(uri, asked) && !webkit_web_view_is_loading(v)) asked_for(v, NULL);
     tell_address(v, ID(id), !webkit_web_view_is_loading(v) && !g_object_get_data(G_OBJECT(v), "ic-trouble"));
+    // An app that changes its page without loading one may have another colour there.
+    if (!webkit_web_view_is_loading(v)) webkit_web_view_evaluate_javascript(v, "globalThis.ichorTop?.()", -1, PAGE_WORLD, NULL, NULL, NULL, NULL);
 }
 
 static void on_progress(WebKitWebView *v, GParamSpec *p, gpointer id) {
@@ -754,6 +756,7 @@ static void wire_view(uint32_t id, GtkWidget *v) {
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::watching", G_CALLBACK(on_watching), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::wheel", G_CALLBACK(on_wheel), DATA(id));
     g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::anyway", G_CALLBACK(on_anyway), DATA(id));
+    g_signal_connect(webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(v)), "script-message-received::top", G_CALLBACK(on_top), DATA(id));
     g_signal_connect(v, "create", G_CALLBACK(on_create), DATA(id));
     g_signal_connect(v, "close", G_CALLBACK(on_page_done), DATA(id));
     g_signal_connect(v, "script-dialog", G_CALLBACK(on_script_dialog), DATA(id));

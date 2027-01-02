@@ -16,7 +16,7 @@ pub fn of(tint: u32) -> Tint {
         7 => Tint { day: 0xCFA8E3, night: 0x9A64B8, ink: 0x7B429A, glow: 0xDDB0F3 }
         8 => Tint { day: 0xF0A9BC, night: 0xC8607E, ink: 0xAE3559, glow: 0xFFA9BF }
         9 => Tint { day: 0xB4BDC4, night: 0x7C8894, ink: 0x525E69, glow: 0xBFC9D2 }
-        _ => Tint { day: 0, night: 0, ink: 0xA7482D, glow: 0xFFAB84 }
+        _ => Tint { day: 0, night: 0, ink: 0x825800, glow: 0xF4C463 }
     }
 }
 

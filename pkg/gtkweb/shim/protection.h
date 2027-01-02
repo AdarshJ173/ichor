@@ -269,6 +269,7 @@ static WebKitUserContentManager *protected_content(WebKitNetworkSession *session
     webkit_user_content_manager_register_script_message_handler(content, "watching", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "wheel", PAGE_WORLD);
     webkit_user_content_manager_register_script_message_handler(content, "anyway", PAGE_WORLD);
+    webkit_user_content_manager_register_script_message_handler(content, "top", PAGE_WORLD);
     static const char cosmetic[] = {
 #embed "ui/cosmetic.js" suffix(,)
         0
@@ -289,11 +290,15 @@ static WebKitUserContentManager *protected_content(WebKitNetworkSession *session
 #embed "ui/wheel.js" suffix(,)
         0
     };
+    static const char top[] = {
+#embed "ui/top.js" suffix(,)
+        0
+    };
     static const char sooner[] = {
 #embed "ui/sooner.js" suffix(,)
         0
     };
-    const char *const all[] = { cosmetic, logins, held, watching, wheel, sooner };
+    const char *const all[] = { cosmetic, logins, held, watching, wheel, top, sooner };
     // A private tab tells a site nothing before the link is really followed.
     guint count = G_N_ELEMENTS(all) - (webkit_network_session_is_ephemeral(session) ? 1 : 0);
     for (guint i = 0; i < count; i++) {

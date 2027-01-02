@@ -64,6 +64,8 @@ pub struct Settings {
     pub recent: bool = false
     /// As few animations as possible.
     pub calm: bool = false
+    /// The bar takes the color of the page under it.
+    pub dye: bool = true
     /// Ads and trackers stay out, except on these hosts.
     pub shield: bool = true
     pub updates: bool = true
@@ -110,6 +112,7 @@ pub fn Settings.get(s: Settings, key: core.options.Key) -> u32 {
         .Smallest => s.smallest
         .Spelling => bit(s.spelling)
         .Calm => bit(s.calm)
+        .Dye => bit(s.dye)
         .Restore => bit(s.restore)
         .Bottom => bit(s.bottom)
         .Jump => bit(s.jump)
@@ -147,6 +150,7 @@ pub fn Settings.put(mut s: Settings, key: core.options.Key, value: u32) {
         .Smallest => { s.smallest = value }
         .Spelling => { s.spelling = on }
         .Calm => { s.calm = on }
+        .Dye => { s.dye = on }
         .Restore => { s.restore = on }
         .Bottom => { s.bottom = on }
         .Jump => { s.jump = on }

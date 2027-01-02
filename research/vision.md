@@ -8,6 +8,22 @@ As of 2 January 2027. A plan, not a promise. It changes when we learn something.
 
 Others put a chatbot next to the web. Ichor looks like less than a normal browser and can do more when you ask.
 
+## How we build: 90% proven, 10% new
+
+Take what already works apart, rebuild it until we are good at it, understand why it works, then put it together in a new way. Everything that is solved stays borrowed, and only the one new part is a risk. We borrow how things work, never code under the GPL, names, texts or someone's branding.
+
+| Part | Proven by | Why people want it | What we change |
+|---|---|---|---|
+| Engine, sandbox, sign-ins | WebKit, in Safari and GNOME | Sites have to work | Nothing. It only gets lighter |
+| Tabs at the side, one command field | Arc, and since then Zen, Brave, Firefox | Titles stay readable, everything is one key away | Fewer ideas to learn. Arc's own numbers showed [which ones nobody used](ai-browsers.md) |
+| The bar in the page's colour | Safari | The page gets the whole window | Read from what is really drawn, so it also works for sites that never declared a colour. Always readable |
+| Ad blocking with public lists | uBlock Origin, Brave | The most wanted thing of all, next to extensions | On from the first start |
+| Answers with sources | Perplexity, NotebookLM | Trust | The sentence itself is checked against the page, without a model |
+| Record and repeat | Macros in Excel. In browsers [iMacros, until it was given up in 2022](https://en.wikipedia.org/wiki/IMacros) | Nobody likes doing the same thing twice | Nobody has to record: the AI does it once, and that run is the macro. A page that changed gets repaired instead of breaking |
+| Search in full text | Every mail program | People remember a word, not a title | Moved to where it is missing: the pages you have read |
+
+The last two are the new 10%. Both take something proven from another place to one that lacks it.
+
 ## Three things nobody else has together
 
 **1. Closing a tab never loses anything.**
@@ -30,7 +46,7 @@ Each answer about a page comes with the sentence it is based on. Ichor itself ch
 
 ## Order
 
-1. The new look.
+1. The new look (2 January).
 2. One field.
 3. Search in everything you've read.
 4. Answers with proof.

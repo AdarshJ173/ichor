@@ -26,7 +26,7 @@ if (again && again.textContent.trim() === head.trim()) again.remove();
 
 const own = new CSSStyleSheet(), page = new CSSStyleSheet(), root = document.documentElement;
 own.replaceSync(style);
-page.replaceSync(`html > body { display: none !important } html { background: ${black ? '#000' : 'light-dark(#fcfaf6, #222522)'} !important; color-scheme: light dark !important;
+page.replaceSync(`html > body { display: none !important } html { background: ${black ? '#000' : 'light-dark(#fcfcfb, #1a1a1a)'} !important; color-scheme: light dark !important;
     overflow: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; font-size: 16px !important }
     html > ichor-reader { all: initial !important; display: block !important; color-scheme: light dark !important }`);
 room.adoptedStyleSheets = [own];

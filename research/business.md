@@ -9,6 +9,7 @@ As of 2 January 2027. Facts about the market. The owner decides whether and how 
 | [Brave Origin](https://brave.com/blog/brave-origin/) | $59.99 once, 10 devices, free on Linux | Brave without crypto, AI and rewards |
 | Dia | $20 or $100 a month | AI. The free plan has none |
 | Opera Neon | $19.90 a month | The agent |
+| [Obsidian Sync](https://obsidian.md/pricing) | $4 or $8 a month, paid yearly | Encrypted sync. The app itself is free, without an account |
 | Comet Plus | $5 a month | Articles from publishers |
 | Gemini auto browse | Part of a Google AI plan | The agent |
 

@@ -11,27 +11,9 @@ void ic_css(const uint8_t *s, size_t n);
 
 #include "icons.h"
 
-static void set_svg(GtkWidget *image, const uint8_t *data, size_t len) {
-    g_autoptr(GBytes) bytes = g_bytes_new_static(data, len);
-    g_autoptr(GtkSvg) svg = gtk_svg_new_from_bytes(bytes);
-    if (GTK_IS_IMAGE(image)) gtk_image_set_from_paintable(GTK_IMAGE(image), GDK_PAINTABLE(svg));
-    else gtk_picture_set_paintable(GTK_PICTURE(image), GDK_PAINTABLE(svg));
-}
-
-static void set_landscape(gboolean dark) {
-    static const uint8_t day[] = {
-#embed "ui/quiet.svg"
-    };
-    static const uint8_t night[] = {
-#embed "ui/moonrise.svg"
-    };
-    set_svg(UI("landscape"), dark ? night : day, dark ? sizeof night : sizeof day);
-}
-
 static void sync_theme(AdwStyleManager *m, GParamSpec *pspec, gpointer data) {
     (void)pspec; (void)data;
     gboolean dark = adw_style_manager_get_dark(m);
-    if (gtk_picture_get_paintable(GTK_PICTURE(UI("landscape")))) set_landscape(dark);
     if (dark) gtk_widget_add_css_class(UI("window"), "dark");
     else gtk_widget_remove_css_class(UI("window"), "dark");
     sync_shade();
@@ -79,9 +61,6 @@ static GtkWidget *build_frame(void) {
     static const uint8_t agent[] = {
 #embed "ui/agent.css"
     };
-    static const uint8_t logo[] = {
-#embed "ui/io.github.AdarshJ173.Ichor.svg"
-    };
     adw_init();
     g_type_ensure(ic_shade_get_type());
     g_type_ensure(ic_ring_get_type());
@@ -92,7 +71,6 @@ static GtkWidget *build_frame(void) {
     ic_css(tasks, sizeof tasks);
     ic_css(settings, sizeof settings);
     ic_css(agent, sizeof agent);
-    set_svg(UI("symbol"), logo, sizeof logo);
     AdwStyleManager *m = adw_style_manager_get_default();
     g_signal_connect(m, "notify::dark", G_CALLBACK(sync_theme), NULL);
     sync_theme(m, NULL, NULL);
@@ -180,8 +158,6 @@ int32_t ic_hold_field(int32_t on) {
 void ic_palette(int32_t shown, int32_t home, int32_t ephemeral) {
     GtkWidget *clamp = UI("field_box");
     if (home) {
-        if (!gtk_picture_get_paintable(GTK_PICTURE(UI("landscape"))))
-            set_landscape(adw_style_manager_get_dark(adw_style_manager_get_default()));
         gtk_widget_add_css_class(clamp, "home");
         gtk_window_set_title(GTK_WINDOW(UI("window")), "Ichor");
     } else gtk_widget_remove_css_class(clamp, "home");
@@ -190,7 +166,6 @@ void ic_palette(int32_t shown, int32_t home, int32_t ephemeral) {
     set_icon(UI("search_icon"), ephemeral ? "hat-glasses" : "search");
     gtk_widget_set_valign(clamp, home ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
     gtk_widget_set_margin_top(clamp, home ? 0 : 48);
-    gtk_widget_set_visible(UI("landscape"), home);
     gtk_widget_set_visible(UI("scrim"), shown && !home);
     gtk_widget_set_visible(clamp, shown);
 }
@@ -241,6 +216,8 @@ static void read_playback(GtkWidget *popover, gpointer data) {
         on_playback_read, DATA(playback_serial));
 }
 
+#include "dye.h"
+
 void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     if (id != whereabouts.id) clear_playback();
     whereabouts.id = id;
@@ -286,6 +263,7 @@ void ic_location(uint32_t id, int32_t loading, int32_t ephemeral) {
     gtk_widget_set_sensitive(UI("reload"), v != NULL);
     set_icon(UI("reload"), loading ? "x" : "rotate-cw");
     gtk_widget_set_tooltip_text(UI("reload"), loading ? "Stop loading" : "Reload  ·  Ctrl+R");
+    dye();
 }
 
 // The address of one of Ichor's own pages is just its name.

@@ -132,6 +132,8 @@ pub fn Browser.remove_space(mut b: Browser) needs { gtkweb.Sys } {
 
 /// Which lines and buttons there is any use for.
 pub fn Browser.tidy(b: Browser) needs { gtkweb.Sys } {
+    // With one space there is nothing to switch to.
+    gtkweb.Sys.visible(shell.ids.SWITCHER, if b.spaces.len() > 1 { 1 } else { 0 })
     for s in b.spaces {
         let pins = b.section(core.session.PIN, s.id).len()
         let open = b.section(core.session.TAB, s.id).len()
