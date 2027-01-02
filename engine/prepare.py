@@ -219,6 +219,13 @@ edit("WebCore/platform/graphics/SourceBufferPrivate.h",
     }"""))
 edit(mse + "AppendPipeline.cpp", "bbf1a5c72624985deaffd5c219dd0eda788551810e9a5be565c5e1f12b6443ae",
      ('#include <gst/app/gstappsrc.h>', '#include <gst/app/gstappsrc.h>\n#include <gst/audio/gstaudiometa.h>'),
+     ("static MediaTime bufferTimeToStreamTime(const GstSegment& segment, GstClockTime bufferTime)",
+      """static bool isInstagramPlayback(const SecurityOriginData& origin)
+{
+    return origin.protocol() == "https"_s && (origin.host() == "www.instagram.com"_s || origin.host() == "instagram.com"_s || origin.host() == "m.instagram.com"_s);
+}
+
+static MediaTime bufferTimeToStreamTime(const GstSegment& segment, GstClockTime bufferTime)"""),
      ("        mediaSample->setTimestamps(pts, dts);", """        mediaSample->setTimestamps(pts, dts);
         if (track.streamType == StreamType::Audio && pts.isFinite() && pts < MediaTime::zeroTime() && pts == dts
             && mediaSample->duration() <= MediaTime(1, 20) && mediaSample->isSync()
@@ -231,7 +238,7 @@ edit(mse + "AppendPipeline.cpp", "bbf1a5c72624985deaffd5c219dd0eda788551810e9a5b
             auto* caps = gst_sample_get_caps(mediaSample->sample().get());
             auto* format = caps && gst_caps_is_fixed(caps) ? gst_caps_get_structure(caps, 0) : nullptr;
             int version = 0;
-            if (origin.protocol() == "https"_s && (origin.host() == "www.instagram.com"_s || origin.host() == "instagram.com"_s || origin.host() == "m.instagram.com"_s)
+            if (isInstagramPlayback(origin)
                 && format && gst_structure_has_name(format, "audio/mpeg")
                 && gst_structure_get_int(format, "mpegversion", &version) && version == 4) {
                 auto trim = MediaTime::zeroTime() - pts;
@@ -245,7 +252,28 @@ edit(mse + "AppendPipeline.cpp", "bbf1a5c72624985deaffd5c219dd0eda788551810e9a5b
                     return;
                 }
             }
-        }"""))
+        }"""),
+     # The append pipeline has its own H.264 parser. The initial caps, taken
+     # from the demuxer, didn't say so. A second parser in playbin then
+     # invented timestamps for the opening B frames after negative decode
+     # times were clamped to zero. Advertise the installed parser only for
+     # complete AVC access units. WebKit still checks decoder acceptance.
+     ("    gstreamerTrack->setInitialCaps(appendPipelineTrack.finalCaps.get());",
+      """    GRefPtr<GstCaps> initialCaps = appendPipelineTrack.finalCaps;
+    if (player && appendPipelineTrack.streamType == StreamType::Video && appendPipelineTrack.parser && gst_caps_is_fixed(initialCaps.get())) {
+        RefPtr client = player->m_player.get();
+        auto* format = gst_caps_get_structure(initialCaps.get(), 0);
+        auto* factory = gst_element_get_factory(appendPipelineTrack.parser.get());
+        if (client && isInstagramPlayback(client->documentSecurityOrigin()) && factory
+            && StringView::fromLatin1(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE_CAST(factory))) == "h264parse"_s
+            && gst_structure_has_name(format, "video/x-h264") && gst_structure_has_field(format, "codec_data")
+            && !g_strcmp0(gst_structure_get_string(format, "stream-format"), "avc")
+            && !g_strcmp0(gst_structure_get_string(format, "alignment"), "au")) {
+            initialCaps = adoptGRef(gst_caps_copy(initialCaps.get()));
+            gst_caps_set_simple(initialCaps.get(), "parsed", G_TYPE_BOOLEAN, TRUE, nullptr);
+        }
+    }
+    gstreamerTrack->setInitialCaps(WTF::move(initialCaps));"""))
 
 # Instagram can queue twenty or more avatars and grid previews as <link>
 # preloads before the next photo arrives. At the default image priority the
